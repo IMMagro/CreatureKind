@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CreatureKind</title>
-<meta name="claude:search" content="Landing page del gioco CreatureKind: un ecosistema vivo di creature fatte di cellule che evolvono da sole, da esplorare come un naturalista. In alto una simulazione in pixel art che gira davvero, poi un generatore che crea la specie col tuo nome da condividere, il bestiario condiviso e l'iscrizione alla lista d'attesa. Stile pixel art notturno su fondo scuro, simile a un simulatore di vita artificiale.">
+<meta name="claude:search" content="Landing page del gioco CreatureKind: il mondo vero del gioco gira in alto, con creature fatte di cellule che nuotano, mangiano alghe ed evolvono da sole. Sotto, sezioni in pixel art come biomi (prato, sabbia, acqua, notte): come si gioca, le cellule, un generatore che fa nascere la specie col tuo nome da condividere, gli screenshot, il bestiario condiviso e la lista d'attesa. Simile a un sito di un gioco indie in pixel art.">
 <meta name="description" content="Un mondo vivo di creature fatte di cellule che nascono, mangiano ed evolvono da sole. Esplora, scopri una specie mai vista e dalle il tuo nome.">
 <meta property="og:title" content="CreatureKind: scopri una specie e dalle il tuo nome">
 <meta property="og:description" content="Un ecosistema vivo nel browser. Le creature evolvono da sole: chi trova per primo una nuova specie la battezza.">
@@ -14,148 +14,143 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jersey+10&family=Nunito+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#111827;--deep:#172036;--panel:#1d2840;--edge:#0a0e17;--ink:#f2f5f7;--mute:#aab6c8;--line:#2b3955;--acc:#76edbd;--accd:#3faf86;--sun:#ffc23a;--leaf:#7ad65a;--sky:#27b3c4}
+:root{color-scheme:dark;--ink:#0c1320;--panel:#172435f7;--mint:#76edbd;--muted:#bad0d8;--text:#f7f6e5;--night:#142533}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px;scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3,.px{font-family:"Jersey 10","Courier New",monospace;font-weight:400;letter-spacing:.01em;line-height:1.05;margin:0}
-h1{font-size:clamp(40px,5vw,62px);line-height:.95}
-h2{font-size:clamp(38px,4.6vw,56px);line-height:.95;margin-bottom:14px}
-h3{font-size:28px;margin-bottom:6px}
+html{scroll-padding-top:80px;scroll-behavior:smooth}
+body{margin:0;background:var(--night);color:var(--text);font:17px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Jersey 10","Courier New",monospace;font-weight:400;line-height:1;margin:0}
+h1{font-size:clamp(44px,5vw,66px);line-height:.92}
+h2{font-size:clamp(42px,5vw,64px);margin-bottom:12px}
+h3{font-size:30px;margin-bottom:6px}
 p{margin:0 0 12px}
-a{color:var(--sun)}
-canvas{image-rendering:pixelated;image-rendering:crisp-edges}
-.band{padding-block:clamp(40px,6vw,88px);padding-inline:max(5vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-.lead{font-size:clamp(17px,1.6vw,20px);color:var(--mute);max-width:62ch}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;font:400 23px "Jersey 10",monospace;color:#0b1d16;background:var(--acc);border:0;border-radius:8px;text-decoration:none;cursor:pointer;box-shadow:0 0 0 3px var(--edge),0 5px 0 3px var(--edge);transition:transform .08s}
-.btn:active{transform:translateY(3px);box-shadow:0 0 0 3px var(--edge),0 2px 0 3px var(--edge)}
-.btn.alt{background:var(--panel);color:var(--ink);box-shadow:0 0 0 3px var(--edge),inset 0 0 0 2px var(--line),0 5px 0 3px var(--edge)}
-.btn:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+a{color:var(--mint)}
+canvas,img.px{image-rendering:pixelated;image-rendering:crisp-edges}
+.wrap{max-width:1200px;margin:0 auto}
+.band{padding:clamp(44px,6vw,90px) max(4vw,16px);background-color:var(--night);background-size:256px}
+.panel{background:var(--panel);border:3px solid var(--ink);border-radius:10px;box-shadow:inset 0 0 0 2px #405465,inset 0 4px #566975,0 5px #0b1524aa,0 8px 14px #0c1a2938}
+.sign{display:inline-block;padding:18px 24px 14px;max-width:760px}
+.sign p{color:var(--muted);font-size:18px;margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 22px;font:400 26px/1 "Jersey 10",monospace;color:#0c2219;background:var(--mint);border:3px solid var(--ink);border-radius:8px;text-decoration:none;cursor:pointer;box-shadow:inset 0 -5px #3faf86,inset 0 3px #b7ffe2,0 5px #0b1524aa}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{translate:0 3px;box-shadow:inset 0 -2px #3faf86,0 2px #0b1524aa}
+.btn.dark{background:#22364a;color:var(--text);box-shadow:inset 0 -5px #0f1d2c,inset 0 3px #405465,0 5px #0b1524aa}
+.btn img{width:26px;height:26px}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.edge{height:32px;background-size:512px 32px;background-repeat:repeat-x;image-rendering:pixelated}
 
-/* nav */
-header{position:sticky;top:0;z-index:5;background:#111827f0;border-bottom:3px solid var(--edge);padding:10px max(5vw,16px)}
-header .wrap{display:flex;align-items:center;gap:18px}
-.logo{display:flex;align-items:center;gap:10px;font:400 30px "Jersey 10",monospace;color:var(--ink);text-decoration:none}
-nav{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap;align-items:center}
-nav a{color:var(--mute);text-decoration:none;font-weight:700}
-nav a:hover{color:var(--ink)}
-nav .btn{min-height:40px;font-size:20px;padding:0 16px}
-@media(max-width:720px){nav a:not(.btn){display:none}}
+header{position:sticky;top:0;z-index:9;background:#172435;border-bottom:3px solid var(--ink);box-shadow:inset 0 -2px #405465;padding:8px max(4vw,16px)}
+header .wrap{display:flex;align-items:center;gap:16px}
+.logo{display:flex;align-items:center;gap:10px;font:400 34px "Jersey 10",monospace;color:var(--text);text-decoration:none}
+.logo i{font-style:normal}.logo span{color:var(--mint)}
+.logo img{width:36px;height:36px}
+nav{display:flex;gap:4px;margin-left:auto;align-items:center}
+nav a{color:var(--text);text-decoration:none;font:400 24px "Jersey 10",monospace;padding:6px 10px;border-radius:4px}
+nav a:hover{background:#364d5d}
+nav .btn{min-height:44px;font-size:22px;padding:0 14px;margin-left:8px}
+@media(max-width:860px){nav a:not(.btn){display:none}.logo{font-size:28px}}
 
-/* hero */
-.hero{position:relative;min-height:min(86vh,800px);background:#3f8a3a;overflow:hidden}
-#world{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
-.intro{position:absolute;left:max(5vw,16px);bottom:clamp(20px,5vw,56px);max-width:560px;background:rgba(23,32,54,.95);border-radius:12px;padding:clamp(20px,3vw,32px);box-shadow:0 0 0 3px var(--edge),inset 0 0 0 2px var(--line),0 8px 0 3px #0a0e1799}
-.intro p.lead{color:#d3dbe7;margin:14px 0 20px}
-.hud{position:absolute;top:16px;right:16px;display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 32px)}
-.hud{gap:0;border-radius:10px;overflow:hidden;box-shadow:0 0 0 3px var(--edge)}
-.hud div{background:rgba(23,32,54,.95);padding:8px 14px;font:400 18px "Jersey 10",monospace;color:var(--mute)}
-.hud b{display:block;font-size:26px;font-weight:400;color:var(--ink)}
-.diary{position:absolute;right:16px;bottom:clamp(20px,5vw,56px);width:min(360px,40vw);background:rgba(23,32,54,.95);border-radius:12px;padding:14px 16px;box-shadow:0 0 0 3px var(--edge),inset 0 0 0 2px var(--line)}
-.diary h3{font-size:24px;color:var(--acc)}
-.diary ol{list-style:none;margin:0;padding:0;font-size:15px;color:#d3dbe7}
-.diary li{padding:4px 0;border-top:1px solid var(--line)}
-.diary li:first-child{border-top:0}
-.diary i{color:var(--ink)}
-.watch{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:rgba(23,32,54,.96);border-radius:10px;padding:8px 14px;font-size:15px;display:none;box-shadow:0 0 0 3px var(--edge),inset 0 0 0 2px var(--acc);max-width:calc(100% - 32px)}
-.tip{position:absolute;left:max(5vw,16px);top:16px;max-width:calc(100% - 32px);border-radius:8px;background:rgba(23,32,54,.9);padding:6px 12px;font-size:14px;color:var(--mute)}
+.hero{position:relative;height:min(88vh,860px);min-height:560px;background:#142533;overflow:hidden}
+.hero iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;display:block}
+.hero.live iframe{pointer-events:auto}
+.hero .intro{position:absolute;left:max(4vw,16px);bottom:clamp(20px,4vw,48px);max-width:600px;padding:clamp(20px,3vw,30px)}
+.intro p{color:var(--muted);font-size:clamp(17px,1.5vw,19px);margin:14px 0 20px}
+.stats{position:absolute;top:18px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:20px;padding:10px 18px;font:400 24px/1 "Jersey 10",monospace;white-space:nowrap}
+.stats div{display:flex;align-items:center;gap:8px}
+.stats img{width:26px;height:26px}
+.livebar{position:absolute;right:18px;bottom:18px;display:none}
+.hero.live .intro,.hero.live .stats,.hero.live .hint{display:none}
+.hero.live .livebar{display:block}
+.hint{position:absolute;right:max(4vw,16px);bottom:clamp(20px,4vw,48px);padding:10px 16px;font:400 22px "Jersey 10",monospace;color:var(--muted)}
 @media(max-width:900px){
- .hero{min-height:0;display:flex;flex-direction:column}
- #world{position:relative;height:58vh;min-height:340px}
- .intro{position:static;max-width:none;box-shadow:none;background:var(--deep)}
- .diary{display:none}
- .hud{top:auto;bottom:calc(100% - 58vh + 12px);right:12px}
- .hud div{padding:6px 9px;font-size:13px}.hud b{font-size:18px}
+ .hero{height:auto;min-height:0;display:flex;flex-direction:column;background:var(--night)}
+ .hero iframe{position:relative;height:62vh;min-height:380px}
+ .hero .intro{position:relative;left:auto;bottom:auto;margin:-28px 12px 18px;max-width:none}
+ .stats{top:12px;gap:12px;font-size:20px;padding:8px 12px}
+ .hint{display:none}
+ .livebar{top:12px;bottom:auto;right:12px}
 }
-@media(max-width:900px) and (max-height:600px){.hud{display:none}}
 
-/* steps */
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin-top:32px}
-.steps article{background:var(--panel);border-radius:12px;padding:24px;box-shadow:0 0 0 3px var(--edge),inset 0 0 0 2px var(--line)}
-.steps canvas{width:120px;height:120px;margin-bottom:14px;display:block;background:#3f8a3a;border-radius:10px;box-shadow:0 0 0 3px var(--edge)}
-.steps p{color:var(--mute)}
-.green{background:var(--deep)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:22px;margin-top:28px}
+.steps article{padding:22px}
+.steps .ic{width:72px;height:72px;display:grid;place-items:center;background:#0f1d2c;border-radius:6px;margin-bottom:14px}
+.steps .ic img{width:48px;height:48px}
+.steps p{color:var(--muted);margin:0}
 
-/* cells */
-.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:28px}
-.cell{display:flex;gap:14px;align-items:center;background:var(--panel);border-radius:10px;padding:14px;box-shadow:0 0 0 3px var(--edge)}
-.cell canvas{width:56px;height:56px;flex:none}
-.cell b{font-family:"Jersey 10",monospace;font-weight:400;font-size:24px;display:block}
-.cell span{color:var(--mute);font-size:15px;line-height:1.35;display:block}
+.cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-top:28px}
+.cell{padding:18px}
+.cell canvas{width:72px;height:72px;margin-bottom:10px;display:block}
+.cell h3{font-size:30px}
+.cell p{color:var(--muted);font-size:15px;line-height:1.4;margin:0}
+.soon{margin-top:22px;padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.soon b{font:400 26px "Jersey 10",monospace;color:var(--mint);margin-right:6px}
+.chip{background:#293e51;padding:5px 10px;border-radius:3px;font:400 21px "Jersey 10",monospace;color:var(--muted)}
 
-/* generator */
-.gen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.gen{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(22px,4vw,48px);align-items:start;margin-top:28px}
 @media(max-width:860px){.gen{grid-template-columns:minmax(0,1fr)}}
-form label{display:block;font-weight:700;margin:18px 0 8px}
-input{font:16px "Nunito Sans",sans-serif;min-height:48px;padding:0 14px;background:#0c1220;color:var(--ink);border:2px solid var(--line);border-radius:8px;width:100%}
-.inrow{display:flex;gap:10px;flex-wrap:wrap}.inrow input{flex:1 1 220px}
-.card{background:#efe6cf;color:#1b1a16;border-radius:12px;padding:clamp(18px,3vw,28px);box-shadow:0 0 0 3px var(--edge),0 10px 0 3px var(--edge);position:relative}
-.card .tag{font:400 20px "Jersey 10",monospace;color:#6b6250}
-.card h3{font-size:clamp(28px,3.4vw,40px);font-style:italic;margin:4px 0 2px}
-.card .by{color:#6b6250;margin-bottom:12px}
-.plate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:center}
-@media(max-width:520px){.plate{grid-template-columns:minmax(0,1fr)}}
-#big{width:100%;aspect-ratio:1;background:#3f8a3a;border-radius:8px;box-shadow:0 0 0 3px #1b1a16;display:block}
-dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:15px}
-dt{color:#6b6250}dd{margin:0;font-weight:700}
-.note{font-style:italic;border-top:2px dashed #b8ae95;margin-top:14px;padding-top:12px;font-size:15px}
-.share{margin-top:18px}
-.share a,.share button{font-size:20px;min-height:44px;padding:0 14px}
-.msg{min-height:1.5em;color:var(--leaf);font-weight:700;margin-top:10px}
-@media(prefers-reduced-motion:no-preference){#big{animation:bob 2.4s steps(4) infinite}}
-@keyframes bob{50%{transform:translateY(-6px)}}
+.form{padding:24px}
+.form label{display:block;font:400 28px "Jersey 10",monospace;margin-bottom:8px}
+.inrow{display:flex;gap:10px;flex-wrap:wrap}
+.inrow input{flex:1 1 200px}
+input{font:700 17px "Nunito Sans",sans-serif;min-height:52px;padding:0 14px;background:var(--ink);color:var(--text);border:2px solid #536a7d;border-radius:6px;width:100%}
+.form .row{margin-top:18px}
+.form .row .btn{font-size:22px;min-height:46px;padding:0 14px}
+.msg{min-height:1.4em;color:var(--mint);font-weight:800;margin-top:12px}
+.card{padding:20px;font:650 15px/1.45 "Nunito Sans",sans-serif}
+.card h2{font-size:32px;margin:0 0 4px}
+.card h3{font:italic 26px Georgia,serif;color:var(--mint);margin:0}
+.card .by{color:var(--muted);margin-top:2px}
+.portrait{display:flex;align-items:center;justify-content:space-around;background:#0f1d2c;border-radius:5px;margin:12px 0;padding:6px 10px 6px 0}
+#big{width:200px;height:160px}
+.mood{font:400 22px "Jersey 10",monospace;color:#ffba39}
+.pair{display:flex;justify-content:space-between;gap:8px;color:var(--muted);margin:6px 0}
+.pair b{color:#fff}
+.bar{background:var(--ink);height:10px;margin-bottom:6px}.bar div{height:100%;background:#a5ed74}.bar.w div{background:#65cdf9}
+.card h4{font:400 23px "Jersey 10",monospace;color:var(--mint);margin:16px 0 8px}
+#chips{display:flex;flex-wrap:wrap;gap:5px}
+#chips span{background:#293e51;padding:4px 8px;border-radius:3px;font-size:13px;display:flex;align-items:center;gap:6px}
+#chips img{width:18px;height:18px;image-rendering:pixelated}
+.note{font-style:italic;color:var(--muted);border-top:1px solid #415464;padding-top:12px;margin:14px 0 0}
 
-/* screenshots */
-.shots{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-rows:auto auto;gap:18px;margin-top:28px}
-.shots figure{margin:0;background:var(--panel);border-radius:12px;overflow:hidden;box-shadow:0 0 0 3px var(--edge)}
-.shots figure:first-child{grid-row:span 2}
-.shots img{display:block;width:100%;height:auto}
-.shots figure:first-child img{height:100%;object-fit:cover}
-.shots figcaption{padding:10px 14px;font-size:15px;color:var(--mute)}
-.shots figcaption b{color:var(--ink);font-family:"Jersey 10",monospace;font-weight:400;font-size:22px;margin-right:6px}
-.shots figure:first-child{display:flex;flex-direction:column}.shots figure:first-child img{flex:1;min-height:0}
-@media(max-width:760px){.shots{grid-template-columns:minmax(0,1fr)}.shots figure:first-child{grid-row:auto}}
+.shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:28px}
+@media(max-width:860px){.shots{grid-template-columns:minmax(0,1fr)}}
+.shots figure{margin:0;padding:8px}
+.shots img{display:block;width:100%;height:auto;border-radius:5px}
+.shots figcaption{padding:10px 6px 4px;color:var(--muted);font-size:15px}
+.shots figcaption b{display:block;font:400 28px "Jersey 10",monospace;color:var(--text);font-weight:400}
 
-/* bestiary */
-.beasts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;margin-top:28px}
-.beast{background:var(--panel);border-radius:12px;padding:14px;text-align:center;box-shadow:0 0 0 3px var(--edge)}
-.beast canvas{width:100%;aspect-ratio:1;background:#2a6a8a;border-radius:8px;display:block;margin-bottom:10px}
-.beast.open canvas{background:#3f8a3a}
-.beast b{font-family:"Jersey 10",monospace;font-weight:400;font-size:24px;display:block}
-.beast span{color:var(--mute);font-size:14px}
-.beast.open b{font-style:italic}
-.small{font-size:14px;color:var(--mute)}
+.beasts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:18px;margin-top:28px}
+.beast{padding:12px;text-align:center}
+.beast canvas{width:100%;aspect-ratio:5/4;background:#0f1d2c;border-radius:5px;display:block;margin-bottom:10px}
+.beast b{display:block;font:italic 20px Georgia,serif;color:var(--mint)}
+.beast.shadow b{font:400 24px "Jersey 10",monospace;color:var(--muted)}
+.beast span{color:var(--muted);font-size:14px}
+.small{font-size:14px;color:var(--muted)}
 
-/* big line */
-.big{font:400 clamp(36px,5vw,64px)/1 "Jersey 10",monospace;max-width:22ch}
-.big em{font-style:normal;color:var(--acc)}
+.join{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center;padding:clamp(22px,4vw,40px);background:#1d4a45f7;box-shadow:inset 0 0 0 2px var(--mint),inset 0 4px #9ff5d3,0 5px #0b1524aa}
+@media(max-width:860px){.join{grid-template-columns:minmax(0,1fr)}}
+.join p{color:#cfeee2}
+.join .small{color:#a9d9c6;margin-top:10px}
 
-/* signup */
-.join{background:var(--acc);color:#0b1d16}
-.join .lead{color:#123a2b}
-.join input{background:#f3fff9;color:#0b1d16;border-color:var(--edge)}
-.join .btn{background:var(--deep);color:var(--ink)}
-.join .msg{color:#0b1d16}
-.join .small{color:#1d4a39}
-
-/* faq */
-details{border-top:2px solid var(--line);padding:16px 0}
-summary{cursor:pointer;font:400 26px "Jersey 10",monospace;min-height:32px}
-details p{color:var(--mute);margin:10px 0 0;max-width:70ch}
-footer{border-top:3px solid var(--edge);color:var(--mute);font-size:15px}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+details{border-top:2px solid #415464;padding:14px 0}
+details:first-of-type{border-top:0}
+summary{cursor:pointer;font:400 28px "Jersey 10",monospace;min-height:34px}
+summary::marker{color:var(--mint)}
+details p{color:var(--muted);margin:8px 0 0;max-width:70ch}
+.faq{padding:12px 24px}
+footer{font:400 26px "Jersey 10",monospace;color:#f7f6e5;text-shadow:0 3px #0c1320}
+footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center}
+@media(max-width:500px){.btn{font-size:22px;padding:0 14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 <header>
  <div class="wrap">
-  <a class="logo" href="#top"><canvas id="logo" width="8" height="8" style="width:32px;height:32px"></canvas>CreatureKind</a>
+  <a class="logo" href="#top"><img class="px" data-icon="logo" alt=""><i>Creature<span>Kind</span></i></a>
   <nav>
    <a href="#come">Come si gioca</a>
-   <a href="#mondo">Il mondo</a>
-   <a href="#cellule">Le cellule</a>
+   <a href="#cellule">Cellule</a>
    <a href="#tua">La tua specie</a>
    <a href="#bestiario">Bestiario</a>
    <a class="btn" href="#iscriviti">Entra in lista</a>
@@ -164,532 +159,692 @@ footer{border-top:3px solid var(--edge);color:var(--mute);font-size:15px}
 </header>
 
 <section class="hero" id="top">
- <canvas id="world" aria-label="Simulazione dal vivo: creature fatte di cellule che nuotano, mangiano alghe, si dividono ed evolvono"></canvas>
- <div class="tip">Questo mondo è vivo adesso. Tocca una creatura per osservarla.</div>
- <div class="watch" id="watch"></div>
- <div class="hud" id="hud"></div>
- <div class="intro">
-  <h1>Creature che nessuno ha disegnato. Trovane una e dalle il tuo nome.</h1>
-  <p class="lead">CreatureKind è un ecosistema vivo nel browser. Esseri fatti di cellule nascono, mangiano, si riproducono ed evolvono da soli. Tu esplori il mondo come un naturalista: chi scopre per primo una nuova specie la battezza, per sempre.</p>
+ <iframe id="game" src="game/index.html?seed=42" title="Il mondo di CreatureKind, in diretta" tabindex="-1"></iframe>
+ <div class="panel stats">
+  <div><img class="px" data-icon="sun" alt="">Giorno <b id="day">1</b></div>
+  <div><img class="px" data-icon="population" alt=""><b id="pop">500</b> creature</div>
+  <div><img class="px" data-icon="dna" alt=""><b id="spc">14</b> specie</div>
+ </div>
+ <div class="panel intro">
+  <h1>Creature che nessuno ha disegnato.</h1>
+  <p>Questo è il gioco vero, e gira adesso. Esseri fatti di cellule nascono, mangiano, bevono e si dividono da soli, ed evolvono a ogni generazione. Tu esplori come un naturalista: chi scopre per primo una nuova specie le dà il nome.</p>
   <div class="row">
-   <a class="btn" href="#iscriviti">Diventa naturalista fondatore</a>
-   <a class="btn alt" href="#tua">Crea la specie col tuo nome</a>
+   <a class="btn" href="#iscriviti"><img class="px" data-icon="seed" alt="">Diventa naturalista fondatore</a>
+   <button class="btn dark" id="explore" type="button"><img class="px" data-icon="observe" alt="">Esplora tu</button>
   </div>
  </div>
- <aside class="diary" aria-live="polite">
-  <h3>Diario del naturalista</h3>
-  <ol id="log"></ol>
- </aside>
+ <div class="panel hint">Il mondo è vivo. Entra a esplorarlo.</div>
+ <div class="livebar"><button class="btn dark" id="leave" type="button">Torna alla pagina</button></div>
 </section>
 
-<section class="band" id="come">
+<div class="edge" data-a="night" data-b="grass"></div>
+<section class="band" id="come" data-tex="grass">
  <div class="wrap">
-  <h2>Non vinci. Scopri.</h2>
-  <p class="lead">Nessuna specie è fatta a mano: ogni corpo nasce dalle cellule che una creatura eredita e dalle mutazioni dei suoi genitori. Il mondo è condiviso, quindi ogni specie esiste una volta sola.</p>
+  <div class="panel sign"><h2>Non vinci. Scopri.</h2><p>Nessuna specie è fatta a mano: ogni corpo nasce dalle cellule ereditate e dalle mutazioni dei genitori. Il mondo è condiviso, quindi ogni specie esiste una volta sola.</p></div>
   <div class="steps">
-   <article><canvas data-seed="esplora" width="120" height="120"></canvas><h3>Esplora i biomi</h3><p>Prati, foreste, deserti, paludi, laghi e fondali profondi. Ogni bioma spinge la vita verso forme diverse: chi vive sulle rive non somiglia a chi caccia al largo.</p></article>
-   <article><canvas data-seed="osserva" width="120" height="120"></canvas><h3>Osserva e censisci</h3><p>Segui una creatura, studia cosa mangia, come si muove, che segnali manda ai suoi simili. Più la osservi, più si riempie la sua scheda nel bestiario.</p></article>
-   <article><canvas data-seed="battezza" width="120" height="120"></canvas><h3>Battezza la specie</h3><p>Se nessuno l'ha mai vista, è tua: le dai il nome e resti nella storia come scopritore. Gli altri giocatori potranno trovarla e studiarla a loro volta.</p></article>
+   <article class="panel"><div class="ic"><img class="px" data-icon="observe" alt=""></div><h3>Esplora</h3><p>Prati, sponde, laghi e fondali profondi. Trascina, zooma fino alla singola cellula, segui una creatura e guarda con i suoi occhi.</p></article>
+   <article class="panel"><div class="ic"><img class="px" data-icon="journal" alt=""></div><h3>Censisci</h3><p>Studia cosa mangia, come si muove, quanto vive. Ogni osservazione riempie la sua scheda nel diario e nel bestiario.</p></article>
+   <article class="panel"><div class="ic"><img class="px" data-icon="dna" alt=""></div><h3>Battezza</h3><p>Se nessuno l'ha mai registrata è tua: le dai un nome e resti come scopritore. Gli altri giocatori potranno trovarla e studiarla.</p></article>
   </div>
  </div>
 </section>
 
-<section class="band green" id="mondo">
+<div class="edge" data-a="grass" data-b="sand"></div>
+<section class="band" id="cellule" data-tex="sand">
  <div class="wrap">
-  <h2>Il mondo, oggi</h2>
-  <p class="lead">Prati, sponde di sabbia, laghi turchesi che sprofondano nel blu. Zoomi dalla mappa intera fino alla singola cellula, e ogni specie si riconosce dal colore della sua membrana.</p>
-  <div class="shots">
-   <figure><img src="img/vicina.webp" width="1440" height="900" alt="Vista ravvicinata: creature fatte di cellule colorate, con occhi e flagelli, lungo la sponda di un lago"><figcaption><b>Da vicino</b>Occhi, cellule cerebrali, digestive e flagelli: si vede cosa sa fare ogni creatura.</figcaption></figure>
-   <figure><img src="img/media.webp" width="1440" height="900" alt="Vista media: decine di creature di specie diverse attorno a un lago" loading="lazy"><figcaption><b>A media distanza</b>Le specie si radunano dove c'è cibo e acqua.</figcaption></figure>
-   <figure><img src="img/lontana.webp" width="1440" height="900" alt="Vista lontana: la mappa con prati, laghi e popolazioni come puntini colorati" loading="lazy"><figcaption><b>Da lontano</b>Laghi, sponde e popolazioni che si spostano.</figcaption></figure>
-  </div>
-  <p class="small" style="margin-top:14px">Immagini dalla prima versione del gioco, ancora in sviluppo.</p>
- </div>
-</section>
-
-<section class="band" id="cellule">
- <div class="wrap">
-  <h2>Ogni creatura è fatta di cellule</h2>
-  <p class="lead">Da una a una trentina. Il tipo e la posizione di ogni cellula decidono cosa la creatura sa fare, quanto consuma e che aspetto ha.</p>
+  <div class="panel sign"><h2>Ogni creatura è fatta di cellule</h2><p>Tipo e posizione di ogni cellula decidono cosa sa fare, quanto consuma e che aspetto ha. Il colore della membrana dice a che specie appartiene.</p></div>
   <div class="cells" id="cells"></div>
+  <div class="panel soon"><b>Nelle prossime fasi</b><span class="chip">Carnivora</span><span class="chip">Bocca</span><span class="chip">Corazza</span><span class="chip">Comunicativa</span><span class="chip">Riproduttiva</span></div>
  </div>
 </section>
 
-<section class="band green" id="tua">
- <div class="wrap gen">
-  <div>
-   <h2>Quale specie porterebbe il tuo nome?</h2>
-   <p class="lead">Scrivi il tuo nome: il laboratorio fa crescere una creatura solo tua, con cellule, dieta e habitat. Stesso nome, stessa creatura: mandala agli amici e confrontate le vostre.</p>
-   <form id="genform">
+<div class="edge" data-a="sand" data-b="shallow"></div>
+<section class="band" id="tua" data-tex="shallow">
+ <div class="wrap">
+  <div class="panel sign"><h2>Quale specie porterebbe il tuo nome?</h2><p>Scrivi il tuo nome e fai nascere una creatura solo tua. Stesso nome, stessa creatura: mandala agli amici e confrontate le vostre.</p></div>
+  <div class="gen">
+   <form class="panel form" id="genform">
     <label for="nome">Il tuo nome</label>
     <div class="inrow">
      <input id="nome" name="nome" autocomplete="given-name" maxlength="24" placeholder="Per esempio: Giulia">
-     <button class="btn" type="submit">Fai nascere</button>
+     <button class="btn" type="submit"><img class="px" data-icon="seed" alt="">Fai nascere</button>
     </div>
+    <div class="row">
+     <button class="btn dark" id="copy" type="button">Copia il link</button>
+     <a class="btn dark" id="sh-wa" href="#" target="_blank" rel="noopener">WhatsApp</a>
+     <a class="btn dark" id="sh-x" href="#" target="_blank" rel="noopener">X</a>
+     <a class="btn dark" id="sh-rd" href="#" target="_blank" rel="noopener">Reddit</a>
+    </div>
+    <div class="msg" id="copymsg" aria-live="polite"></div>
    </form>
-   <div class="row share">
-    <button class="btn alt" id="copy" type="button">Copia il link</button>
-    <a class="btn alt" id="sh-wa" href="#" target="_blank" rel="noopener">WhatsApp</a>
-    <a class="btn alt" id="sh-x" href="#" target="_blank" rel="noopener">X</a>
-    <a class="btn alt" id="sh-rd" href="#" target="_blank" rel="noopener">Reddit</a>
+   <div class="panel card">
+    <h2>Creatura <span id="num"></span></h2>
+    <h3 id="latin"></h3>
+    <div class="by" id="by"></div>
+    <div class="portrait"><canvas id="big" width="200" height="160"></canvas><b class="mood" id="mood"></b></div>
+    <div class="pair"><span>Dieta <b id="diet"></b></span><span>Carattere <b id="char"></b></span></div>
+    <div class="pair">Habitat <b id="hab"></b></div>
+    <div class="pair">Energia <b id="en"></b></div><div class="bar"><div id="enb"></div></div>
+    <div class="pair">Idratazione <b id="wa"></b></div><div class="bar w"><div id="wab"></div></div>
+    <h4>Cellule</h4>
+    <div id="chips"></div>
+    <p class="note" id="note"></p>
    </div>
-   <div class="msg" id="copymsg" aria-live="polite"></div>
-  </div>
-  <div class="card">
-   <div class="tag" id="cardtag">Scheda di laboratorio</div>
-   <h3 id="sp-name">Velox giuliae</h3>
-   <div class="by" id="sp-by">Specie dedicata a Giulia</div>
-   <div class="plate">
-    <canvas id="big" width="160" height="160"></canvas>
-    <dl id="sp-facts"></dl>
-   </div>
-   <p class="note" id="sp-note"></p>
   </div>
  </div>
 </section>
 
-<section class="band" id="bestiario">
+<div class="edge" data-a="shallow" data-b="deep"></div>
+<section class="band" id="mondo" data-tex="deep">
  <div class="wrap">
-  <h2>Il bestiario è uno solo, ed è di tutti</h2>
-  <p class="lead">Ogni specie che emerge nel mondo condiviso ottiene una scheda: disegno, dieta, popolazione nel tempo, albero evolutivo e il nome di chi l'ha trovata. Finché nessuno la studia da vicino resta un'ombra.</p>
+  <div class="panel sign"><h2>Dalla mappa alla singola cellula</h2><p>Tre livelli di zoom sullo stesso mondo. Immagini dalla prima versione del gioco, ancora in sviluppo.</p></div>
+  <div class="shots">
+   <figure class="panel"><img src="img/vicina.webp" width="1440" height="900" alt="Vista ravvicinata: creature con occhi, cellule cerebrali, digestive e flagelli lungo la sponda di un lago" loading="lazy"><figcaption><b>Da vicino</b>Si vede cosa sa fare ogni creatura.</figcaption></figure>
+   <figure class="panel"><img src="img/media.webp" width="1440" height="900" alt="Vista media: decine di creature di specie diverse attorno a un lago" loading="lazy"><figcaption><b>A media distanza</b>Le specie si radunano vicino all'acqua.</figcaption></figure>
+   <figure class="panel"><img src="img/lontana.webp" width="1440" height="900" alt="Vista lontana: prati, laghi e popolazioni come puntini colorati" loading="lazy"><figcaption><b>Da lontano</b>Laghi, sponde e popolazioni in movimento.</figcaption></figure>
+  </div>
+ </div>
+</section>
+
+<div class="edge" data-a="deep" data-b="night"></div>
+<section class="band" id="bestiario" data-tex="night">
+ <div class="wrap">
+  <div class="panel sign"><h2>Un solo bestiario, di tutti</h2><p>Ogni specie che emerge nel mondo condiviso ottiene una scheda con disegno, dieta, popolazione e albero evolutivo, e il nome di chi l'ha trovata. Finché nessuno la studia resta un'ombra.</p></div>
   <div class="beasts" id="beasts"></div>
   <p class="small" style="margin-top:14px">Schede d'esempio: le specie vere nasceranno nel gioco.</p>
- </div>
-</section>
 
-<section class="band">
- <div class="wrap">
-  <p class="big">Ogni volta che riapri il mondo, qualcosa è cambiato. <em>Una specie è nata, un'altra è sparita.</em></p>
- </div>
-</section>
-
-<section class="band join" id="iscriviti">
- <div class="wrap gen">
-  <div>
-   <h2>Diventa naturalista fondatore</h2>
-   <p class="lead">Chi entra in lista adesso entra nel mondo per primo, quando le prime specie stanno ancora nascendo e quasi tutto è da battezzare.</p>
-  </div>
-  <form id="joinform">
-   <label for="email">La tua email</label>
-   <div class="inrow">
-    <input id="email" name="email" type="email" autocomplete="email" required placeholder="nome@esempio.it">
-    <button class="btn" type="submit">Tienimi un posto</button>
+  <div class="panel join" id="iscriviti" style="margin-top:clamp(48px,7vw,90px)">
+   <div>
+    <h2>Diventa naturalista fondatore</h2>
+    <p>Chi entra in lista adesso entra nel mondo per primo, quando quasi tutte le specie sono ancora da battezzare.</p>
    </div>
-   <div class="msg" id="joinmsg" aria-live="polite"></div>
-   <p class="small">Ti scriviamo solo per l'apertura. Anteprima: in questa versione l'indirizzo non viene ancora salvato.</p>
-  </form>
+   <form id="joinform">
+    <div class="inrow">
+     <input id="email" name="email" type="email" autocomplete="email" required placeholder="nome@esempio.it" aria-label="La tua email">
+     <button class="btn" type="submit">Tienimi un posto</button>
+    </div>
+    <div class="msg" id="joinmsg" aria-live="polite"></div>
+    <p class="small">Ti scriviamo solo per l'apertura. Anteprima: per ora l'indirizzo non viene ancora salvato.</p>
+   </form>
+  </div>
+
+  <div class="panel faq" style="margin-top:clamp(40px,6vw,72px)">
+   <details><summary>Quando posso giocare?</summary><p>Il mondo è in costruzione. Chi è in lista riceve l'invito per primo.</p></details>
+   <details><summary>Devo installare qualcosa?</summary><p>No. CreatureKind gira nel browser, da computer e da telefono.</p></details>
+   <details><summary>Posso controllare una creatura?</summary><p>No, ed è questo il bello. Puoi nutrire, toccare l'acqua o seminare una forma di vita semplice, ma il resto lo fa l'evoluzione.</p></details>
+   <details><summary>Cosa succede se trovo una specie nuova?</summary><p>Se nessuno l'ha mai registrata, la scheda nel bestiario porta il nome che scegli e il tuo come scopritore.</p></details>
+   <details><summary>Le creature vivono anche quando non gioco?</summary><p>È l'obiettivo del mondo condiviso: quando torni trovi nuove generazioni, migrazioni ed estinzioni.</p></details>
+  </div>
  </div>
 </section>
 
-<section class="band">
- <div class="wrap">
-  <h2>Domande</h2>
-  <details><summary>Quando posso giocare?</summary><p>Il mondo è in costruzione. Chi è in lista riceve l'invito per primo.</p></details>
-  <details><summary>Devo installare qualcosa?</summary><p>No. CreatureKind gira nel browser, da computer e da telefono.</p></details>
-  <details><summary>Posso controllare una creatura?</summary><p>No, e questo è il bello. Puoi spargere cibo, toccare l'acqua, seminare una forma di vita semplice o spostare piano il clima, ma l'evoluzione fa il resto.</p></details>
-  <details><summary>Cosa succede se trovo una specie nuova?</summary><p>Se nessuno l'ha mai registrata, la scheda nel bestiario porta il nome che scegli e il tuo come scopritore. Gli altri giocatori la vedono e possono studiarla.</p></details>
-  <details><summary>Le creature esistono anche quando non gioco?</summary><p>Sì. Il mondo è condiviso e continua a vivere: quando torni trovi nuove generazioni, migrazioni ed estinzioni.</p></details>
- </div>
-</section>
-
-<footer class="band" style="padding-block:28px">
- <div class="wrap row" style="justify-content:space-between">
-  <span class="px" style="color:var(--ink);font-size:20px">CreatureKind</span>
-  <span>Un mondo vivo da esplorare. In arrivo.</span>
- </div>
+<div class="edge" data-a="night" data-b="grass"></div>
+<footer data-tex="grass" class="band" style="padding-block:30px">
+ <div class="wrap"><span>CreatureKind</span><span>Un mondo vivo da esplorare. In arrivo.</span></div>
 </footer>
 
 <script>
 {
+// Pixel art copiata dal gioco (src/view/icons.ts e src/view/cells.ts)
+const ICON_PAL = {
+  k: '#0b1722',
+  d: '#273c50',
+  s: '#6e8599',
+  l: '#b3ccda',
+  w: '#f7fff0',
+  g: '#4ed980',
+  m: '#a3fb76',
+  e: '#21866a',
+  a: '#6ef6d4',
+  t: '#2ab3ae',
+  b: '#5890ee',
+  c: '#76dfff',
+  n: '#3760a9',
+  p: '#b486ff',
+  v: '#7954d9',
+  y: '#ffe471',
+  o: '#f5a444',
+  r: '#ec6351',
+  h: '#ffac96',
+  u: '#9b5348',
+}
+const ICON_PAT = {
+  logo: `
+          mm
+     e   mgg
+    gmmegge
+     eegg
+    ggggggge
+   gmmmmgggge
+  gmmwwmmgggge
+  gmwwmmggggge
+ gmmmmmggggggge
+ gmgkkggggkkgge
+ gggkkggggkkgge
+ ggggggkkggggge
+  egggggggggge
+   eeeeeeeeee
+`,
+  sun: `
+      y
+  y   y   y
+   y     y
+     ooo
+    oyyyo
+   oywyyyo
+yy oyyyyyo yy
+   oyyyyyo
+    oyyyo
+     ooo
+   y     y
+  y   y   y
+      y`,
+  moon: `
+    wwl
+   wwl    y
+  wwl
+ wwll
+ wwll
+ wwll     l
+  wwllllll
+   llllll`,
+  population: `
+    cccccc
+   cwwccccc
+  cwwccccccb
+  cccccccccb
+ cckkccckkccb
+ cckkccckkccb
+ cccccccccccb
+ bccccccccbbb
+  bbbbbbbbbb
+   bb    bb`,
+  dna: `
+ p         v
+ ppppppppppv
+ pp       vv
+  pppppppvv
+   pp   vv
+    pp vv
+     pvv
+    vvpw
+   vv  pp
+  vvppppppp
+ vv        p
+ vpppppppppp
+ v         p`,
+  pause: `www  www
+www  www
+www  www
+www  www
+www  www
+www  www
+www  www
+www  www
+www  www`,
+  play: `ww
+wwww
+wwwwww
+wwwwwwww
+wwwwwwwww
+wwwwwwww
+wwwwww
+wwww
+ww`,
+  gear: `
+     lll
+ ll  www  ll
+ lwwwwwwwwwl
+  wwwlllllw
+  wwll  llw
+ lwwl    lwll
+ lwwl    lwll
+ lwwl    lwll
+  wwll  llw
+  wwwlllllw
+ lwwwwwwwwwl
+ ll  lll  ll
+     lll`,
+  observe: `
+    lllll
+  llwwwwwll
+ lwcccccccll
+ lwcwwcbbbll
+lwccwccbbbnll
+lwccccbbbbnll
+lwcccbbbbbnll
+lwccbbbbbbnll
+lwbbbbbbnnnll
+ lwbbnnnnnll
+ lllwwwwwllll
+   lllllllyyuu
+           uoou
+            uoou
+             uoo
+              uu`,
+  feed: `
+       u   mmgg
+        u mmgge
+        u  ee
+    hrrrurrhh
+  hwwhhrrrrrrr
+ hwwhrrrrrrrrru
+ hwhrrrrrrrrrru
+ hhrrrrrrrrrrru
+ rrrrrrrrrrrruu
+ rrrrrrrrrrrruu
+  rrrrrrrrrruu
+  urrrrrrrruuu
+   uurrrruuuu
+    uuuu uuu`,
+  touch: `
+    ll
+   lwwl
+   lwwl
+   lwwlll
+   lwwlwwlll
+   lwwlwwlwwll
+   lwwlwwlwwlwl
+ll lwwwwwwwwwwl
+lwlwwwwwwwwwwwl
+lwwwwwwwwwwwwwl
+ lwwwwwwwwwwwll
+  lwwwwwwwwwwl
+   lwwwwwwwwll
+    lllllllll
+    ccccccccb
+    bbbbbbbbb`,
+  seed: `
+          mmmmm
+         mmgggm
+         mgggme
+         gggee
+ mmmmm  g ee
+ mmgggm g
+  mggggmg
+   eeeemg
+       mg
+       mg
+     ooygg
+   uoooyooou
+  uooouuuooou
+ uuuuuuuuuuuuu`,
+  journal: `
+  uoooooooooo
+ uyhhhhhhhhou
+ uoyrrrrrrrou
+ uoyrryyyrrou
+ uoyrryyyrrou
+ uoyrrrrrrrou
+ uoyrrrrrrrou
+ uoyrrrrrrrou
+ uoyrrrrrrrou
+ uuuuuuuuuuuu
+ ulwwwwwwwwlu
+ uwwwwbbwwwlu
+ uuuuubbuuuuu
+      bb`,
+  help: `
+   wwwww
+  ww   ww
+ ww     ww
+        ww
+       ww
+     www
+    ww
+    ww
+
+    ww
+    ww`,
+  plus: `    ww
+    ww
+    ww
+    ww
+wwwwwwwwww
+wwwwwwwwww
+    ww
+    ww
+    ww
+    ww`,
+  minus: `wwwwwwwwww
+wwwwwwwwww`,
+  focus: `
+wwww    wwww
+wwww    wwww
+ww        ww
+ww        ww
+     ww
+    wwww
+    wwww
+     ww
+ww        ww
+ww        ww
+wwww    wwww
+wwww    wwww`,
+  close: `ww      ww
+www    www
+ www  www
+  wwwwww
+   wwww
+   wwww
+  wwwwww
+ www  www
+www    www
+ww      ww`,
+}
+const CELL_TONES = {
+  k: '#141a31',
+  w: '#fffce5',
+  s: '#bee9ec',
+  h: '#ffff9b',
+  y: '#ffce42',
+  o: '#ed813c',
+  g: '#7bec54',
+  l: '#ceff8d',
+  e: '#1d9256',
+  t: '#2fae92',
+  v: '#7b48bf',
+  p: '#c880ff',
+  f: '#ffc9ff',
+  c: '#56f0ff',
+}
+const CELL_PAT = {
+  core: `
+  kkkk
+ kwwwwk
+kwsswwwk
+kwskkswk
+kwskkswk
+kwwsswwk
+ kssssk
+  kkkk`,
+  brain: `
+  kkkk
+ kffppk
+kfpvpfpk
+kpfffvpk
+kvpfpfpk
+kpfvvfvk
+ kvpvvk
+  kkkk`,
+  gut: `
+  kkkk
+ kllggk
+klgggeek
+klgegggk
+kgggglgk
+kgeggegk
+ keeeek
+  kkkk`,
+  motor: `
+   kk
+  khhk
+ khhyyk
+khyyyook
+kyyyyook
+ koyyok
+  kook
+   kk`,
+  eye: `
+  kkkk
+ kwwwwk
+kwwwwwwk
+kwwwwwwk
+kwwwwwwk
+kswwwwsk
+ kssssk
+  kkkk`,
+  blink: `
+  kkkk
+ ksssssk
+kssssssk
+kkkkkkkk
+kkkkkkkk
+kssssssk
+ kssssk
+  kkkk`,
+  pupil: `wkk
+kkk
+kkk`,
+  algae: `
+  l
+ lgg
+ggek
+ ek`,
+  fleck: `lw
+gg`,
+  outline: `
+    kkkk
+  kkkkkkkk
+ kkkkkkkkkk
+ kkkkkkkkkk
+kkkkkkkkkkkk
+kkkkkkkkkkkk
+kkkkkkkkkkkk
+kkkkkkkkkkkk
+ kkkkkkkkkk
+ kkkkkkkkkk
+  kkkkkkkk
+    kkkk`,
+  far: ` kkkk
+kkkkkk
+kkkkkk
+kkkkkk
+ kkkk`,
+}
+
 // Indirizzo pubblico del sito: impostalo quando c'è il dominio (es. "https://creaturekind.it/")
 const SITE_URL = "";
+const $ = id => document.getElementById(id);
 
-const K = "#0c1018";
-const MEM = ["#b8f03a","#3fc8f0","#ff5fa8","#ff9a2e","#ffd23f","#9a7cf0","#5ff0b0","#ff5a4a","#4a8cff","#f0f0f0"];
-const TYPES = {
- nuc:{n:"Nucleo",d:"Custodisce il genoma. Se si rompe, la creatura muore.",c:["#f6f3ec","#ffd1e6","#ff6fae"],s:["..kkkk..",".kaaaak.","kaabbaak","kabccbak","kabccbak","kaabbaak",".kaaaak.","..kkkk.."]},
- mot:{n:"Motoria",d:"Spinge. Più ne ha, più corre e più consuma.",c:["#ffc23a","#fff0a0","#e07a1a"],s:["...kk...","..kaak..",".kabbak.","kabbaaak","kaaaaack",".kaaack.","..kcck..","...kk..."]},
- cer:{n:"Cerebrale",d:"Decide. Più cellule, comportamenti più furbi e memoria.",c:["#b48cff","#e3d4ff","#7a4fd6"],s:["..kkkk..",".kabcak.","kabcbcak","kcbcbcbk","kbcbcbck","kacbcbak",".kacbak.","..kkkk.."]},
- eye:{n:"Occhio",d:"Vede cibo, prede e predatori a distanza.",c:["#f8f8f0","#ffffff","#101418"],s:["..kkkk..",".kaaaak.","kabaaaak","kaaccaak","kaaccaak","kaaaaaak",".kaaaak.","..kkkk.."]},
- erb:{n:"Erbivora",d:"Digerisce le alghe, la base di tutta la catena.",c:["#5fcf4a","#c8f5a0","#2f8f35"],s:["..kkkk..",".kaaaak.","kabaacak","kaaabaak","kacaaabk","kaabaaak",".kaaaak.","..kkkk.."]},
- car:{n:"Carnivora",d:"Digerisce carne e carcasse.",c:["#ff5d52","#ffb0a6","#b8261d"],s:[".k.kk.k.","kakaakak","kaaaaaak","kabaacak","kaacbaak","kaaaaaak","kakaakak",".k.kk.k."]},
- moo:{n:"Bocca",d:"Morde, attacca, strappa cibo.",c:["#ff8a5c","#ffd0b8","#b8261d"],s:["..kkk...",".kaaak..","kaabk...","kabk....","kabk....","kaabk...",".kaaak..","..kkk..."]},
- cor:{n:"Corazza",d:"Para i colpi, ma rallenta.",c:["#9aa3ad","#d3d9df","#5d6670"],s:["..kkkk..",".kbbbbk.","kbaaaack","kbaaaack","kbaaaack","kbaaaack",".kcccck.","..kkkk.."]},
- ris:{n:"Riserva",d:"Accumula energia per i periodi di fame.",c:["#f2a65a","#ffe0b5","#b96d22"],s:["..kkkk..",".kaaaak.","kabbaaak","kabaaaak","kaaaaack","kaaaaack",".kaccak.","..kkkk.."]},
- com:{n:"Comunicativa",d:"Manda e riceve segnali: allarmi, richiami, corteggiamenti.",c:["#4fb3ff","#c7e8ff","#1f6fb8"],s:["..kkkk..",".kaaaak.","kabbbbak","kbaaaabk","kabbbbak","kbaaaabk",".kaaaak.","..kkkk.."]},
- rip:{n:"Riproduttiva",d:"Permette di accoppiarsi e deporre uova.",c:["#ff7ab6","#ffd1e6","#b83a77"],s:["..kkkk..",".kbbbbk.","kbkkkkbk","kbkaakbk","kbkaakbk","kbkkkkbk",".kbbbbk.","..kkkk.."]}
-};
-const TK = Object.keys(TYPES);
+function paint(pattern, colors) {
+ const rows = pattern.replace(/^\n|\n$/g, "").split("\n");
+ const c = document.createElement("canvas");
+ c.width = Math.max(...rows.map(r => r.length)); c.height = rows.length;
+ const x = c.getContext("2d");
+ rows.forEach((row, j) => [...row].forEach((l, i) => { if (!colors[l]) return; x.fillStyle = colors[l]; x.fillRect(i, j, 1, 1); }));
+ return c;
+}
+const ICONS = Object.fromEntries(Object.entries(ICON_PAT).map(([k, p]) => [k, paint(p, ICON_PAL).toDataURL()]));
+document.querySelectorAll("img[data-icon]").forEach(im => im.src = ICONS[im.dataset.icon]);
+const ART = Object.fromEntries(Object.entries(CELL_PAT).map(([k, p]) => [k, paint(p, CELL_TONES)]));
+ART.disc = paint(CELL_PAT.outline, { k: "#ffffff" });
+ART.pixel = paint("k", { k: "#ffffff" });
+const tintCache = {};
+function tinted(key, col) {
+ const id = key + col; if (tintCache[id]) return tintCache[id];
+ const s = ART[key], c = document.createElement("canvas"); c.width = s.width; c.height = s.height;
+ const x = c.getContext("2d"); x.drawImage(s, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height);
+ return tintCache[id] = c;
+}
+const hex = n => "#" + n.toString(16).padStart(6, "0");
+const SPECIES_COLORS = [0xff72ab, 0x67ffb1, 0xff9a47, 0xa28aff, 0x46d5ff, 0xff6d56, 0xffda49, 0xf58aff].map(hex);
+
+// stessa logica di disegno del gioco (src/view/cells.ts), su canvas 2D
+function drawCreature(ctx, cells, x, y, z, color, t, sil) {
+ ctx.imageSmoothingEnabled = false;
+ const D = (key, px, py, s, col, a) => {
+  const img = col ? tinted(key, col) : ART[key];
+  ctx.globalAlpha = a ?? 1;
+  ctx.drawImage(img, Math.round(px - img.width * s / 2), Math.round(py - img.height * s / 2), Math.round(img.width * s), Math.round(img.height * s));
+  ctx.globalAlpha = 1;
+ };
+ const phase = t * 4;
+ const parts = cells.map(c => { let u = 6 * c.x + 3 * c.y; const v = 5 * c.y; if (c.t === "motor" && Math.sin(phase * 2) > 0.4) u += 1; return { key: c.t, x: x + u * z, y: y + v * z }; });
+ const mem = sil ? "#22364a" : color;
+ for (const p of parts) {
+  D("outline", p.x, p.y + 2 * z, z, "#07121b", 0.46);
+  if (p.key !== "motor") continue;
+  for (const border of [true, false]) for (let i = 11; i > 4; i--) {
+   const wave = Math.sin(i * 0.49 + Math.floor(phase * 2) * 0.5) * i * 0.19;
+   D("pixel", p.x - i * z, p.y + Math.round(wave) * z, (border ? 3.5 : 2) * z, border ? "#171933" : sil ? "#22364a" : i < 8 ? "#ff9637" : "#ffe969");
+  }
+ }
+ for (const p of parts) D("outline", p.x, p.y, z);
+ for (const p of parts) D("disc", p.x, p.y, z * 0.88, mem);
+ if (sil) return;
+ for (const p of parts) {
+  if (p.key === "eye") continue;
+  D(p.key, p.x, p.y, z * (p.key === "core" ? 1 : 0.76));
+  if (p.key === "core") D("pixel", p.x, p.y, 2 * z, color);
+ }
+ for (const p of parts) if (p.key === "eye") { if (t % 4.5 > 4.3) D("blink", p.x, p.y, z); else { D("eye", p.x, p.y, z); D("pupil", p.x + z, p.y, z); } }
+}
+function frame(cv, cells, color, t, sil) {
+ const ctx = cv.getContext("2d"); ctx.clearRect(0, 0, cv.width, cv.height);
+ let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+ for (const c of cells) { const u = 6 * c.x + 3 * c.y, v = 5 * c.y; x0 = Math.min(x0, u - (c.t === "motor" ? 12 : 0)); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+ const w = x1 - x0 + 16, h = y1 - y0 + 16;
+ const z = Math.max(1, Math.floor(Math.min(cv.width / w, cv.height / h)));
+ drawCreature(ctx, cells, Math.round(cv.width / 2 - (x0 + x1) / 2 * z), Math.round(cv.height / 2 - (y0 + y1) / 2 * z), z, color, t, sil);
+}
 
 // ---------- utilità ----------
 const hashStr = s => { let h = 2166136261; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-const rng = seed => { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+const rng = seed => { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 const pick = (r, a) => a[Math.floor(r() * a.length)];
-const $ = id => document.getElementById(id);
-
-function drawSprite(ctx, t, x, y, sc, sil) {
- const T = TYPES[t], map = { k: K, a: T.c[0], b: T.c[1], c: T.c[2] };
- for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
-  const ch = T.s[j][i]; if (ch === ".") continue;
-  ctx.fillStyle = sil ? (ch === "k" ? "#05090b" : "#1d3038") : map[ch];
-  ctx.fillRect(x + i * sc, y + j * sc, sc, sc);
- }
-}
-
-// corpo simmetrico a partire da un seme
-function growBody(r, n, weights) {
- const cells = [{ x: 0, y: 0, t: "nuc" }];
+const NAMES = { core: "Nucleo", motor: "Motoria", eye: "Sensoriale", brain: "Cerebrale", gut: "Digestiva" };
+const HEX = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]];
+function grow(r, n) {
+ const cells = [{ x: 0, y: 0, t: "core" }], w = { gut: 3, motor: 2, eye: 2, brain: 1.5 };
  const has = (x, y) => cells.some(c => c.x === x && c.y === y);
- let guard = 0;
- while (cells.length < n && guard++ < 400) {
-  const b = pick(r, cells), d = pick(r, [[1,0],[-1,0],[0,1],[0,-1]]);
-  const x = b.x + d[0], y = b.y + d[1];
-  if (has(x, y) || Math.abs(x) > 3 || Math.abs(y) > 3) continue;
-  const t = weighted(r, weights);
+ let g = 0;
+ while (cells.length < n && g++ < 300) {
+  const b = pick(r, cells), d = pick(r, HEX), x = b.x + d[0], y = b.y + d[1];
+  if (has(x, y) || (Math.abs(x) + Math.abs(y) + Math.abs(x + y)) / 2 > (cells.length < 7 ? 1 : 2)) continue;
+  let s = 0; for (const k in w) s += w[k]; let v = r() * s, t = "gut"; for (const k in w) { v -= w[k]; if (v <= 0) { t = k; break; } }
   cells.push({ x, y, t });
-  if (x !== 0 && !has(-x, y)) cells.push({ x: -x, y, t });
  }
+ if (!cells.some(c => c.t === "gut")) cells[cells.length - 1].t = "gut";
  return cells;
 }
-function weighted(r, w) { let s = 0; for (const k in w) s += w[k]; let v = r() * s; for (const k in w) { v -= w[k]; if (v <= 0) return k; } return "erb"; }
-function counts(cells) { const o = {}; for (const k of TK) o[k] = 0; for (const c of cells) o[c.t]++; return o; }
+const ROOTS = ["Velo", "Auri", "Rivi", "Calo", "Lumi", "Melo", "Ocu", "Viri", "Sola", "Pico", "Sile", "Filo"];
+const ENDS = ["poda", "phora", "nella", "mora", "phyta", "vora", "spira", "forma"];
+const genus = r => pick(r, ROOTS) + pick(r, ENDS);
+const count = (cells, t) => cells.filter(c => c.t === t).length;
 
-const GEN_A = ["Vel","Micr","Phag","Cil","Nod","Arm","Pyx","Lum","Spir","Glob","Tetr","Plan","Zo","Myx","Hal","Cyan","Ner","Ost","Psam","Lith"];
-const GEN_B = ["ox","opus","ella","ia","ulus","ites","omys","aria","odon","ina","ax","ura"];
-const EPI = { erb:"viridis", car:"vorax", moo:"mordax", mot:"velox", cer:"cogitans", eye:"oculata", cor:"loricata", com:"vocalis", ris:"pinguis", rip:"fecunda", nuc:"simplex" };
-const dominant = cells => { const c = counts(cells); let best = "nuc", v = 0; for (const k of TK) if (k !== "nuc" && c[k] > v) { v = c[k]; best = k; } return best; };
-const dietOf = cells => { const c = counts(cells), h = c.erb, k = c.car + c.moo; return h && k ? "Onnivora" : k ? "Carnivora" : h ? "Erbivora" : "Filtra ciò che trova"; };
-const genus = r => pick(r, GEN_A) + pick(r, GEN_B);
-
-function blob(ctx, x, y, w, col, u) { ctx.fillStyle = col; ctx.fillRect(x + 2 * u, y, w - 4 * u, w); ctx.fillRect(x, y + 2 * u, w, w - 4 * u); ctx.fillRect(x + u, y + u, w - 2 * u, w - 2 * u); }
-// creatura come nel gioco: bordo scuro, membrana del colore della specie, cellule, flagelli
-function drawBody(ctx, cells, cx, cy, sc, sil, mem, ang, f) {
- const sp = 7 * sc, P = c => [Math.round(cx + c.x * sp - 4 * sc), Math.round(cy + c.y * sp - 4 * sc)];
- const m = sil ? "#24344a" : (mem || MEM[0]), a = ang === undefined ? -Math.PI / 2 : ang, fr = f || 0;
- const bx = -Math.cos(a), by = -Math.sin(a), px = -by, py = bx;
- for (const c of cells) if (c.t === "mot") for (let i = 0; i < 4; i++) {
-  const [x, y] = P(c), w = Math.sin(fr * 0.8 + i * 1.3 + c.x) * 1.2 * sc;
-  const qx = Math.round(x + 4 * sc + bx * (6 + i * 2.2) * sc + px * w), qy = Math.round(y + 4 * sc + by * (6 + i * 2.2) * sc + py * w);
-  ctx.fillStyle = K; ctx.fillRect(qx - 2 * sc, qy - 2 * sc, 4 * sc, 4 * sc);
- }
- for (const c of cells) if (c.t === "mot") for (let i = 0; i < 4; i++) {
-  const [x, y] = P(c), w = Math.sin(fr * 0.8 + i * 1.3 + c.x) * 1.2 * sc;
-  const qx = Math.round(x + 4 * sc + bx * (6 + i * 2.2) * sc + px * w), qy = Math.round(y + 4 * sc + by * (6 + i * 2.2) * sc + py * w);
-  ctx.fillStyle = sil ? "#24344a" : "#ffc23a"; ctx.fillRect(qx - sc, qy - sc, 2 * sc, 2 * sc);
- }
- for (const c of cells) { const [x, y] = P(c); blob(ctx, x - 4 * sc, y - 4 * sc, 16 * sc, K, sc); }
- for (const c of cells) { const [x, y] = P(c); blob(ctx, x - 2 * sc, y - 2 * sc, 12 * sc, m, sc); }
- for (const c of cells) { const [x, y] = P(c); drawSprite(ctx, c.t, x, y, sc, sil); }
+// ---------- texture dei biomi e bordi tra le sezioni ----------
+const TEX = {
+ grass: { base: ["#3f8a3a", "#46953f", "#3a8236"], dots: [["#5aa84a", .05], ["#2f6e2e", .05], ["#8fe06a", .006], ["#ffe471", .002]] },
+ sand: { base: ["#e2bb7c", "#dcb373", "#e6c286"], dots: [["#c79a5c", .05], ["#f2d39a", .04]] },
+ shallow: { base: ["#2ab5c6", "#2fb9ca", "#27adbf"], dots: [["#6fe0e8", .02], ["#1f9fb4", .05]] },
+ deep: { base: ["#1d5d9e", "#2064a8", "#1b5796"], dots: [["#2f7ac0", .03], ["#174d88", .05]] },
+ night: { base: ["#142533", "#152838", "#13222f"], dots: [["#f7f6e5", .002], ["#76edbd", .001], ["#1c3344", .05]] }
+};
+const RIM = { "grass>sand": "#2f6e2e", "sand>shallow": "#f2d39a", "shallow>deep": "#1f8fb8", "deep>night": "#174d88", "night>grass": "#2f6e2e" };
+function texture(name) {
+ const T = TEX[name], r = rng(hashStr(name)), c = document.createElement("canvas"); c.width = c.height = 64;
+ const x = c.getContext("2d");
+ for (let j = 0; j < 64; j += 4) for (let i = 0; i < 64; i += 4) { x.fillStyle = T.base[Math.floor(r() * T.base.length)]; x.fillRect(i, j, 4, 4); }
+ for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) for (const [col, p] of T.dots) if (r() < p) { x.fillStyle = col; x.fillRect(i, j, 1, name === "grass" && col === "#5aa84a" ? 2 : 1); }
+ if (name === "shallow" || name === "deep") for (let k = 0; k < 4; k++) { x.fillStyle = name === "shallow" ? "#7fe6ee" : "#3a86cc"; const i = r() * 56 | 0, j = 2 + r() * 58 | 0; x.fillRect(i, j, 5, 1); x.fillRect(i + 1, j - 1, 3, 1); }
+ return c.toDataURL();
 }
-function fitBody(cv, cells, sil, bg, mem) {
- const ctx = cv.getContext("2d"), W = cv.width;
- ctx.clearRect(0, 0, W, W);
- if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, W, W); }
- let mx = 0; for (const c of cells) mx = Math.max(mx, Math.abs(c.x), Math.abs(c.y));
- const sc = Math.max(1, Math.floor(W / ((mx * 2 + 1) * 7 + 24)));
- drawBody(ctx, cells, W / 2, W / 2 - 3 * sc, sc, sil, mem);
-}
-const memOf = seed => MEM[hashStr(seed) % MEM.length];
-
-// logo
-drawSprite($("logo").getContext("2d"), "nuc", 0, 0, 1);
-
-// passi
-document.querySelectorAll(".steps canvas").forEach(cv => {
- const r = rng(hashStr(cv.dataset.seed));
- fitBody(cv, growBody(r, 5, { erb: 3, mot: 2, eye: 2, com: 1, cer: 1 }), false, null, memOf(cv.dataset.seed));
+const texURL = {};
+for (const k in TEX) texURL[k] = texture(k);
+document.querySelectorAll("[data-tex]").forEach(el => { el.style.backgroundImage = `url(${texURL[el.dataset.tex]})`; el.style.backgroundColor = TEX[el.dataset.tex].base[0]; el.style.imageRendering = "pixelated"; });
+document.querySelectorAll(".edge").forEach(el => {
+ const a = el.dataset.a, b = el.dataset.b, r = rng(hashStr(a + b)), c = document.createElement("canvas"); c.width = 128; c.height = 8;
+ const x = c.getContext("2d"); x.fillStyle = TEX[b].base[0]; x.fillRect(0, 0, 128, 8);
+ let h = 4; const hs = [];
+ for (let i = 0; i < 128; i++) { if (r() < 0.35) h += r() < 0.5 ? -1 : 1; if (i > 112) h += Math.sign(4 - h); h = Math.max(1, Math.min(6, h)); hs.push(h); }
+ hs.forEach((v, i) => { x.fillStyle = TEX[a].base[0]; x.fillRect(i, 0, 1, v); x.fillStyle = RIM[a + ">" + b] || "#0c1320"; x.fillRect(i, v, 1, 1); });
+ el.style.backgroundImage = `url(${c.toDataURL()})`;
 });
 
-// cellule
-$("cells").innerHTML = TK.map(k => `<div class="cell"><canvas width="8" height="8" data-t="${k}"></canvas><div><b>${TYPES[k].n}</b><span>${TYPES[k].d}</span></div></div>`).join("");
-document.querySelectorAll("#cells canvas").forEach(cv => drawSprite(cv.getContext("2d"), cv.dataset.t, 0, 0, 1));
+// ---------- cellule ----------
+const CELL_INFO = [
+ ["core", "Nucleo", "Una per creatura. Custodisce il genoma e pulsa con il suo umore."],
+ ["motor", "Motoria", "Muove la coda. Sul retro del corpo spinge al massimo."],
+ ["eye", "Sensoriale", "Cinque raggi visivi. Davanti vede più lontano."],
+ ["brain", "Cerebrale", "Ogni cellula aggiunge neuroni a una piccola rete che ricorda."],
+ ["gut", "Digestiva", "Trasforma le alghe in energia per crescere e dividersi."]
+];
+$("cells").innerHTML = CELL_INFO.map(([k, n, d]) => `<div class="panel cell"><canvas width="12" height="12" data-k="${k}"></canvas><h3>${n}</h3><p>${d}</p></div>`).join("");
+document.querySelectorAll("#cells canvas").forEach(cv => { const ctx = cv.getContext("2d"); ctx.drawImage(ART.outline, 0, 0); ctx.drawImage(tinted("disc", "#46d5ff"), 1, 1, 10, 10); ctx.drawImage(ART[cv.dataset.k], 2, 2); });
 
 // ---------- generatore ----------
-const HAB = { erb: "Prati umidi e rive dei laghi", car: "Paludi, dove le prede bevono", moo: "Paludi, dove le prede bevono", mot: "Acque aperte e profonde", cer: "Foreste di piante alte", eye: "Deserti, dove si vede lontano", cor: "Rocce e fondali sassosi", com: "Laghi, in branchi numerosi", ris: "Deserti e zone povere di cibo", rip: "Rive affollate", nuc: "Ovunque, senza pretese" };
-const MOOD = ["curiosa", "timida", "testarda", "socievole", "notturna", "solitaria", "paziente", "irrequieta"];
+const HAB = { gut: "Rive con alghe", motor: "Acque aperte", eye: "Spiagge larghe", brain: "Lagune quiete", core: "Ovunque" };
+const CHAR = ["curiosa", "timida", "testarda", "socievole", "solitaria", "paziente", "irrequieta", "golosa"];
+const MOODS = ["Calma", "Si nutre", "Beve", "Affamata", "Assetata"];
 const NOTES = [
- g => `Giorno ${g.d}: l'ho vista ${g.verb} vicino all'acqua per un'ora intera. Non sembrava avere fretta.`,
- g => `Giorno ${g.d}: tre esemplari si sono scambiati segnali azzurri, poi sono spariti insieme nell'erba.`,
- g => `Giorno ${g.d}: ha seguito un'altra specie per tutto il pomeriggio. Credo stesse imparando qualcosa.`,
- g => `Giorno ${g.d}: si è divisa sotto i miei occhi. La figlia aveva una cellula in più.`,
- g => `Giorno ${g.d}: quando cala la notte le sue cellule brillano appena. Difficile non fermarsi a guardare.`
+ g => `Giorno ${g}: è rimasta un'ora sulla riva, a pelo d'acqua. Non sembrava avere fretta.`,
+ g => `Giorno ${g}: ha attraversato tutto il lago per un banco di alghe. Ci è arrivata per prima.`,
+ g => `Giorno ${g}: si è divisa sotto i miei occhi. La figlia aveva una cellula in più.`,
+ g => `Giorno ${g}: ha seguito un'altra specie per tutto il pomeriggio. Credo stesse imparando.`,
+ g => `Giorno ${g}: di notte rallenta, poi all'alba riparte verso l'acqua bassa.`
 ];
-const latin = name => {
- let s = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
- if (!s) s = "ignota";
- return s.endsWith("a") ? s + "e" : s + "i";
-};
+const latin = name => { let s = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, ""); if (!s) s = "ignota"; return s.endsWith("a") ? s + "e" : s + "i"; };
 const slug = name => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24);
-let current = "";
-
+let current = "Giulia", mine = null;
 function makeSpecies(name) {
- const clean = name.trim().slice(0, 24) || "Giulia";
- const r = rng(hashStr(clean.toLowerCase()));
- const w = {}; for (const k of TK) if (k !== "nuc") w[k] = 0.3 + r() * 3;
- const cells = growBody(r, 5 + Math.floor(r() * 9), w);
- const c = counts(cells), dom = dominant(cells);
- const herb = c.erb, carn = c.car + c.moo;
- const diet = dietOf(cells);
- const speed = c.mot === 0 ? "Lenta, si lascia portare" : c.mot < 3 ? "Agile" : "Velocissima";
- const g = { d: 2 + Math.floor(r() * 80), verb: pick(r, ["cacciare", "pascolare", "girare in tondo", "aspettare", "nuotare controcorrente"]) };
- return {
-  clean, cells,
-  name: genus(r) + " " + latin(clean),
-  facts: [["Cellule", cells.length], ["Dieta", diet], ["Velocità", speed], ["Carattere", pick(r, MOOD)], ["Habitat", HAB[dom]], ["Tratto", TYPES[dom].n]],
-  note: pick(r, NOTES)(g)
- };
+ const clean = name.trim().slice(0, 24) || "Giulia", r = rng(hashStr(clean.toLowerCase()));
+ const cells = grow(r, 4 + Math.floor(r() * 9));
+ let dom = "gut", best = 0; for (const k of ["gut", "motor", "eye", "brain"]) { const n = count(cells, k); if (n > best) { best = n; dom = k; } }
+ return { clean, cells, color: pick(r, SPECIES_COLORS), name: genus(r) + " " + latin(clean), num: 1 + Math.floor(r() * 999), hab: HAB[dom], char: pick(r, CHAR), mood: pick(r, MOODS), en: 40 + Math.floor(r() * 60), wa: 30 + Math.floor(r() * 70), note: pick(r, NOTES)(2 + Math.floor(r() * 60)) };
 }
-function shareUrl() { const base = SITE_URL || (location.origin + location.pathname); return base + "#c-" + (slug(current) || "giulia"); }
+const shareUrl = () => (SITE_URL || location.origin + location.pathname) + "#c-" + (slug(current) || "giulia");
 function render(name, push) {
- const s = makeSpecies(name); current = s.clean;
- $("sp-name").textContent = s.name;
- $("sp-by").textContent = "Specie dedicata a " + s.clean;
- $("sp-facts").innerHTML = s.facts.map(([a, b]) => `<dt>${a}</dt><dd></dd>`).join("");
- [...$("sp-facts").querySelectorAll("dd")].forEach((dd, i) => dd.textContent = s.facts[i][1]);
- $("sp-note").textContent = s.note;
- fitBody($("big"), s.cells, false, null, memOf(s.clean.toLowerCase()));
- const url = shareUrl(), txt = `Su CreatureKind esiste una specie col mio nome: ${s.name}. Che creatura ti viene? `;
- $("sh-wa").href = "https://wa.me/?text=" + encodeURIComponent(txt + url);
+ const s = makeSpecies(name); current = s.clean; mine = s;
+ $("num").textContent = "#" + s.num; $("latin").textContent = s.name; $("by").textContent = "Specie dedicata a " + s.clean;
+ $("diet").textContent = "erbivora"; $("hab").textContent = s.hab; $("char").textContent = s.char; $("mood").textContent = s.mood;
+ $("en").textContent = s.en + "%"; $("enb").style.width = s.en + "%"; $("wa").textContent = s.wa + "%"; $("wab").style.width = s.wa + "%";
+ $("chips").innerHTML = ["core", "gut", "motor", "eye", "brain"].filter(k => count(s.cells, k)).map(k => `<span><img alt="" src="${ART[k].toDataURL()}">${NAMES[k]} ×${count(s.cells, k)}</span>`).join("");
+ $("note").textContent = s.note;
+ frame($("big"), s.cells, s.color, 0);
+ const url = shareUrl(), txt = `Su CreatureKind esiste una specie col mio nome: ${s.name}. Che creatura ti viene?`;
+ $("sh-wa").href = "https://wa.me/?text=" + encodeURIComponent(txt + " " + url);
  $("sh-x").href = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(txt) + "&url=" + encodeURIComponent(url);
- $("sh-rd").href = "https://www.reddit.com/submit?url=" + encodeURIComponent(url) + "&title=" + encodeURIComponent(txt.trim());
+ $("sh-rd").href = "https://www.reddit.com/submit?url=" + encodeURIComponent(url) + "&title=" + encodeURIComponent(txt);
  if (push) { try { history.replaceState(null, "", "#c-" + slug(s.clean)); } catch (e) {} }
 }
 $("genform").addEventListener("submit", e => { e.preventDefault(); render($("nome").value, true); $("copymsg").textContent = ""; });
-$("copy").addEventListener("click", async () => {
- try { await navigator.clipboard.writeText(shareUrl()); $("copymsg").textContent = "Link copiato. Ora mandalo a qualcuno."; }
- catch (e) { $("copymsg").textContent = shareUrl(); }
-});
+$("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(shareUrl()); $("copymsg").textContent = "Link copiato. Ora mandalo a qualcuno."; } catch (e) { $("copymsg").textContent = shareUrl(); } });
 const fromHash = () => {
  const h = decodeURIComponent(location.hash.slice(1));
- if (h.startsWith("c-") && h.length > 2) { const n = h.slice(2).replace(/-/g, " "); const nice = n.charAt(0).toUpperCase() + n.slice(1); $("nome").value = nice; render(nice, false); return true; }
+ if (h.startsWith("c-") && h.length > 2) { const n = h.slice(2).replace(/-/g, " "), nice = n.charAt(0).toUpperCase() + n.slice(1); $("nome").value = nice; render(nice, false); return true; }
  return false;
 };
 if (!fromHash()) render("Giulia", false);
 addEventListener("hashchange", fromHash);
 
 // ---------- bestiario ----------
-const BEASTS = [
- { seed: "lago", open: true, n: 214 },
- { seed: "palude", open: true, n: 37 },
- { seed: "abisso" }, { seed: "duna" }, { seed: "roccia" }, { seed: "foresta" }
-];
-$("beasts").innerHTML = BEASTS.map((b, i) => `<div class="beast ${b.open ? "open" : ""}"><canvas width="120" height="120" data-i="${i}"></canvas><b></b><span></span></div>`).join("");
+const BEASTS = [{ seed: "lago", open: 214 }, { seed: "riva", open: 37 }, { seed: "abisso" }, { seed: "duna" }, { seed: "laguna" }, { seed: "foce" }];
+const beastData = BEASTS.map(b => { const r = rng(hashStr(b.seed)); return { ...b, cells: grow(r, 5 + Math.floor(r() * 7)), color: pick(r, SPECIES_COLORS), name: genus(r) + " " + pick(r, ["viridis", "lucida", "minor", "aquatica", "litoralis", "vagans"]) }; });
+$("beasts").innerHTML = beastData.map(b => `<div class="panel beast ${b.open ? "" : "shadow"}"><canvas width="160" height="128"></canvas><b></b><span></span></div>`).join("");
 document.querySelectorAll(".beast").forEach((el, i) => {
- const b = BEASTS[i], r = rng(hashStr(b.seed));
- const w = {}; for (const k of TK) if (k !== "nuc") w[k] = 0.3 + r() * 3;
- const cells = growBody(r, 5 + Math.floor(r() * 8), w);
- fitBody(el.querySelector("canvas"), cells, !b.open, null, memOf(b.seed));
- el.querySelector("b").textContent = b.open ? genus(r) + " " + EPI[dominant(cells)] : "Non ancora scoperta";
- el.querySelector("span").textContent = b.open ? dietOf(cells) + " · " + b.n + " esemplari" : "Avvistata da nessuno";
+ const b = beastData[i]; frame(el.querySelector("canvas"), b.cells, b.color, 0, !b.open);
+ el.querySelector("b").textContent = b.open ? b.name : "Non ancora scoperta";
+ el.querySelector("span").textContent = b.open ? `Erbivora · ${b.open} esemplari` : "Avvistata da nessuno";
 });
 
-// ---------- il mondo vivo ----------
-const cv = $("world"), ctx = cv.getContext("2d");
-const PX = 2; // pixel del mondo in pixel CSS
-let W = 0, H = 0, bg = null, tick = 0, algae = [], meat = [], rings = [], crs = [], species = [], spCount = 0, maxGen = 1, watched = null;
-const TER = [
- ["#1d5d9e", "#2064a8"], ["#1f8fb8", "#2499c2"], ["#2ab5c6", "#3cc3d2"], ["#e2bb7c", "#d6ab6a"], ["#3f8a3a", "#47963f"], ["#367c34", "#3d8838"]
-]; // profondo, medio, basso, sabbia, prato, prato scuro (come la Fase 1)
-const FERTILE = [false, true, true, false, true, true];
-let tile = null, TW = 0, TH = 0;
-const noise = seed => { const r = rng(seed), g = []; for (let i = 0; i < 64 * 64; i++) g.push(r()); const sm = t => t * t * (3 - 2 * t);
- return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = sm(x - xi), yf = sm(y - yi), v = (a, b) => g[((a & 63) * 64) + (b & 63)];
-  const a = v(xi, yi) + (v(xi + 1, yi) - v(xi, yi)) * xf, b = v(xi, yi + 1) + (v(xi + 1, yi + 1) - v(xi, yi + 1)) * xf; return a + (b - a) * yf; }; };
-const elevN = noise(7), wetN = noise(21);
-
-let CAP = 170;
-function buildWorld() {
- const r = cv.getBoundingClientRect();
- W = Math.max(80, Math.ceil(r.width / PX)); H = Math.max(80, Math.ceil(r.height / PX));
- cv.width = W; cv.height = H;
- CAP = Math.max(30, Math.min(140, Math.round(W * H / 3600)));
- TW = Math.ceil(W / 4); TH = Math.ceil(H / 4); tile = new Uint8Array(TW * TH);
- bg = document.createElement("canvas"); bg.width = W; bg.height = H;
- const b = bg.getContext("2d"), rr = rng(5);
- for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
-  const e = elevN(x / 34, y / 34) * 0.75 + elevN(x / 9 + 40, y / 9) * 0.25, m = wetN(x / 20, y / 20);
-  const t = e < 0.3 ? 0 : e < 0.36 ? 1 : e < 0.415 ? 2 : e < 0.45 ? 3 : m > 0.55 ? 5 : 4;
-  tile[y * TW + x] = t;
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { b.fillStyle = TER[t][rr() < 0.18 ? 1 : 0]; b.fillRect(x * 4 + i, y * 4 + j, 1, 1); }
-  if (t >= 4 && rr() < 0.25) { b.fillStyle = rr() < 0.5 ? "#5aa84a" : "#2f6e2e"; b.fillRect(x * 4 + (rr() * 3 | 0), y * 4 + (rr() * 3 | 0), 1, 2); }
- }
- ctx.imageSmoothingEnabled = false;
-}
-const tileAt = (x, y) => tile[Math.min(TH - 1, Math.floor(y / 4)) * TW + Math.min(TW - 1, Math.floor(x / 4))];
-const wrap = (v, m) => (v % m + m) % m;
-const dxw = (a, b, m) => { let d = b - a; if (d > m / 2) d -= m; if (d < -m / 2) d += m; return d; };
-
-function newSpecies(cells, parent) {
- const r = rng(hashStr("sp" + spCount + tick));
- const c = counts(cells);
- const used = new Set(species.filter(s => s.pop > 0).map(s => s.mem)), free = MEM.filter(m => !used.has(m));
- const sp = { id: spCount++, name: genus(r) + " " + EPI[dominant(cells)], rep: c, pop: 0, born: tick, parent, mem: free.length ? free[Math.floor(r() * free.length)] : MEM[spCount % MEM.length] };
- species.push(sp);
- if (parent != null) note(`È apparsa una nuova specie: <i></i>`, sp.name);
- return sp;
-}
-function dist(a, b) { let d = 0; for (const k of TK) d += Math.abs(a[k] - b[k]); return d; }
-function spawn(x, y, cells, sp, gen, energy) {
- const c = counts(cells);
- const cr = { x, y, a: Math.random() * 6.28, cells, c, sp, gen, e: energy, age: 0, max: 2600 + Math.random() * 1800 + c.ris * 400, tgt: null, n: cells.length,
-  speed: (0.2 + 0.34 * c.mot / Math.sqrt(cells.length) + 0.1) * (c.cor ? 0.8 : 1), sense: 30 + 18 * c.eye + 4 * c.cer, herb: c.erb, carn: c.car + c.moo };
- cr.cost = 0.0045 * cr.n + 0.004 * c.mot + 0.002 * c.cer;
- crs.push(cr); sp.pop++; if (gen > maxGen) maxGen = gen; return cr;
-}
-function mutate(cells) {
- const out = cells.map(c => ({ ...c })), r = Math.random;
- const has = (x, y) => out.findIndex(c => c.x === x && c.y === y);
- const roll = r();
- if (roll < 0.4 && out.length < 16) {
-  const b = out[Math.floor(r() * out.length)], d = [[1,0],[-1,0],[0,1],[0,-1]][Math.floor(r() * 4)], x = b.x + d[0], y = b.y + d[1];
-  if (has(x, y) < 0 && Math.abs(x) <= 3 && Math.abs(y) <= 3) { const t = TK[1 + Math.floor(r() * (TK.length - 1))]; out.push({ x, y, t }); if (x && has(-x, y) < 0) out.push({ x: -x, y, t }); }
- } else if (roll < 0.65 && out.length > 3) {
-  const i = 1 + Math.floor(r() * (out.length - 1)), c = out[i]; out.splice(i, 1); const j = has(-c.x, c.y); if (j > 0) out.splice(j, 1);
- } else {
-  const i = 1 + Math.floor(r() * (out.length - 1)); if (out[i]) { const t = TK[1 + Math.floor(r() * (TK.length - 1))], c = out[i]; c.t = t; const j = has(-c.x, c.y); if (j > 0) out[j].t = t; }
- }
- if (!out.some(c => c.t === "erb" || c.t === "car" || c.t === "moo")) { const i = 1 + Math.floor(r() * (out.length - 1)); if (out[i]) out[i].t = "erb"; }
- return out;
-}
-const SEEDS = [
- [{x:0,y:0,t:"nuc"},{x:1,y:0,t:"erb"},{x:-1,y:0,t:"erb"},{x:0,y:1,t:"mot"}],
- [{x:0,y:0,t:"nuc"},{x:0,y:-1,t:"eye"},{x:1,y:0,t:"erb"},{x:-1,y:0,t:"erb"},{x:0,y:1,t:"mot"},{x:0,y:2,t:"com"}],
- [{x:0,y:0,t:"nuc"},{x:0,y:-1,t:"moo"},{x:1,y:0,t:"car"},{x:-1,y:0,t:"car"},{x:0,y:1,t:"mot"},{x:1,y:1,t:"mot"},{x:-1,y:1,t:"mot"},{x:0,y:-2,t:"eye"}]
-];
-function seedLife(n) {
- for (let i = 0; i < n; i++) {
-  const k = i % 7 === 6 ? 2 : i % 2, cells = SEEDS[k];
-  const sp = species.find(s => s.seed === k) || Object.assign(newSpecies(cells, null), { seed: k });
-  spawn(Math.random() * W, Math.random() * H, cells, sp, 1, 30);
- }
-}
-function growAlgae(n) {
- for (let i = 0; i < n && algae.length < (W * H) / 220; i++) {
-  const x = Math.random() * W, y = Math.random() * H;
-  if (FERTILE[tileAt(x, y)]) algae.push({ x, y, p: Math.random() * 6 });
- }
-}
-const logEl = $("log"), logs = [];
-function note(html, name) {
- logs.unshift({ d: 1 + Math.floor(tick / 900), html, name }); logs.length = Math.min(logs.length, 4);
- logEl.innerHTML = logs.map(l => `<li>Giorno ${l.d}: ${l.html}</li>`).join("");
- [...logEl.querySelectorAll("li")].forEach((li, i) => { const iEl = li.querySelector("i"); if (iEl) iEl.textContent = logs[i].name; });
-}
-function die(cr) {
- cr.dead = true; cr.sp.pop--;
- for (const c of cr.cells) meat.push({ x: wrap(cr.x + c.x * 7, W), y: wrap(cr.y + c.y * 7, H), life: 900 });
- if (cr.sp.pop === 0 && cr.sp.parent != null && tick - cr.sp.born > 200) note(`si è estinta <i></i>.`, cr.sp.name);
- if (watched === cr) watched = null;
-}
-function step() {
- tick++;
- growAlgae(3);
- if (crs.length < CAP / 10) { seedLife(6); note("una corrente ha portato nuove spore."); }
- for (const cr of crs) {
-  if (cr.dead) continue;
-  cr.age++; cr.e -= cr.cost;
-  if (tick % 8 === (cr.n % 8)) {
-   cr.tgt = null; let best = cr.sense * cr.sense;
-   if (cr.herb) for (const a of algae) { const dx = dxw(cr.x, a.x, W), dy = dxw(cr.y, a.y, H), d = dx * dx + dy * dy; if (d < best) { best = d; cr.tgt = a; } }
-   if (cr.carn && cr.e < 60) {
-    for (const m of meat) { const dx = dxw(cr.x, m.x, W), dy = dxw(cr.y, m.y, H), d = dx * dx + dy * dy; if (d < best) { best = d; cr.tgt = m; } }
-    for (const o of crs) { if (o === cr || o.dead || o.sp === cr.sp || o.n > cr.n + 1) continue; const dx = dxw(cr.x, o.x, W), dy = dxw(cr.y, o.y, H), d = dx * dx + dy * dy; if (d < best) { best = d; cr.tgt = o; } }
-   }
-  }
-  const t = cr.tgt;
-  if (t && !t.dead && !t.gone) {
-   const dx = dxw(cr.x, t.x, W), dy = dxw(cr.y, t.y, H), want = Math.atan2(dy, dx);
-   let da = want - cr.a; da = Math.atan2(Math.sin(da), Math.cos(da)); cr.a += Math.max(-0.15, Math.min(0.15, da));
-   const d2 = dx * dx + dy * dy;
-   if (d2 < 70) {
-    if (t.p !== undefined) { t.gone = true; cr.e += 7 * cr.herb / (cr.herb + cr.carn * 0.5); cr.tgt = null; }
-    else if (t.life !== undefined) { t.gone = true; cr.e += 9 * cr.carn / (cr.carn + cr.herb * 0.5); cr.tgt = null; }
-    else { const bite = 1.6 * cr.carn / (1 + t.c.cor); t.e -= bite; cr.e += bite * 0.9; if (t.e <= 0) die(t); }
-   }
-  } else cr.a += (Math.random() - 0.5) * 0.3;
-  const ter = tileAt(cr.x, cr.y), slow = ter === 6 ? 0.55 : ter === 4 ? 0.8 : 1;
-  cr.x = wrap(cr.x + Math.cos(cr.a) * cr.speed * slow, W); cr.y = wrap(cr.y + Math.sin(cr.a) * cr.speed * slow, H);
-  if (cr.c.com && Math.random() < 0.002) rings.push({ x: cr.x, y: cr.y, r: 4 });
-  if (cr.e > 34 + 5 * cr.n && cr.age > 260 && crs.length < CAP) {
-   cr.e /= 2;
-   let cells = cr.cells, sp = cr.sp;
-   if (Math.random() < 0.3) {
-    cells = mutate(cr.cells);
-    const c = counts(cells);
-    if (dist(c, sp.rep) >= 3) sp = newSpecies(cells, sp.id);
-   }
-   const kid = spawn(wrap(cr.x + 10, W), wrap(cr.y + 4, H), cells, sp, cr.gen + 1, cr.e);
-   kid.age = 0;
-  }
-  if (cr.e <= 0 || cr.age > cr.max) die(cr);
- }
- if (tick % 30 === 0) { crs = crs.filter(c => !c.dead); algae = algae.filter(a => !a.gone); meat = meat.filter(m => !m.gone && m.life > 0); }
- for (const m of meat) m.life--;
- for (const g of rings) g.r += 0.6;
- rings = rings.filter(g => g.r < 30);
-}
-function draw() {
- ctx.drawImage(bg, 0, 0);
- const f = tick >> 4;
- for (const a of algae) if (!a.gone) { ctx.fillStyle = (f + a.p | 0) % 5 ? "#8fe06a" : "#d4f7b0"; ctx.fillRect(a.x | 0, a.y | 0, 2, 2); }
- for (const m of meat) if (!m.gone) { ctx.fillStyle = m.life > 300 ? "#c2453a" : "#7a4a3a"; ctx.fillRect(m.x | 0, m.y | 0, 2, 2); }
- ctx.lineWidth = 1;
- for (const g of rings) { ctx.strokeStyle = `rgba(160,235,255,${1 - g.r / 30})`; ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, 6.29); ctx.stroke(); }
- for (const cr of crs) {
-  if (cr.dead) continue;
-  drawBody(ctx, cr.cells, Math.round(cr.x), Math.round(cr.y), 1, false, cr.sp.mem, cr.a, tick / 6 + cr.n);
- }
- if (watched && !watched.dead) {
-  let mx = 0; for (const c of watched.cells) mx = Math.max(mx, Math.abs(c.x), Math.abs(c.y));
-  const s = mx * 7 + 14; ctx.strokeStyle = "#76edbd"; ctx.strokeRect(Math.round(watched.x) - s + 0.5, Math.round(watched.y) - s + 0.5, s * 2, s * 2);
-  $("watch").style.display = "block";
-  $("watch").textContent = `In osservazione: ${watched.sp.name} · generazione ${watched.gen} · ${watched.n} cellule · energia ${Math.max(0, Math.round(watched.e))}`;
- } else $("watch").style.display = "none";
-}
-function hud() {
- const alive = species.filter(s => s.pop > 0).length;
- const items = [["Creature", crs.filter(c => !c.dead).length], ["Specie vive", alive], ["Specie apparse", species.length], ["Generazione", maxGen], ["Giorno", 1 + Math.floor(tick / 900)]];
- $("hud").innerHTML = items.map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join("");
-}
-cv.addEventListener("click", e => {
- const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / PX, y = (e.clientY - r.top) / PX;
- let best = 625, pickd = null;
- for (const cr of crs) { if (cr.dead) continue; const dx = dxw(x, cr.x, W), dy = dxw(y, cr.y, H), d = dx * dx + dy * dy; if (d < best) { best = d; pickd = cr; } }
- watched = pickd;
-});
-
-buildWorld();
-growAlgae(W * H / 260);
-seedLife(Math.round(W * H / 5000));
-for (let i = 0; i < 400; i++) step();
-note("il mondo si è svegliato. Le prime cellule si muovono.");
+// animazione leggera: code che battono e occhi che sbattono
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let last = 0, visible = true, acc = 0;
-const io = new IntersectionObserver(en => { visible = en[0].isIntersecting; });
-io.observe(cv);
-function loop(t) {
- requestAnimationFrame(loop);
- if (!visible || document.hidden) { last = t; return; }
- if (reduce) { if (t - last < 1000) return; last = t; for (let i = 0; i < 30; i++) step(); draw(); hud(); return; }
- acc += Math.min(100, t - last); last = t;
- while (acc > 16) { step(); acc -= 16; }
- draw(); if (tick % 20 < 2) hud();
-}
-draw(); hud();
-requestAnimationFrame(loop);
-let rt = null;
-const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { const ow = W, oh = H; buildWorld(); if (ow && oh) { for (const c of crs) { c.x = c.x / ow * W; c.y = c.y / oh * H; } algae = algae.filter(a => a.x < W && a.y < H); } draw(); }, 150); });
-ro.observe(cv);
+const openBeasts = beastData.filter(b => b.open), openCvs = [...document.querySelectorAll(".beast:not(.shadow) canvas")];
+if (!reduce) { const t0 = performance.now(); setInterval(() => { const t = (performance.now() - t0) / 1000; if (mine) frame($("big"), mine.cells, mine.color, t); openCvs.forEach((cv, i) => frame(cv, openBeasts[i].cells, openBeasts[i].color, t + i * 1.7)); }, 125); }
 
-// lista d'attesa (collegare qui il servizio vero, es. un form backend)
+// ---------- il gioco vero nella hero ----------
+const hero = document.querySelector(".hero"), game = $("game");
+const gameDoc = () => { try { return game.contentDocument; } catch (e) { return null; } };
+setInterval(() => {
+ const d = gameDoc(); if (!d) return;
+ for (const [from, to] of [["day", "day"], ["population", "pop"], ["species", "spc"]]) { const el = d.getElementById(from); if (el && el.textContent) $(to).textContent = el.textContent; }
+}, 1000);
+function setLive(on) {
+ hero.classList.toggle("live", on);
+ const d = gameDoc(); if (d) d.documentElement.classList.toggle("live", on);
+ game.tabIndex = on ? 0 : -1; if (on) game.focus();
+}
+$("explore").addEventListener("click", () => setLive(true));
+$("leave").addEventListener("click", () => setLive(false));
+
+// lista d'attesa (collegare qui il servizio vero)
 async function saveEmail(email) { /* TODO: invio al backend della lista d'attesa */ return true; }
 $("joinform").addEventListener("submit", async e => {
  e.preventDefault();
  const em = $("email").value.trim();
  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { $("joinmsg").textContent = "Controlla l'indirizzo, sembra incompleto."; return; }
- await saveEmail(em);
- $("joinmsg").textContent = "Fatto. Ti scriviamo quando il mondo apre.";
- e.target.reset();
+ await saveEmail(em); $("joinmsg").textContent = "Fatto. Ti scriviamo quando il mondo apre."; e.target.reset();
 });
 }
 </script>
