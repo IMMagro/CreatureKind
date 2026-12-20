@@ -1,4 +1,5 @@
 import type { Creature } from '../engine/simulation.ts'
+import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
 
 const tones = {
@@ -16,8 +17,98 @@ const tones = {
   p: '#c880ff',
   f: '#ffc9ff',
   c: '#56f0ff',
+  r: '#ff685b',
+  a: '#a63652',
+  b: '#408ed4',
+  d: '#61708d',
+  i: '#a4b7c8',
 }
 const patterns: Record<string, string> = {
+  meat: `
+ k kk k
+ krhhak
+khrarrak
+kraraaak
+karrrrak
+krarrark
+ karrrk
+ k kk k`,
+  mouth: `
+  kkkkk
+ krrrwk
+krwwkkk
+krkkkkkk
+kakkkkkk
+kawwwwk
+ kaarrk
+  kkkk`,
+  bite: `
+  kkkkkk
+ krrrwwk
+krwwkkk
+krkk
+kakk
+kawwkkk
+ kaarrwk
+  kkkkkk`,
+  armor: `
+   kk
+  kwwk
+ kwiiik
+kwiididk
+ksiddiik
+ kiiiddk
+  kddk
+   kk`,
+  signal: `
+  kkkk
+ kwccck
+kcbbbwck
+kcbwwbck
+kcbwwbck
+kcbbbcck
+ kbccbk
+  kkkk`,
+  reserve: `
+  kkkk
+ khhyyk
+khwhyyyk
+khhyyyok
+kyyyyook
+kyyyoook
+ kooaak
+  kkkk`,
+  repro: `
+  kkkk
+ kffpfk
+kfwfvffk
+kpfvvwwk
+kvvfwffk
+kpffpfvk
+ kvppvk
+  kkkk`,
+  egg: `
+   kk
+  kwwk
+ kwwwwk
+ kwwswk
+kwwwwwsk
+kwsssssk
+kwsssssk
+kswwssik
+ ksiidk
+  kkkk`,
+  shell: `
+   kk
+  kwwk
+ kwwiwk
+ kwwkdk
+kwwkwssk
+kwswwwsk
+kswssisk
+ksdwiwsk
+ kisidk
+  kkkk`,
   core: `
   kkkk
  kwwwwk
@@ -102,6 +193,18 @@ kkkkkk
  kkkk`,
 }
 export const art = Object.fromEntries(Object.entries(patterns).map(([k, p]) => [k, paint(p, tones)]))
+// La mandibola segue la direzione di marcia a scatti di 90 gradi.
+for (const key of ['mouth', 'bite']) {
+  for (let i = 1; i < 4; i++) {
+    const tile = document.createElement('canvas')
+    tile.width = tile.height = 8
+    const ctx = tile.getContext('2d')!
+    ctx.translate(4, 4)
+    ctx.rotate((i * Math.PI) / 2)
+    ctx.drawImage(art[key], -4, -4)
+    art[key + i] = tile
+  }
+}
 export const disc = paint(patterns.outline, { k: '#ffffff' })
 export const cellNames: Record<string, string> = {
   core: 'Nucleo',
@@ -109,6 +212,12 @@ export const cellNames: Record<string, string> = {
   eye: 'Sensoriale',
   brain: 'Cerebrale',
   gut: 'Digestiva',
+  meat: 'Carnivora',
+  mouth: 'Bocca',
+  armor: 'Corazza',
+  reserve: 'Riserva',
+  signal: 'Comunicativa',
+  repro: 'Riproduttiva',
 }
 export type Draw = (key: string, x: number, y: number, scale: number, color?: number, alpha?: number) => void
 
@@ -119,19 +228,35 @@ const moodColor: Record<string, number> = {
   Spaventata: 0xff6774,
   Beve: 0x54faff,
   'Si nutre': 0xcaff5c,
+  'In caccia': 0xff6756,
+  Morde: 0xff6756,
+  'In cerca di partner': 0xffadfb,
+  Dorme: 0x9cafec,
 }
 
-export function drawCreature(draw: Draw, c: Creature, x: number, y: number, z: number, seconds: number) {
-  const phase = seconds * (c.mood === 'Calma' ? 4 : 7) + c.id
-  if (z < 1.6) {
+type Appearance = Pick<Creature, 'cells' | 'color'> & Partial<Creature>
+export function drawCreature(
+  draw: Draw,
+  c: Appearance,
+  x: number,
+  y: number,
+  z: number,
+  seconds: number,
+  portrait = false,
+) {
+  const { mood = 'Calma', id = 1, angle = 0 } = c
+  const sleeping = mood === 'Dorme'
+  const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) + id
+  if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
     draw('far', x, y, scale)
     draw('disc', x, y, scale / 3, c.color)
     draw('pixel', x + scale, y - scale, scale)
     return
   }
-  const sin = Math.sin(c.angle),
-    cos = Math.cos(c.angle)
+  z *= c.growth ?? 1
+  const sin = Math.sin(angle),
+    cos = Math.cos(angle)
   const parts = c.cells.map(({ type: key, x: q, y: r }) => {
     let u = 6 * q + 3 * r
     const v = 5 * r
@@ -153,18 +278,96 @@ export function drawCreature(draw: Draw, c: Creature, x: number, y: number, z: n
   }
   for (const p of parts) draw('outline', p.x, p.y, z)
   const pulse = Math.sin(phase) > 0.52
+  const capacity = c.cells.filter((cell) => cell.type === 'reserve').length * ecology.reserveCapacity
   for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), c.color)
   for (const p of parts) {
     if (p.key === 'eye') continue
-    draw(p.key, p.x, p.y, z * (p.key === 'core' ? 1 : 0.76))
-    if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? (moodColor[c.mood] ?? c.color) : c.color)
+    if (p.key === 'mouth') {
+      const reach = c.biting ? 2 * z : 0
+      const direction = Math.round((angle * 2) / Math.PI) & 3
+      const jaw = (c.biting ? 'bite' : 'mouth') + (direction || '')
+      draw(jaw, p.x + cos * reach, p.y + sin * reach, z * (c.biting ? 1.16 : 0.91))
+      continue
+    }
+    const scale =
+      p.key === 'reserve'
+        ? 0.66 + Math.min(1, (c.reserve ?? capacity / 2) / capacity) * 0.3
+        : p.key === 'signal' && pulse
+          ? 0.95
+          : p.key === 'core'
+            ? 1
+            : 0.8
+    draw(p.key, p.x, p.y, z * scale)
+    if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? (moodColor[mood] ?? c.color) : c.color)
   }
   for (const p of parts)
     if (p.key === 'eye') {
-      if ((seconds + c.id * 0.87) % 4.5 < 0.16) draw('blink', p.x, p.y, z)
+      if (sleeping || (seconds + id * 0.87) % 4.5 < 0.16) draw('blink', p.x, p.y, z)
       else {
         draw('eye', p.x, p.y, z)
         draw('pupil', p.x + Math.round(cos) * z, p.y + Math.round(sin) * z, z)
       }
     }
+}
+
+// Il ritratto usa la stessa sequenza di sprite della scena. Misuriamo il corpo
+// in coordinate locali, includendo la coda, per non tagliare genomi asimmetrici.
+export function drawPortrait(canvas: HTMLCanvasElement, c: Appearance, seconds = 0, silhouette = false) {
+  const ctx = canvas.getContext('2d')!
+  ctx.save()
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.imageSmoothingEnabled = false
+  let left = 0,
+    right = 0,
+    top = 0,
+    bottom = 0
+  for (const { type, x, y } of c.cells) {
+    const u = 6 * x + 3 * y,
+      v = 5 * y
+    left = Math.min(left, u - (type === 'motor' ? 14 : 7))
+    right = Math.max(right, u + 7)
+    top = Math.min(top, v - 7)
+    bottom = Math.max(bottom, v + 8)
+  }
+  const z = Math.min(canvas.width / (right - left), canvas.height / (bottom - top))
+  const x = (canvas.width - (left + right) * z * (c.growth ?? 1)) / 2,
+    y = (canvas.height - (top + bottom) * z * (c.growth ?? 1)) / 2
+  drawCreature(
+    (key, x, y, scale, color = 0xffffff, alpha = 1) => {
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = '#' + color.toString(16).padStart(6, '0')
+      if (key === 'pixel')
+        ctx.fillRect(Math.round(x - scale / 2), Math.round(y - scale / 2), Math.ceil(scale), Math.ceil(scale))
+      else if (key === 'disc') {
+        // Maschera pixelata della membrana.
+        for (let j = 0; j < 12; j++) {
+          const pad = [4, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 4][j]
+          ctx.fillRect(
+            Math.round(x + (pad - 6) * scale),
+            Math.round(y + (j - 6) * scale),
+            Math.ceil((12 - 2 * pad) * scale),
+            Math.ceil(scale),
+          )
+        }
+      } else {
+        const img = art[key],
+          w = Math.round(img.width * scale),
+          h = Math.round(img.height * scale)
+        ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
+      }
+    },
+    { ...c, angle: 0 },
+    x,
+    y,
+    z,
+    seconds,
+    true,
+  )
+  if (silhouette) {
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-in'
+    ctx.fillStyle = '#58677f'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  ctx.restore()
 }

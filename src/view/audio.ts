@@ -35,6 +35,15 @@ export class Ambience {
   ping(volume = 1) {
     if (this.effects?.gain.value) this.play(this.effects, 660, 0.09 * volume, 0.38)
   }
+  private lastSound = 0
+  chime(kind: 'hatch' | 'birth' | 'bite' | 'study', volume: number) {
+    if (!this.effects?.gain.value || !this.ctx) return
+    if (kind !== 'study' && this.ctx.currentTime - this.lastSound < 0.22) return
+    this.lastSound = this.ctx.currentTime
+    const pitch = { birth: 523, hatch: 784, bite: 147, study: 659 }[kind]
+    this.play(this.effects, pitch, 0.065 * volume, kind === 'bite' ? 0.15 : 0.5)
+    if (kind === 'hatch' || kind === 'study') this.play(this.effects, pitch * 1.5, 0.04 * volume, 0.85)
+  }
   update(tick: number, count: number) {
     if (!this.ctx || !this.music?.gain.value || this.ctx.currentTime < this.next) return
     const notes = [1, 1.5, 2, 2.25, 2.5, 3, 4]

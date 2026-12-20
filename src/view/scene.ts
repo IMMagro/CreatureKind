@@ -8,6 +8,21 @@ import type { Snapshot } from '../protocol.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 
+// Un'unica texture condivisa: l'intensità influisce sulla seconda onda,
+// senza assegnare ai richiami significati convenzionali.
+function waveTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 120
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  for (let i = 0; i < 360; i++) {
+    if (i % 18 >= 12) continue
+    const theta = (i * Math.PI) / 180
+    ctx.fillRect(Math.round(59 + 58 * Math.cos(theta)), Math.round(59 + 58 * Math.sin(theta)), 2, 2)
+  }
+  return canvas
+}
+
 export class Camera {
   x = W / 2
   y = H / 2
@@ -112,7 +127,7 @@ export class Scene {
       const p = { x: wrap(x + 140 * Math.cos(i), W), y: wrap(y + 140 * Math.sin(i), H) }
       if (map.at(p.x, p.y) < 2) this.water.push(p)
     }
-    for (const [key, canvas] of Object.entries({ ...art, disc, terrain })) {
+    for (const [key, canvas] of Object.entries({ ...art, disc, terrain, wave: waveTexture() })) {
       const tex = Texture.from(canvas)
       tex.source.scaleMode = 'nearest'
       this.textures[key] = tex
@@ -231,9 +246,34 @@ export class Scene {
         if (x < 0 || y < 0 || x > w || y > h) continue
         for (let i = -1; i <= 1; i++) this.draw('pixel', x + i * z, y, z, 0xa7fbff, (wave - 0.75) * 2)
       }
+    if (this.current.climate) {
+      const { x, y } = cam.screen(this.current.climate)
+      const radius = ecology.climateRadius * cam.scale
+      // Scie di polline che risalgono nel vento sopra la zona fertile.
+      for (let i = 0; i < 40; i++) {
+        const phase = (time * 0.19 + i * 0.618) % 1
+        const sx = x + (Math.cos(2.4 * i) * 0.74 + 0.14 * Math.sin(i + time)) * radius
+        const sy = y + (0.5 - phase) * radius * (1.3 + 0.38 * Math.sin(i))
+        const alpha = Math.sin(phase * Math.PI) * 0.82
+        this.draw('pixel', sx, sy, Math.max(1, z * 1.35), 0xfffca2, alpha)
+        if (z >= 2 && i % 3 === 0) this.draw('pixel', sx - z, sy + z, z, 0xafff87, alpha * 0.67)
+      }
+    }
+    if (z >= 1)
+      for (const signal of this.current.signals) {
+        const { x, y } = cam.screen(signal)
+        const radius = ecology.signalRange * cam.scale
+        if (x < -radius || y < -radius || x > w + radius || y > h + radius) continue
+        const age = Math.min(1, (tick - signal.born) / (HZ * ecology.signalLife))
+        const scale = (radius * age) / 58
+        this.draw('wave', x, y, scale, signal.color, 0.72 * (1 - age))
+        if (Math.abs(signal.strength) > 0.45)
+          this.draw('wave', x, y, scale * 0.76, 0x91f6ff, 0.46 * (1 - age))
+      }
     for (const r of this.current.remains) {
       const { x, y } = cam.screen(r)
       if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue
+      if (!r.initial || !r.energy) continue
       const fade = r.energy / r.initial
       for (let i = 0; i < 6; i++) {
         const angle = i * 2.4 + r.x
@@ -253,6 +293,17 @@ export class Scene {
       if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue
       const lit = Math.sin(a.x + time * 2) > 0.65
       this.draw(lit && z >= 2 ? 'algae' : 'fleck', x, y, Math.max(0.7, z * 0.85), 0xffffff, lit ? 1 : 0.86)
+    }
+    for (const egg of this.current.eggs) {
+      const { x, y } = cam.screen(egg)
+      if (x < -6 * z || y < -6 * z || x > w + 6 * z || y > h + 6 * z) continue
+      const progress = (tick - egg.born) / (egg.hatch - egg.born)
+      const shake = progress > 0.77 ? Math.round(Math.sin(time * 16 + egg.id)) * z * 0.55 : 0
+      const size = Math.max(0.55, z)
+      this.draw('far', x, y + size * 3, size * 1.2, 0x0e1420, 0.48)
+      this.draw(progress > 0.84 ? 'shell' : 'egg', x + shake, y, size)
+      this.draw('pixel', x + shake - size, y + size, size * 2, egg.color)
+      this.draw('pixel', x + shake + size, y - size, size, egg.color)
     }
     // Stesso ventaglio di cinque direzioni e stessa portata del cervello.
     if (this.rays && target) {
@@ -281,7 +332,8 @@ export class Scene {
       drawCreature(this.draw, c, x, y, z, time)
       if (c.id === (cam.selected || this.hover)) {
         this.marker.hidden = false
-        this.marker.style.width = Math.max(22, z * 27) + 'px'
+        const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x + 3 * p.y, 5 * p.y)), 6)
+        this.marker.style.width = Math.max(22, z * (2 * span + 15) * c.growth) + 'px'
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
     }

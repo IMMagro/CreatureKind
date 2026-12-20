@@ -21,6 +21,34 @@ const palette: Record<string, string> = {
   u: '#9b5348',
 }
 const patterns: Record<string, string> = {
+  book: `
+ lllll    lllll
+lwwwwwl  lwwwwwl
+lwwwwwllwwwwwll
+lwpwwwllwwwwwll
+lwppwwllwwmmwll
+lwwpwwllwmmwwll
+lwwwwwllwwgwwll
+lwwwwwllwwwwwll
+lllllwllwllllll
+vvvvvllllvvvvvv
+pppppvvvvpppppp
+      vv`,
+  climate: `
+        y
+    y  yoy  y
+      oyyyo
+     oyyyyyo
+     oyyyyyo
+   ww oyyyo
+  wwwwwooo
+  wwwwwwwww
+ wwwwwwwwwww
+ wllllllllll
+  lcccccccl
+   c  c  c
+  b  b  b
+      c`,
   logo: `
           mm
      e   mgg
