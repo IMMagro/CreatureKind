@@ -18,7 +18,7 @@ Apri l'indirizzo indicato da Vite. Con la porta predefinita puoi provare [il mon
 1. Clicca su una creatura con **Osserva**. Attiva **Segui** e **Vista**. Le linee mostrano direzione e portata dei cinque raggi, se la creatura ha occhi.
 2. Avvicinati con la rotella. Controlla l'idratazione quando la creatura attraversa la fascia turchese di acqua bassa. Confronta le cellule dei figli con quelle dei genitori.
 3. Prova **Nutri** vicino alla riva. Se il mondo è pieno di alghe lo strumento sposta quelle esistenti. **Tocca** provoca una fuga e **Semina** aggiunge un individuo se ci sono risorse. La barra sotto ciascun pulsante mostra il tempo di ricarica.
-4. Accelera a 10× e apri il **Diario**. Un giorno dura 120 secondi simulati. Di notte rallenta la produzione di alghe. La popolazione può arrivare al limite di 1.050 individui durante il primo periodo di abbondanza.
+4. Accelera a 10× e apri il **Diario**. Un giorno dura 120 secondi simulati. Di notte rallenta la produzione di alghe. La disponibilità di alghe regola le nascite. La soglia tecnica di 3.000 individui è un arresto di sicurezza per la riproduzione.
 5. Le impostazioni consentono di regolare musica ed effetti, entrambi inizialmente a zero.
 
 | Comando | Azione |
@@ -30,6 +30,14 @@ Apri l'indirizzo indicato da Vite. Con la porta predefinita puoi provare [il mon
 | F | Segui o lascia la creatura |
 | D, ? | Diario, guida |
 | Esc | Chiudi e torna a Osserva |
+
+## Come leggere un individuo
+
+Il nucleo occupa l’origine di una griglia esagonale. I figli ereditano tipo e coordinate delle cellule. Un motore sul retro fornisce una spinta piena, mentre altrove contribuisce al 78%. Se nessun occhio è davanti, la portata scende al 78%. I colori delle membrane identificano le specie. Durante le pulsazioni il centro del nucleo indica lo stato.
+
+Il cervello trasforma 22 segnali più un bias in quattro azioni attraverso 4–24 neuroni ricorrenti. Le connessioni sono ereditabili, lo stato transitorio si azzera alla nascita. La rete propone la divisione e il motore verifica maturità e disponibilità di energia.
+
+I frammenti rosati indicano una carcassa. Ogni cellula vale un’unità di energia oltre alle riserve residue. La divisione paga 12 unità, sufficienti per il corpo più grande. La decomposizione libera il bilancio in 35 secondi simulati. La ricrescita dipende anche dalla luce e dalla disponibilità di spazio per nuove alghe.
 
 ## Verifiche
 
