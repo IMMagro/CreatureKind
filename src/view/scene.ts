@@ -1,3 +1,4 @@
+import {anatomy} from '../engine/body.ts'
 import { Application, RendererType, Sprite, Texture } from 'pixi.js'
 import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/terrain.ts'
 import { light, HZ, ecology } from '../engine/config.ts'
@@ -235,9 +236,7 @@ export class Scene {
     }
     // Stesso ventaglio di cinque direzioni e stessa portata del cervello.
     if (this.rays && target) {
-      const eyes = target.cells.filter((cell) => cell === 'eye').length
-      const length =
-        Math.min(ecology.maxVision, ecology.vision + (eyes - 1) * ecology.visionBonus) * cam.scale
+      const length=anatomy(target.cells).range*cam.scale
       const { x, y } = cam.screen(lerp(target))
       for (let i = -2; i <= 2; i++) {
         const angle = target.angle + (i * Math.PI) / 5

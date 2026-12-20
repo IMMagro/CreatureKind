@@ -3,7 +3,7 @@ import { ecology as E, HZ, light } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
-export type Cell = keyof typeof E.cellCost
+import {anatomy, founder, mutate, type Cell, type Kind} from './body.ts'
 export type Creature = Point & {
   id: number
   species: string
@@ -38,7 +38,7 @@ type State = {
 const state = Symbol('metabolism')
 type Animal = Creature & { [state]: State }
 
-const organs: Cell[] = ['eye', 'gut', 'brain', 'motor']
+
 const colors = [0xff72ab, 0x67ffb1, 0xff9a47, 0xa28aff, 0x46d5ff, 0xff6d56, 0xffda49, 0xf58aff]
 const roots = ['Velo', 'Auri', 'Rivi', 'Calo', 'Lumi', 'Melo', 'Ocu', 'Viri', 'Sola', 'Pico', 'Sile', 'Filo']
 const endings = ['poda', 'phora', 'nella', 'mora', 'phyta', 'vora', 'spira', 'forma']
@@ -60,7 +60,7 @@ const epithets = [
 function distance(a: Cell[], b: Cell[]) {
   let mismatches = Math.abs(a.length - b.length)
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    if (a[i] !== b[i]) mismatches++
+    if (a[i].type !== b[i].type) mismatches++
   }
   return mismatches
 }
@@ -83,13 +83,7 @@ export class Simulation {
     this.map = map
     this.random = rng(map.seed ^ 0x99acdd)
     for (let i = 0; i < E.lineages; i++) {
-      const cells: Cell[] = ['core', ...organs]
-      const extras = Math.floor(this.random() * 4)
-      for (let j = 0; j < extras; j++) cells.push(this.pick(organs))
-      for (let k = cells.length - 1; k > 1; k--) {
-        const j = 1 + Math.floor(this.random() * k)
-        ;[cells[k], cells[j]] = [cells[j], cells[k]]
-      }
+      const cells=founder(this.random)
       this.family(cells)
     }
     for (let i = 0; i < E.founders; i++) {
@@ -121,15 +115,7 @@ export class Simulation {
 
   private mutate(parent: Creature) {
     const cells = [...parent.cells]
-    if (this.random() < E.bodyMutation) {
-      // L'indice 0 è sempre il nucleo: nessuna mutazione può rimuoverlo.
-      const i = 1 + Math.floor(this.random() * (cells.length - 1))
-      const kind = this.random()
-      if (cells.length === 1 || (kind < 0.36 && cells.length < E.maxCells)) cells.push(this.pick(organs))
-      else if (kind < 0.62) cells.splice(i, 1)
-      else if (kind < 0.86) cells[i] = this.pick(organs)
-      else [cells[i], cells[1]] = [cells[1], cells[i]]
-    }
+    if(this.random()<E.bodyMutation)mutate(cells,this.random)
     return cells
   }
 
@@ -143,9 +129,8 @@ export class Simulation {
     if (parent && parent.species === lineage.species) {
       color = this.random() < E.colorMutation ? this.pick(colors) : parent.color
     }
-    const count = (type: Cell) => cells.filter((c) => c === type).length
-    const eyes = count('eye'),
-      motors = count('motor')
+    const count = (type: Kind) => cells.filter((c) => c.type === type).length
+    const {range,thrust}=anatomy(cells)
     const animal: Animal = {
       ...position,
       id: this.nextId++,
@@ -167,9 +152,9 @@ export class Simulation {
         brain: new Brain(count('brain'), this.random, parent?.[state].brain),
         lineage,
         life: E.lifespan * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
-        cost: E.basalCost + cells.reduce((sum, cell) => sum + E.cellCost[cell], 0),
-        speed: E.speed * Math.sqrt(motors) * Math.sqrt(6 / cells.length),
-        sight: eyes ? Math.min(E.maxVision, E.vision + E.visionBonus * (eyes - 1)) : 0,
+        cost: E.basalCost + cells.reduce((sum, cell) => sum + E.cellCost[cell.type], 0),
+        speed: E.speed * Math.sqrt(thrust) * Math.sqrt(6 / cells.length),
+        sight: range,
         guts: count('gut'),
         matureAt: E.maturity + this.random() * E.maturitySpread,
         digestUntil: 0,

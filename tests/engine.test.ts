@@ -83,11 +83,11 @@ test('Un seme riproduce le stesse nascite e mutazioni con gli stessi interventi'
   assert.ok(a.births > 0)
   const mutants = a.creatures.filter((child) => {
     const parent = a.creatures.find((x) => x.id === child.parent)
-    return parent && parent.cells.join() !== child.cells.join()
+    return parent && JSON.stringify(parent.cells)!==JSON.stringify(child.cells)
   })
   assert.ok(mutants.length > 0)
   for (const c of a.creatures) {
-    assert.equal(c.cells.filter((x) => x === 'core').length, 1)
+    assert.equal(c.cells.filter((x) => x.type === 'core').length, 1)
     assert.ok(c.cells.length <= E.maxCells)
     assert.ok(c.energy > 0 && c.energy <= 100 && c.hydration > 0 && c.hydration <= 100)
   }

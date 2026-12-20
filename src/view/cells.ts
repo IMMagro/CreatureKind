@@ -113,42 +113,6 @@ export const cellNames: Record<string, string> = {
 export type Draw = (key: string, x: number, y: number, scale: number, color?: number, alpha?: number) => void
 
 // I centri ruotano con il corpo, mentre gli sprite restano sulla griglia.
-const slots = [
-  [6, 0],
-  [-6, 0],
-  [-3, -5],
-  [-3, 5],
-  [3, -5],
-  [3, 5],
-  [-9, -5],
-  [-9, 5],
-  [9, -5],
-  [9, 5],
-  [0, -10],
-]
-const preferences: Record<string, number[]> = {
-  eye: [0, 4, 5, 8, 9],
-  motor: [1, 6, 7, 2, 3],
-  gut: [3, 5, 7, 9],
-  brain: [2, 4, 10, 8],
-}
-const layouts = new Map<string, { key: string; x: number; y: number }[]>()
-function shape(cells: string[]) {
-  const id = cells.join(',')
-  const known = layouts.get(id)
-  if (known) return known
-  const used = new Set<number>()
-  const parts = [{ key: 'core', x: 0, y: 0 }]
-  for (const key of cells) {
-    if (key === 'core') continue
-    const index = preferences[key].find((i) => !used.has(i)) ?? slots.findIndex((_, i) => !used.has(i))
-    used.add(index)
-    const [x, y] = slots[index]
-    parts.push({ key, x, y })
-  }
-  layouts.set(id, parts)
-  return parts
-}
 const moodColor: Record<string, number> = {
   Affamata: 0xffba39,
   Assetata: 0x5abaff,
@@ -168,7 +132,8 @@ export function drawCreature(draw: Draw, c: Creature, x: number, y: number, z: n
   }
   const sin = Math.sin(c.angle),
     cos = Math.cos(c.angle)
-  const parts = shape(c.cells).map(({ key, x: u, y: v }) => {
+  const parts = c.cells.map(({ type:key,x: q,y:r })=>{
+ let u=6*q+3*r;const v=5*r
     if (key === 'motor') u += Math.sin(phase * 2) > 0.4 ? 1 : 0
     return { key, x: x + Math.round(u * cos - v * sin) * z, y: y + Math.round(v * cos + u * sin) * z }
   })

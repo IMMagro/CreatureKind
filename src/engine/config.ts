@@ -9,7 +9,7 @@ export const ecology = {
   founders: 500,
   lineages: 14,
   maxPopulation: 1050,
-  maxCells: 12,
+  maxCells: 12, maxExtras:3, offAxis:.78, addUntil:.36, removeUntil:.62, changeUntil:.86,
   maxAlgae: 3000,
   // Bilancio comune di biomassa (alghe + riserve individuali).
   energyBudget: 88_000,
