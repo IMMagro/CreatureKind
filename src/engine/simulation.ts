@@ -30,6 +30,9 @@ export type Creature = Point & {
   age: number
   // Gene della longevità (1 = vita media della specie fondatrice).
   longevity: number
+  // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
+  stage: string
+  vigor: number
   mood: string
 }
 
@@ -85,6 +88,15 @@ export type Egg = Point & {
 export type Signal = Point & { id: number; born: number; color: number; strength: number }
 function d2(a: Point, b: Point) {
   return delta(a.x - b.x, W) ** 2 + delta(a.y - b.y, H) ** 2
+}
+// Giovani lenti e fragili, adulti al massimo, anziani sempre più lenti e deboli.
+export function vigor(fraction: number) {
+  if (fraction < E.youthUntil) return E.youthVigor + ((1 - E.youthVigor) * fraction) / E.youthUntil
+  if (fraction <= E.elderFrom) return 1
+  return 1 - ((1 - E.elderVigor) * Math.min(1, fraction - E.elderFrom)) / (1 - E.elderFrom)
+}
+function stage(fraction: number) {
+  return fraction < E.youthUntil ? 'Giovane' : fraction <= E.elderFrom ? 'Adulta' : 'Anziana'
 }
 function traits(cells: Cell[]) {
   const counts: State['counts'] = {}
@@ -331,6 +343,8 @@ export class Simulation {
       origin: parent?.species ?? '',
       age: 0,
       longevity,
+      stage: 'Giovane',
+      vigor: E.youthVigor,
       mood: 'Calma',
       [state]: {
         pushX: 0,
@@ -450,7 +464,9 @@ export class Simulation {
       for (const prey of bucket) {
         if (prey.species === c.species || prey.health <= 0 || d2(c, prey) > E.biteReach ** 2) continue
         if (c.power <= prey.power || prey.energy <= E.biteCost) continue
-        const damage = E.biteDamage / (1 + E.armorShield * (prey[state].counts.armor ?? 0))
+        const damage =
+          (E.biteDamage * c.vigor * (1 + E.frailty * (1 - prey.vigor))) /
+          (1 + E.armorShield * (prey[state].counts.armor ?? 0))
         prey.health = Math.max(0, prey.health - damage)
         prey.pain = Math.min(100, prey.pain + damage)
         prey[state].experience.remember('attacker', c, c.id)
@@ -645,6 +661,9 @@ export class Simulation {
     }
     s.drinking = drink
     c.age += 1 / HZ
+    const fraction = c.age / s.life
+    c.vigor = vigor(fraction)
+    c.stage = stage(fraction)
     c.hydration =
       biome === 1 ? Math.min(100, c.hydration + E.drinkPerSecond / HZ) : c.hydration - E.thirstPerSecond / HZ
     if (c.growth < 1 && c.energy > E.growthReserve) {
@@ -670,7 +689,7 @@ export class Simulation {
       c.reserve -= amount
       c.energy += amount
     }
-    const speed = drink || s.sleeping ? 0 : s.speed * (fear ? E.flightSpeed : brain.speed)
+    const speed = drink || s.sleeping ? 0 : s.speed * c.vigor * (fear ? E.flightSpeed : brain.speed)
     c.energy -=
       (s.cost + s.upkeep + (s.counts.meat && !s.guts ? E.huntMetabolism : 0) + (E.movementCost * speed) / E.speed) / HZ
     if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
@@ -852,6 +871,8 @@ export class Simulation {
         Object.assign(internal, traits(animal.cells))
       } else Object.setPrototypeOf(internal.experience, Experience.prototype)
       animal.longevity ??= 1
+      animal.vigor ??= 1
+      animal.stage ??= 'Adulta'
       internal.upkeep ??= 0
       animal[state] = internal
       sim.assess(animal)

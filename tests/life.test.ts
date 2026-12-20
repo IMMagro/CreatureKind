@@ -73,3 +73,13 @@ test('Il ripristino durante la cova preserva embrioni, crescita, griglie, cervel
   }
   assert.deepEqual(structuredClone(sim.exportState()), structuredClone(restored.exportState()))
 })
+
+test('Giovani e anziani hanno meno forza degli adulti', async () => {
+  const { vigor } = await import('../src/engine/simulation.ts')
+  const { ecology: E } = await import('../src/engine/config.ts')
+  assert.equal(vigor(0), E.youthVigor)
+  assert.equal(vigor(0.4), 1)
+  assert.ok(vigor(0.05) > E.youthVigor && vigor(0.05) < 1)
+  assert.ok(vigor(0.85) < 1 && vigor(0.85) > vigor(1))
+  assert.ok(Math.abs(vigor(1) - E.elderVigor) < 1e-9)
+})

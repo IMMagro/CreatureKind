@@ -38,6 +38,13 @@ export const ecology = {
   longevitySigma: 0.07,
   longevityCost: 0.6,
   longevityMaturity: 0.75,
+  // Invecchiamento: forza (velocità e morso) in funzione della frazione di vita.
+  // Giovani fino a youthUntil, anziani da elderFrom; la fragilità aumenta il danno subito.
+  youthUntil: 0.1,
+  youthVigor: 0.7,
+  elderFrom: 0.7,
+  elderVigor: 0.55,
+  frailty: 1,
   basalCost: 0.24,
   cellCost: {
     core: 0.05,

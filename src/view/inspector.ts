@@ -137,7 +137,7 @@ export function inspect(c: Creature, s: Snapshot, known: boolean, following: boo
   get('sight').classList.toggle('on', rays)
   write('study', known ? 'Scheda' : 'Cataloga')
   write('follow', following ? 'Lascia' : 'Segui')
-  write('age', Math.floor(c.age) + ' s')
+  write('age', Math.floor(c.age) + ' s · ' + (c.stage ?? 'Adulta').toLowerCase())
   write('mood', c.mood)
   for (const [id, value] of [
     ['energy', c.energy],
