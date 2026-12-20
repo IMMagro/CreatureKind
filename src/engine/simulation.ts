@@ -205,6 +205,7 @@ export class Simulation {
   eggGrid = new Grid<Egg>()
   eggsEaten = 0
   captures = 0
+  releases = 0
   // Somma delle età alla morte, per misurare la durata media della vita.
   lifetimes = 0
   peakGeneration = 1
@@ -894,6 +895,7 @@ export class Simulation {
       eggsEaten,
       lifetimes,
       captures,
+      releases,
       bites,
       peakPopulation,
       peakGeneration,
@@ -913,6 +915,7 @@ export class Simulation {
       eggsEaten,
       lifetimes,
       captures,
+      releases,
       bites,
       peakPopulation,
       peakGeneration,
@@ -970,10 +973,11 @@ export class Simulation {
       animal.maxAge ??= internal.life
       internal.upkeep ??= 0
       animal[state] = internal
-      sim.assess(animal)
       return animal
     }
     sim.creatures = creatures.map(unpack)
+    // Solo le creature nate: le uova vengono valutate alla schiusa, come nel mondo originale.
+    for (const c of sim.creatures) sim.assess(c)
     for (const c of young.map(unpack)) sim.young.set(c.id, c)
     const byId = new Map(sim.creatures.map((c) => [c.id, c]))
     for (const id of animalOrder) sim.animalGrid.add(byId.get(id)!)
@@ -985,6 +989,7 @@ export class Simulation {
     sim.eggsEaten ??= 0
     sim.lifetimes ??= 0
     sim.captures ??= 0
+    sim.releases ??= 0
     for (const wave of signalOrder) sim.signalGrid.add(wave)
     return sim
   }
@@ -1010,6 +1015,52 @@ export class Simulation {
     this.young.delete(id)
     this.captures++
     return structuredClone({ egg, creature: { ...c }, internal: c[state] })
+  }
+
+  // Rilascio dal terrario: la creatura (o l'uovo) torna nel mondo nel punto dato,
+  // se c'è posto ed energia. Se il suo id è già in uso ne riceve uno nuovo.
+  release(captive: Captured & { kind?: 'creature' | 'egg'; egg?: Egg }, x: number, y: number) {
+    const body = captive.creature
+    const internal = structuredClone(captive.internal) as State
+    const energy = Math.max(0, body.energy) + body.reserve + E.cellEnergy * body.genome.length
+    if (this.creatures.length + this.eggs.length >= E.safetyLimit || this.capacity(energy) < this.food.length)
+      return false
+    const animal = structuredClone(body) as Animal
+    const taken = this.creatures.some((c) => c.id === animal.id) || this.young.has(animal.id)
+    if (taken || animal.id >= this.nextId) animal.id = taken ? this.nextId++ : animal.id
+    this.nextId = Math.max(this.nextId, animal.id + 1)
+    animal.x = wrap(x, W)
+    animal.y = wrap(y, H)
+    Brain.restore(internal.brain)
+    Object.setPrototypeOf(internal.experience, Experience.prototype)
+    // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce.
+    const lineage =
+      this.families.find((f) => f.species === animal.species && !f.pending) ??
+      this.families.find((f) => f.species === animal.species)
+    if (lineage) internal.lineage = lineage
+    else this.families.push(internal.lineage)
+    animal[state] = internal
+    if (captive.kind === 'egg' || captive.egg) {
+      const incubation = captive.egg ? captive.egg.hatch - captive.egg.born : 0
+      const egg: Egg = {
+        id: animal.id,
+        x: animal.x,
+        y: animal.y,
+        species: animal.species,
+        color: animal.color,
+        parent: animal.parent,
+        father: animal.father,
+        born: this.tick,
+        hatch: this.tick + Math.max(1, incubation),
+      }
+      let at = this.eggs.length
+      while (at > 0 && this.eggs[at - 1].hatch > egg.hatch) at--
+      this.eggs.splice(at, 0, egg)
+      this.eggGrid.add(egg)
+      this.young.set(animal.id, animal)
+    } else this.enter(animal)
+    this.releases++
+    return true
   }
 
   feed(x: number, y: number) {

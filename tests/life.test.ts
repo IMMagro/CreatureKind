@@ -146,3 +146,28 @@ test('Il retino toglie una creatura o un uovo senza carcassa e senza contarli co
   for (let i = 0; i < HZ; i++) sim.step()
   assert.ok(!sim.creatures.some((c) => c.id === egg.id))
 })
+
+test('Una creatura catturata si può rilasciare nel mondo, anche come uovo', () => {
+  const sim = new Simulation(terrain)
+  while (sim.eggs.length < 2 && sim.tick < HZ * 600) sim.step()
+  const target = sim.creatures[0]
+  const caught = sim.capture(target.id)!
+  const n = sim.creatures.length
+  assert.ok(sim.release(caught, 300, 400))
+  assert.equal(sim.creatures.length, n + 1)
+  const back = sim.creatures.find((c) => c.id === target.id)!
+  assert.equal(back.x, 300)
+  assert.deepEqual(back.genome, target.genome)
+  for (let i = 0; i < HZ; i++) sim.step()
+  const egg = sim.eggs[0]
+  const nest = sim.captureEgg(egg.id)!
+  assert.ok(sim.release({ ...nest, kind: 'egg' }, 500, 500))
+  assert.ok(sim.eggs.some((e) => e.id === egg.id))
+  assert.equal(sim.releases, 2)
+  const restored = Simulation.restore(terrain, structuredClone(sim.exportState()))
+  for (let i = 0; i < HZ * 5; i++) {
+    sim.step()
+    restored.step()
+  }
+  assert.deepEqual(structuredClone(sim.exportState()), structuredClone(restored.exportState()))
+})
