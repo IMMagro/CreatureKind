@@ -10,6 +10,7 @@ const write = (id: string, value: string | number) => {
 }
 const percent = (value: number) => Math.round(value) + '%'
 
+const duration = (s: number) => Math.floor(s / 60) + ' min ' + Math.floor(s % 60) + ' s'
 let lastBody = ''
 const actionLabels = ['Sterzo', 'Moto', 'Pasto', 'Divisione', 'Morso', 'Segnale']
 const rows = [
@@ -107,7 +108,7 @@ function mind(a: Activity) {
 }
 
 export function inspect(c: Creature, s: Snapshot, known: boolean, following: boolean, rays: boolean) {
-  const key = c.id + '-' + c.cells.length
+  const key = c.id + '-' + c.cells.length + '-' + c.species
   if (key !== lastBody) {
     lastBody = key
     const types = new Set(c.cells.map((c) => c.type))
@@ -116,6 +117,9 @@ export function inspect(c: Creature, s: Snapshot, known: boolean, following: boo
     write('number', '#' + c.id)
     write('latin', c.species)
     write('gen', c.generation)
+    get('hybrid').hidden = !c.hybrid
+    const trait = c.longevity > 1.3 ? 'longeva' : c.longevity < 0.8 ? 'breve' : 'media'
+    write('longevity', c.longevity.toFixed(2).replace('.', ',') + '× · ' + trait)
     write('parent', c.parent ? '#' + c.parent + (c.father ? ' × #' + c.father : '') : 'Fondatore')
     write(
       'diet',
@@ -137,7 +141,14 @@ export function inspect(c: Creature, s: Snapshot, known: boolean, following: boo
   get('sight').classList.toggle('on', rays)
   write('study', known ? 'Scheda' : 'Cataloga')
   write('follow', following ? 'Lascia' : 'Segui')
-  write('age', Math.floor(c.age) + ' s')
+  write('age', duration(c.age) + ' · ' + c.stage.toLowerCase())
+  const elapsed = Math.min(100, Math.floor((100 * c.age) / Math.max(1, c.maxAge)))
+  const bar = get('ageBar')
+  if (bar.style.width !== percent(elapsed)) {
+    bar.style.width = percent(elapsed)
+    bar.parentElement!.setAttribute('aria-valuenow', String(elapsed))
+  }
+  bar.parentElement!.title = 'Vita massima ' + duration(c.maxAge)
   write('mood', c.mood)
   for (const [id, value] of [
     ['energy', c.energy],

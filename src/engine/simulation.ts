@@ -29,6 +29,7 @@ export type Creature = Point & {
   angle: number
   age: number
   // Gene della longevità (1 = vita media della specie fondatrice).
+  hybrid: boolean
   longevity: number
   // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
   stage: string
@@ -321,6 +322,7 @@ export class Simulation {
     }
     const color = lineage.color
     const longevity = this.inherit(parent, mate)
+    const hybrid = !!mate && !!parent && mate.species !== parent.species
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
     const visible = parent ? cells.slice(0, Math.ceil(cells.length * (mate ? E.eggGrowth : 0.5))) : cells
     const animal: Animal = {
@@ -351,6 +353,7 @@ export class Simulation {
       age: 0,
       longevity,
       stage: 'Giovane',
+      hybrid,
       vigor: E.youthVigor,
       maxAge: 0,
       mood: 'Calma',
@@ -372,7 +375,7 @@ export class Simulation {
         escaping: false,
         drinking: false,
         sleeping: false,
-        hybrid: !!mate && !!parent && mate.species !== parent.species,
+        hybrid,
         biteAt: 0,
         signalAt: 0,
         matureAt:
@@ -925,6 +928,7 @@ export class Simulation {
         internal.drinking = internal.escaping = false
         Object.assign(internal, traits(animal.cells))
       } else Object.setPrototypeOf(internal.experience, Experience.prototype)
+      animal.hybrid ??= !!internal.hybrid
       animal.longevity ??= 1
       animal.vigor ??= 1
       animal.stage ??= 'Adulta'

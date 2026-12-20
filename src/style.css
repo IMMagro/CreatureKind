@@ -388,6 +388,30 @@ label b {
 label {
   margin-top: 12px;
 }
+.lifeline {
+  position: relative;
+  height: 7px;
+  margin-bottom: 10px;
+  background: #35495e;
+}
+.lifeline::after {
+  content: '';
+  position: absolute;
+  inset: 0 30% 0 10%;
+  border-inline: 2px solid var(--ink);
+}
+#ageBar {
+  height: 100%;
+  background: var(--mint);
+}
+#hybrid {
+  color: #dec3ff;
+  background: #42355d;
+  margin-right: 5px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 13px;
+}
 .bar {
   background: var(--ink);
   height: 10px;

@@ -24,6 +24,11 @@ export type Snapshot = {
   deaths: number
   bites: number
   hatches: number
+  eggsEaten: number
+  hybrids: number
+  speciations: number
+  lifetimes: number
+  eatenEggIds?: number[]
   activity?: ReturnType<Simulation['activity']>
   action?: { tool: Tool; ok: boolean }
   catalog?: Catalog

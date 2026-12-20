@@ -72,9 +72,12 @@
         <h2>Creatura <span id="number"></span></h2>
         <h3 id="latin"></h3>
         <div class="portrait"><canvas id="portrait" width="160" height="128"></canvas><b id="mood"></b></div>
-        <div class="pair">
-          <span>Età <b id="age"></b></span><span>Generazione <b id="gen"></b></span>
+        <div class="pair">Età <b id="age"></b></div>
+        <div class="lifeline" role="meter" aria-label="Vita trascorsa" aria-valuemin="0" aria-valuemax="100">
+          <div id="ageBar"></div>
         </div>
+        <div class="pair">Longevità <b id="longevity"></b></div>
+        <div class="pair">Generazione <span><b id="hybrid" hidden>ibrido</b> <b id="gen"></b></span></div>
         <div class="pair">Origine <b id="parent"></b></div>
         <div class="pair">Dieta <b id="diet"></b></div>
         <div class="buttons">

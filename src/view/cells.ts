@@ -1,6 +1,7 @@
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
+import { animationTime, lifeTint } from './life-art.ts'
 
 const tones = {
   k: '#141a31',
@@ -145,6 +146,26 @@ kyyyyook
  koyyok
   kook
    kk`,
+  // Sagome per la futura motricità anfibia. Nessun cambio di fenotipo
+  // finché il motore non distingue cellule acquatiche e terrestri.
+  fin: `
+     kk
+   kkck
+ kkccbk
+kcscbbkk
+kccbttk
+ kbtkk
+  kk
+        `,
+  leg: `
+    kkk
+   khhyk
+  kyyok
+  kyok
+  kyok
+ kyyok
+khhyoook
+ kkkkkk`,
   eye: `
   kkkk
  kwwwwk
@@ -193,8 +214,47 @@ kkkkkk
  kkkk`,
 }
 export const art = Object.fromEntries(Object.entries(patterns).map(([k, p]) => [k, paint(p, tones)]))
+for (let i = 0; i <= 8; i++) {
+  art['hatch' + i] = paint('kkkkkkkkkk\nk' + 'm'.repeat(i) + 'd'.repeat(8 - i) + 'k\nkkkkkkkkkk', {
+    ...tones,
+    m: '#76edbd',
+  })
+}
+// Precalcolo delle varianti. Anche i segni d'età sul nucleo sono incorporati.
+for (const stage of ['Giovane', 'Anziana']) {
+  const palette = Object.fromEntries(
+    Object.entries(tones).map(([key, hex]) => [
+      key,
+      key === 'k'
+        ? hex
+        : '#' +
+          lifeTint(parseInt(hex.slice(1), 16), stage)
+            .toString(16)
+            .padStart(6, '0'),
+    ]),
+  )
+  for (const key of [
+    'core',
+    'brain',
+    'gut',
+    'meat',
+    'armor',
+    'signal',
+    'repro',
+    'reserve',
+    'motor',
+    'mouth',
+    'bite',
+  ]) {
+    const shape =
+      stage === 'Anziana' && key === 'core'
+        ? patterns.core.replace('kwsswwwk', 'kdiswwwk').replace('kwwsswwk', 'kwwssidk')
+        : patterns[key]
+    art[stage + key] = paint(shape, palette)
+  }
+}
 // La mandibola segue la direzione di marcia a scatti di 90 gradi.
-for (const key of ['mouth', 'bite']) {
+for (const key of ['mouth', 'bite', 'Giovanemouth', 'Giovanebite', 'Anzianamouth', 'Anzianabite']) {
   for (let i = 1; i < 4; i++) {
     const tile = document.createElement('canvas')
     tile.width = tile.height = 8
@@ -247,14 +307,16 @@ export function drawCreature(
 ) {
   const { mood = 'Calma', id = 1, angle = 0 } = c
   const sleeping = mood === 'Dorme'
-  const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) + id
+  const membrane = lifeTint(c.color, c.stage)
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
     draw('far', x, y, scale)
-    draw('disc', x, y, scale / 3, c.color)
+    draw('disc', x, y, scale / 3, membrane)
     draw('pixel', x + scale, y - scale, scale)
     return
   }
+  const variant = c.stage === 'Giovane' || c.stage === 'Anziana' ? c.stage : ''
+  const phase = animationTime(seconds, c) * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) + id
   z *= c.growth ?? 1
   const sin = Math.sin(angle),
     cos = Math.cos(angle)
@@ -280,14 +342,14 @@ export function drawCreature(
   for (const p of parts) draw('outline', p.x, p.y, z)
   const pulse = Math.sin(phase) > 0.52
   const capacity = c.cells.filter((cell) => cell.type === 'reserve').length * ecology.reserveCapacity
-  for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), c.color)
+  for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), membrane)
   for (const p of parts) {
     if (p.key === 'eye') continue
     if (p.key === 'mouth') {
       const reach = c.biting ? 2 * z : 0
       const direction = Math.round((angle * 2) / Math.PI) & 3
       const jaw = (c.biting ? 'bite' : 'mouth') + (direction || '')
-      draw(jaw, p.x + cos * reach, p.y + sin * reach, z * (c.biting ? 1.16 : 0.91))
+      draw(variant + jaw, p.x + cos * reach, p.y + sin * reach, z * (c.biting ? 1.16 : 0.91))
       continue
     }
     const scale =
@@ -298,7 +360,7 @@ export function drawCreature(
           : p.key === 'core'
             ? 1
             : 0.8
-    draw(p.key, p.x, p.y, z * scale)
+    draw(variant + p.key, p.x, p.y, z * scale)
     if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? (moodColor[mood] ?? c.color) : c.color)
   }
   for (const p of parts)

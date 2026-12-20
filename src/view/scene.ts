@@ -7,6 +7,7 @@ import type { Creature } from '../engine/simulation.ts'
 import type { Snapshot } from '../protocol.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
+import { brokenEggs } from './life-art.ts'
 
 // Un'unica texture condivisa: l'intensità influisce sulla seconda onda,
 // senza assegnare ai richiami significati convenzionali.
@@ -103,7 +104,7 @@ export class Scene {
   private hits: { x: number; y: number; id: number }[] = []
   private marker = document.querySelector<HTMLElement>('#marker')!
   private mini = document.querySelector<HTMLCanvasElement>('#mini')!
-  private flashes: { x: number; y: number; color: number; time: number }[] = []
+  private flashes: { x: number; y: number; color: number; time: number; shell?: boolean }[] = []
   private water: Point[] = []
   private sampleStart = 0
   private sampleFrames = 0
@@ -148,7 +149,14 @@ export class Scene {
     this.prev.clear()
     if (this.current) for (const c of this.current.creatures) this.prev.set(c.id, c)
     this.arrival = performance.now()
+    if (this.current) {
+      for (const egg of brokenEggs(this.current, s)) {
+        this.flashes.push({ x: egg.x, y: egg.y, time: this.arrival, color: egg.color, shell: true })
+      }
+    }
     this.current = s
+    // Una telecamera online può perdere di vista individui ancora vivi.
+    if (s.eatenEggIds !== undefined) return
     const gone = new Set(this.prev.keys())
     for (const c of s.creatures) {
       if (!gone.delete(c.id) && this.prev.size) this.flash(c, 0xecff82)
@@ -304,6 +312,7 @@ export class Scene {
       this.draw(progress > 0.84 ? 'shell' : 'egg', x + shake, y, size)
       this.draw('pixel', x + shake - size, y + size, size * 2, egg.color)
       this.draw('pixel', x + shake + size, y - size, size, egg.color)
+      if (z >= 1.6) this.draw('hatch' + Math.round(progress * 8), x, y + size * 7, size)
     }
     // Stesso ventaglio di cinque direzioni e stessa portata del cervello.
     if (this.rays && target) {
@@ -341,6 +350,22 @@ export class Scene {
     for (const f of this.flashes) {
       const { x, y } = cam.screen(f)
       const u = (now - f.time) / 550
+      if (f.shell) {
+        for (let i = 0; i < 7; i++) {
+          const a = i * 2.4 + f.x
+          const dx = Math.round(Math.cos(a) * u * 13)
+          const dy = Math.round((Math.sin(a) * 9 - 18) * u + 24 * u * u)
+          this.draw(
+            'pixel',
+            x + dx * z,
+            y + dy * z,
+            Math.max(1, z * (1 + (i % 2))),
+            i % 3 === 0 ? f.color : i % 2 ? 0xfffce5 : 0xbee9ec,
+            1 - u * u,
+          )
+        }
+        continue
+      }
       for (let i = 0; i < 9; i++)
         this.draw(
           'pixel',
