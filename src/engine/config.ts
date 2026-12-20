@@ -137,6 +137,9 @@ export const ecology = {
   ],
 
   speciesDistance: 8,
+  // Una varietà diventa specie con almeno tanti individui vivi per tanti secondi di fila.
+  speciesMinMembers: 6,
+  speciesConfirmSeconds: 120,
   compatibility: 6,
   sleepAt: 95,
   wakeAt: 12,
@@ -184,3 +187,4 @@ export const targets = {
   maxPerSpecies: 40,
   maxHatchRatio: 10,
 } as const
+

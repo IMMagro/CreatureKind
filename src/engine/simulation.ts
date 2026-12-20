@@ -31,7 +31,15 @@ export type Creature = Point & {
   mood: string
 }
 
-type Lineage = { species: string; cells: Cell[]; color: number }
+// Una forma nuova resta una varietà della specie madre (stesso nome e colore)
+// finché un gruppo di individui non dura abbastanza: solo allora diventa specie.
+type Lineage = {
+  species: string
+  cells: Cell[]
+  color: number
+  pending?: boolean
+  since?: number
+}
 export type Remains = Point & { energy: number; initial: number; born: number }
 type Alga = Point & { index: number }
 type State = {
@@ -116,11 +124,12 @@ export function distance(a: Cell[], b: Cell[]) {
 // Massimizza la separazione dalle specie vive. Il campione cambia ad
 // ogni speciazione, senza consumare numeri casuali della simulazione.
 function nextColor(families: Lineage[], animals: Creature[]) {
-  if (families.length < colors.length) return colors[families.length]
+  const named = families.filter((f) => !f.pending).length
+  if (named < colors.length) return colors[named]
   const active = new Set(animals.map((c) => c.color))
-  const assigned = new Set(families.map((f) => f.color))
+  const assigned = new Set(families.filter((f) => !f.pending).map((f) => f.color))
   const targets = active.size ? active : assigned
-  const random = rng(families.length)
+  const random = rng(named)
   let best = 0,
     score = -1
   for (let i = 0; i < 512; i++) {
@@ -161,6 +170,8 @@ export class Simulation {
   remainsGrid = new Grid<Remains>()
   peakGeneration = 1
   peakPopulation = 0
+  /** Varietà diventate specie durante la simulazione (i fondatori esclusi). */
+  speciations = 0
   private map: Terrain
   private random: ReturnType<typeof rng>
   private foodGrid = new Grid<Alga>()
@@ -213,6 +224,50 @@ export class Simulation {
     return lineage
   }
 
+  private variety(cells: Cell[], from: Lineage): Lineage {
+    const lineage = { cells, species: from.species, color: from.color, pending: true, since: -1 }
+    this.families.push(lineage)
+    return lineage
+  }
+
+  // Una volta al secondo: le varietà con abbastanza individui da abbastanza
+  // tempo diventano specie, quelle estinte vengono dimenticate.
+  private census() {
+    const members = new Map<Lineage, Animal[]>()
+    for (const c of [...this.creatures, ...this.young.values()]) {
+      const l = c[state].lineage
+      if (!l.pending) continue
+      const list = members.get(l)
+      if (list) list.push(c)
+      else members.set(l, [c])
+    }
+    this.families = this.families.filter((l) => !l.pending || members.has(l))
+    for (const [l, list] of members) {
+      const alive = list.filter((c) => !this.young.has(c.id)).length
+      if (alive < E.speciesMinMembers) {
+        l.since = -1
+        continue
+      }
+      if (l.since! < 0) l.since = this.tick
+      if (this.tick - l.since! < E.speciesConfirmSeconds * HZ) continue
+      const named = this.family(l.cells)
+      this.families.splice(this.families.indexOf(named), 1)
+      Object.assign(l, { species: named.species, color: named.color, pending: false })
+      this.speciations++
+      for (const c of list) {
+        c.species = l.species
+        c.color = l.color
+      }
+      for (const e of this.eggs) {
+        const c = this.young.get(e.id)
+        if (c && c[state].lineage === l) {
+          e.species = l.species
+          e.color = l.color
+        }
+      }
+    }
+  }
+
   private mutate(parent: Creature, mate?: Creature) {
     // Conserva la struttura materna e incrocia i tipi nei loci omologhi.
     const cells = parent.genome.map((c) => {
@@ -227,7 +282,7 @@ export class Simulation {
     let lineage = parent ? parent[state].lineage : this.families[Math.floor(this.random() * E.lineages)]
     const cells = growthOrder(parent ? this.mutate(parent, mate) : [...lineage.cells])
     if (distance(cells, lineage.cells) >= E.speciesDistance) {
-      lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.family(cells)
+      lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.variety(cells, lineage)
     }
     const color = lineage.color
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
@@ -628,6 +683,7 @@ export class Simulation {
 
   step() {
     this.tick++
+    if (this.tick % HZ === 0) this.census()
     if (this.destination && this.climate) {
       const x = delta(this.destination.x - this.climate.x, W),
         y = delta(this.destination.y - this.climate.y, H)
@@ -715,6 +771,7 @@ export class Simulation {
       bites,
       peakPopulation,
       peakGeneration,
+      speciations,
       food,
       remains,
       eggs,
@@ -729,6 +786,7 @@ export class Simulation {
       bites,
       peakPopulation,
       peakGeneration,
+      speciations,
       food,
       remains,
       eggs,
