@@ -153,11 +153,11 @@ export function drawCreature(draw: Draw, c: Creature, x: number, y: number, z: n
   for (const p of parts) draw('outline', p.x, p.y, z)
   const pulse = Math.sin(phase) > 0.52
   for (const p of parts)
-    draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), pulse ? (moodColor[c.mood] ?? c.color) : c.color)
+    draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), c.color)
   for (const p of parts) {
     if (p.key === 'eye') continue
     draw(p.key, p.x, p.y, z * (p.key === 'core' ? 1 : 0.76))
-    if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, c.color)
+    if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? moodColor[c.mood] ?? c.color : c.color)
   }
   for (const p of parts)
     if (p.key === 'eye') {

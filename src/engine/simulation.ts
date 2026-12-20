@@ -57,12 +57,30 @@ const epithets = [
   'aquatica',
 ]
 
-function distance(a: Cell[], b: Cell[]) {
-  let mismatches = Math.abs(a.length - b.length)
-  for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    if (a[i].type !== b[i].type) mismatches++
+export function distance(a: Cell[], b: Cell[]) {
+ const counts = new Map<Kind,number>()
+ for(const c of a) counts.set(c.type,(counts.get(c.type)??0)+1)
+ for(const c of b) counts.set(c.type,(counts.get(c.type)??0)-1)
+ const difference=[...counts.values()].reduce((s,n)=>s+Math.abs(n),0)
+ const matches=a.filter(c=>b.some(d=>c.x===d.x&&c.y===d.y&&c.type===d.type)).length
+ return difference + Math.max(a.length,b.length)-matches
+}
+
+// Campionamento maximin nello spazio RGB, includendo i colori già assegnati.
+function nextColor(families:Lineage[]){
+ if(families.length<colors.length)return colors[families.length]
+ let best=0,score=-1
+ for(let r=64;r<=256;r+=32)for(let g=64;g<=256;g+=32)for(let b=64;b<=256;b+=32){
+  if(Math.max(r,g,b)<192)continue
+  let nearest=Infinity
+  for(const {color:c} of families){
+   const d=(r-1-(c>>16))**2+(g-1-((c>>8)&255))**2+(b-1-(c&255))**2
+   nearest=Math.min(nearest,d)
+   if(nearest<=score)break
   }
-  return mismatches
+  if(nearest>score){score=nearest;best=((r-1)<<16)|((g-1)<<8)|(b-1)}
+ }
+ return best
 }
 
 export class Simulation {
@@ -84,6 +102,7 @@ export class Simulation {
     this.random = rng(map.seed ^ 0x99acdd)
     for (let i = 0; i < E.lineages; i++) {
       const cells=founder(this.random)
+      if(this.families.some(f=>distance(f.cells,cells)===0)){i--;continue}
       this.family(cells)
     }
     for (let i = 0; i < E.founders; i++) {
@@ -108,7 +127,7 @@ export class Simulation {
     const species = this.families.some((f) => f.species === name)
       ? name + ' ' + (this.families.length + 1)
       : name
-    const lineage = { cells, species, color: colors[this.families.length % colors.length] }
+    const lineage = { cells, species, color: nextColor(this.families) }
     this.families.push(lineage)
     return lineage
   }
@@ -125,10 +144,7 @@ export class Simulation {
     if (distance(cells, lineage.cells) >= E.speciesDistance) {
       lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.family(cells)
     }
-    let color = lineage.color
-    if (parent && parent.species === lineage.species) {
-      color = this.random() < E.colorMutation ? this.pick(colors) : parent.color
-    }
+    const color=lineage.color
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
     const {range,thrust}=anatomy(cells)
     const animal: Animal = {

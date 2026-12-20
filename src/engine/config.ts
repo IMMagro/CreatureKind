@@ -65,8 +65,8 @@ export const ecology = {
     {5:1,6:.6,8:-.6,9:-1,24:.23},
     {15:-3,22:2.8,26:1.5},
   ],
-  colorMutation: 0.2,
-  speciesDistance: 2,
+  
+  speciesDistance: 4,
   hungryAt: 42,
   thirstyAt: 46,
   minGrowth: 0.65,
