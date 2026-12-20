@@ -92,7 +92,7 @@ export class Scene {
   private water: Point[] = []
   private sampleStart = 0
   private sampleFrames = 0
-  private compact = false
+  private samples = 3
 
   async init(map: Terrain) {
     await this.app.init({
@@ -178,17 +178,17 @@ export class Scene {
       z = cam.z
     // Con rendering software si può ridurre il buffer mantenendo un numero
     // intero di campioni per pixel del terreno. L'interfaccia resta nativa.
-    if (!this.compact && !document.hidden) {
+    if (this.samples>1 && z>=2 && !document.hidden) {
       if (!this.sampleStart) this.sampleStart = now
       this.sampleFrames++
       const elapsed = now - this.sampleStart
       if (elapsed >= 1800) {
-        this.compact = elapsed < 2500 && this.sampleFrames * 1000 / elapsed < 42
+        if(elapsed<2500 && this.sampleFrames*1000/elapsed<55)this.samples--
         this.sampleStart = now
         this.sampleFrames = 0
       }
     }
-    const resolution = this.compact && z >= 3 ? Math.ceil(z / 2) / z : 1
+    const resolution = this.samples<3 && z>=2 ? Math.min(1,Math.max(this.samples,Math.floor(z/3))/z) : 1
     if (this.app.renderer.resolution !== resolution) this.app.renderer.resize(innerWidth, innerHeight, resolution)
     const time = tick / HZ,
       sun = light(tick)
