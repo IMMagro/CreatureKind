@@ -921,3 +921,270 @@ output {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* HUD: lente e retino, crediti, terrario. */
+#hour {
+  color: var(--muted);
+  font-size: 21px;
+  margin-left: 6px;
+  min-width: 43px;
+}
+.purse {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 58px;
+  padding: 0 15px;
+  font-size: 27px;
+}
+.purse b {
+  font-weight: 400;
+  color: #ffe471;
+}
+.purse .icon {
+  width: 22px;
+  height: 22px;
+}
+.tools button {
+  width: 104px;
+  height: 84px;
+}
+.tools button[data-tool='observe'] {
+  padding-bottom: 14px;
+}
+.netinfo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 17px;
+  line-height: 1;
+  color: #dfebea;
+}
+.netinfo .cost {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #ffe471;
+}
+.netinfo .cost b {
+  font-weight: 400;
+}
+.tools .netinfo .icon {
+  width: 12px;
+  height: 12px;
+  filter: none;
+}
+.pips {
+  display: flex;
+  gap: 3px;
+}
+.pips i {
+  width: 7px;
+  height: 7px;
+  background: #0c1320;
+  box-shadow: inset 0 0 0 1px #536a7d;
+}
+.pips i.on {
+  background: var(--mint);
+  box-shadow: inset 0 -2px #39b28d;
+}
+#net.spent .icon.net {
+  filter: grayscale(1) opacity(0.6);
+}
+#world[data-tool='net'] {
+  cursor: var(--net);
+}
+#netTip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 20px;
+  padding: 4px 9px 5px;
+  border-radius: 5px;
+  background: #172435;
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 0 0 2px #405465;
+  color: #ffe471;
+}
+#netTip.free {
+  color: #8effcb;
+}
+#netTip.no {
+  color: #ffada3;
+}
+#tank {
+  padding: 0 14px;
+  gap: 8px;
+}
+#tank .icon {
+  width: 30px;
+  height: 30px;
+}
+#tank b {
+  font-weight: 400;
+  color: var(--muted);
+  background: #0f1d2c;
+  border-radius: 3px;
+  padding: 2px 6px 3px;
+  font-size: 20px;
+}
+#tank.full b {
+  color: #142e33;
+  background: var(--mint);
+}
+/* Albero genealogico nella scheda creatura. */
+#tree {
+  position: relative;
+  margin: 10px 0 4px;
+}
+#tree svg {
+  position: absolute;
+  inset: 0;
+  shape-rendering: crispEdges;
+}
+#tree path {
+  fill: none;
+  stroke: #536a7d;
+  stroke-width: 2;
+}
+#inspect #tree .node {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin: 0;
+  padding: 0;
+  background: #0f1d2c;
+  border: 2px solid var(--species, #536a7d);
+  border-radius: 5px;
+  font:
+    400 24px/1 'Jersey 10',
+    monospace;
+  color: var(--muted);
+  overflow: visible;
+}
+#tree .node canvas {
+  width: 40px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+#tree .node small {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% 1px;
+  font:
+    400 15px/1 'Jersey 10',
+    monospace;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#tree .node[data-state='dead'] {
+  border-color: #4b5a6b;
+  border-style: dashed;
+}
+#tree .node[data-state='dead'] canvas {
+  filter: grayscale(0.75) brightness(0.75);
+}
+#tree .node[data-state='caught'] {
+  border-style: double;
+  border-width: 4px;
+}
+#tree .node[data-state='unknown'] {
+  border-style: dotted;
+  cursor: default;
+}
+#tree .node.root {
+  background: #254f50;
+  box-shadow: 0 0 0 2px var(--mint);
+}
+#tree .node.root small {
+  color: var(--mint);
+}
+#tree .node:hover:not(:disabled) {
+  background: #364d5d;
+}
+#treeCard {
+  display: grid;
+  gap: 2px;
+  background: #0f1d2c;
+  border-radius: 5px;
+  padding: 9px 10px;
+  margin: 12px 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#treeCard b {
+  color: #fff;
+  font:
+    400 21px/1 'Jersey 10',
+    monospace;
+}
+#treeCard em {
+  font: italic 16px Georgia;
+}
+#treeCard div {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+#inspect #treeCard button {
+  margin: 0;
+  padding: 7px 4px;
+  font-size: 19px;
+  border: 2px solid #536a7d;
+}
+#inspect #treeCard button.action {
+  border-color: #39b28d;
+}
+#kin small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 14px;
+}
+@media (max-width: 1120px) {
+  #tank {
+    width: 56px;
+    padding: 0;
+    position: relative;
+  }
+  #tank span {
+    display: none;
+  }
+  #tank b {
+    position: absolute;
+    right: -6px;
+    top: -8px;
+    font-size: 16px;
+    padding: 1px 4px 2px;
+  }
+}
+@media (max-width: 860px) {
+  .tools button {
+    width: 92px;
+    height: 74px;
+  }
+  .purse {
+    height: 48px;
+    padding: 0 9px;
+    font-size: 22px;
+  }
+  #tank {
+    width: 48px;
+    height: 48px;
+  }
+  #hour {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .tools button {
+    width: 96px;
+  }
+  #tank {
+    width: 42px;
+    height: 42px;
+  }
+}

@@ -103,7 +103,7 @@ export class Scene {
   private hits: { x: number; y: number; id: number }[] = []
   private marker = document.querySelector<HTMLElement>('#marker')!
   private mini = document.querySelector<HTMLCanvasElement>('#mini')!
-  private flashes: { x: number; y: number; color: number; time: number; shell?: boolean }[] = []
+  private flashes: { x: number; y: number; color: number; time: number; kind?: 'shell' | 'net' }[] = []
   private eggHits: { x: number; y: number; id: number }[] = []
   private prevEggs = new Map<number, Egg>()
   // Uova tolte dal retino: spariscono senza frammenti.
@@ -159,16 +159,16 @@ export class Scene {
     for (const c of s.creatures) {
       if (!gone.delete(c.id) && this.prev.size) this.flash(c, 0xecff82)
     }
-    for (const id of gone) this.flash(this.prev.get(id)!, 0xffab79)
+    for (const id of gone) if (!this.taken.delete(id)) this.flash(this.prev.get(id)!, 0xffab79)
     // Un uovo che sparisce prima della schiusa è stato mangiato: il guscio va in frantumi.
     const eggs = new Map<number, Egg>()
     for (const egg of s.eggs) eggs.set(egg.id, egg)
     for (const [id, egg] of this.prevEggs)
-      if (!eggs.has(id) && !this.taken.delete(id) && s.tick < egg.hatch) this.flash(egg, egg.color, true)
+      if (!eggs.has(id) && !this.taken.delete(id) && s.tick < egg.hatch) this.flash(egg, egg.color, 'shell')
     this.prevEggs = eggs
   }
-  flash(p: Point, color: number, shell = false) {
-    this.flashes.push({ x: p.x, y: p.y, color, time: performance.now(), shell })
+  flash(p: Point, color: number, kind?: 'shell' | 'net') {
+    this.flashes.push({ x: p.x, y: p.y, color, time: performance.now(), kind })
   }
   hitEgg(x: number, y: number) {
     let d = Math.max(9, this.cam.z * 6) ** 2,
@@ -385,10 +385,36 @@ export class Scene {
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
     }
-    this.flashes = this.flashes.filter((f) => now - f.time < (f.shell ? 800 : 550))
+    this.flashes = this.flashes.filter((f) => now - f.time < (f.kind ? 800 : 550))
     for (const f of this.flashes) {
       const { x, y } = cam.screen(f)
-      if (f.shell) {
+      if (f.kind === 'net') {
+        // Il cerchio del retino si chiude sulla preda e la porta via in una scia verso l'alto.
+        const u = (now - f.time) / 800
+        const radius = 20 * z * Math.max(0, 1 - u * 1.8)
+        for (let i = 0; i < 16; i++) {
+          const angle = (i * Math.PI) / 8 + u * 3
+          if (radius > 0)
+            this.draw(
+              'pixel',
+              x + Math.cos(angle) * radius,
+              y + Math.sin(angle) * radius,
+              2 * z,
+              i % 2 ? 0xffffff : 0x76edbd,
+            )
+        }
+        for (let i = 0; i < 7; i++)
+          this.draw(
+            'pixel',
+            x + Math.sin(i * 2.1 + u * 9) * 4 * z,
+            y - u * (10 + i * 7) * z,
+            (i % 2 ? 1.5 : 2.5) * z,
+            i % 3 ? f.color : 0xffffff,
+            Math.min(1, 2.2 * (1 - u)),
+          )
+        continue
+      }
+      if (f.kind === 'shell') {
         // Frammenti di guscio che schizzano via e ricadono, più qualche goccia del colore della specie.
         const u = (now - f.time) / 800
         for (let i = 0; i < 12; i++) {

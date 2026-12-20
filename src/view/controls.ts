@@ -28,11 +28,13 @@ export function navigation(scene: Scene, click: (x: number, y: number) => void, 
     scene.hoverEgg = old || scene.hover ? 0 : scene.hitEgg(x, y)
     canvas.style.cursor = old
       ? 'grabbing'
-      : scene.hover || scene.hoverEgg
-        ? 'pointer'
-        : canvas.dataset.tool === 'observe'
-          ? 'grab'
-          : 'crosshair'
+      : canvas.dataset.tool !== 'observe'
+        ? 'var(--net)'
+        : scene.hover || scene.hoverEgg
+          ? 'pointer'
+          : canvas.dataset.tool === 'observe'
+            ? 'grab'
+            : 'var(--net)'
     if (!old) return
     fingers.set(e.pointerId, { x, y })
     if (fingers.size > 1) {
@@ -51,7 +53,7 @@ export function navigation(scene: Scene, click: (x: number, y: number) => void, 
   canvas.onpointerup = (e) => {
     fingers.delete(e.pointerId)
     if (!drag) click(e.clientX, e.clientY)
-    canvas.style.cursor = 'grab'
+    canvas.style.cursor = canvas.dataset.tool === 'observe' ? 'grab' : 'var(--net)'
   }
   canvas.onpointercancel = (e) => {
     fingers.delete(e.pointerId)

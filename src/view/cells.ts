@@ -392,6 +392,40 @@ export function drawCreature(
     }
 }
 
+// Stessa interfaccia di disegno della scena, ma su un canvas 2D.
+export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
+  return (key, x, y, scale, color = 0xffffff, alpha = 1) => {
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = '#' + color.toString(16).padStart(6, '0')
+    if (key === 'pixel')
+      ctx.fillRect(Math.round(x - scale / 2), Math.round(y - scale / 2), Math.ceil(scale), Math.ceil(scale))
+    else if (key === 'disc') {
+      // Maschera pixelata della membrana.
+      for (let j = 0; j < 12; j++) {
+        const pad = [4, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 4][j]
+        ctx.fillRect(
+          Math.round(x + (pad - 6) * scale),
+          Math.round(y + (j - 6) * scale),
+          Math.ceil((12 - 2 * pad) * scale),
+          Math.ceil(scale),
+        )
+      }
+    } else {
+      const img = art[key],
+        w = Math.round(img.width * scale),
+        h = Math.round(img.height * scale)
+      // Le tinte grigie degli organelli anziani diventano un filtro sul canvas.
+      const faded = color !== 0xffffff && key !== 'outline'
+      if (faded) {
+        const f = Math.min(1, (255 - (color & 255)) / 59)
+        ctx.filter = `saturate(${100 - 55 * f}%) brightness(${100 - 14 * f}%)`
+      }
+      ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
+      if (faded) ctx.filter = 'none'
+    }
+  }
+}
+
 // Il ritratto usa la stessa sequenza di sprite della scena. Misuriamo il corpo
 // in coordinate locali, includendo la coda, per non tagliare genomi asimmetrici.
 export function drawPortrait(canvas: HTMLCanvasElement, c: Appearance, seconds = 0, silhouette = false) {
@@ -414,44 +448,7 @@ export function drawPortrait(canvas: HTMLCanvasElement, c: Appearance, seconds =
   const z = Math.min(canvas.width / (right - left), canvas.height / (bottom - top))
   const x = (canvas.width - (left + right) * z * (c.growth ?? 1)) / 2,
     y = (canvas.height - (top + bottom) * z * (c.growth ?? 1)) / 2
-  drawCreature(
-    (key, x, y, scale, color = 0xffffff, alpha = 1) => {
-      ctx.globalAlpha = alpha
-      ctx.fillStyle = '#' + color.toString(16).padStart(6, '0')
-      if (key === 'pixel')
-        ctx.fillRect(Math.round(x - scale / 2), Math.round(y - scale / 2), Math.ceil(scale), Math.ceil(scale))
-      else if (key === 'disc') {
-        // Maschera pixelata della membrana.
-        for (let j = 0; j < 12; j++) {
-          const pad = [4, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 4][j]
-          ctx.fillRect(
-            Math.round(x + (pad - 6) * scale),
-            Math.round(y + (j - 6) * scale),
-            Math.ceil((12 - 2 * pad) * scale),
-            Math.ceil(scale),
-          )
-        }
-      } else {
-        const img = art[key],
-          w = Math.round(img.width * scale),
-          h = Math.round(img.height * scale)
-        // Le tinte grigie degli organelli anziani diventano un filtro sul canvas.
-        const faded = color !== 0xffffff && key !== 'outline'
-        if (faded) {
-          const f = Math.min(1, (255 - (color & 255)) / 59)
-          ctx.filter = `saturate(${100 - 55 * f}%) brightness(${100 - 14 * f}%)`
-        }
-        ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
-        if (faded) ctx.filter = 'none'
-      }
-    },
-    { ...c, angle: 0 },
-    x,
-    y,
-    z,
-    seconds,
-    true,
-  )
+  drawCreature(canvasDraw(ctx), { ...c, angle: 0 }, x, y, z, seconds, true)
   if (silhouette) {
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-in'

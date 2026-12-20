@@ -12,12 +12,18 @@
     <header>
       <div class="panel brand"><i data-icon="logo"></i>Creature<span>Kind</span></div>
       <div class="panel stats">
-        <div><i data-icon="sun" id="dayIcon"></i>Giorno <strong id="day">1</strong></div>
+        <div>
+          <i data-icon="sun" id="dayIcon"></i>Giorno <strong id="day">1</strong>
+          <time id="hour" title="Ora del mondo">06:00</time>
+        </div>
         <div><i data-icon="population"></i><strong id="population">500</strong><span>Creature</span></div>
         <div><i data-icon="dna"></i><strong id="species">14</strong><span>Specie</span></div>
       </div>
       <div class="controls">
-        <div class="panel time">
+        <div class="panel purse" title="Crediti: servono per il retino">
+          <i data-icon="coin"></i><b id="credits">0</b>
+        </div>
+        <div class="panel time" id="time" hidden>
           <button id="pause" title="Pausa (Spazio)" aria-label="Pausa"><i data-icon="pause"></i></button>
           <button data-speed="1" class="active" title="Tempo normale (1)">1×</button>
           <button data-speed="2" title="Velocità doppia (2)">2×</button>
@@ -29,17 +35,24 @@
       </div>
     </header>
     <nav class="panel tools" aria-label="Strumenti">
-      <button data-tool="observe" title="Seleziona una creatura" class="active">
-        <i data-icon="observe"></i>Osserva
+      <button data-tool="observe" title="Lente: seleziona creature e uova (Esc)" class="active">
+        <i data-icon="observe"></i>Lente
       </button>
-      <button data-tool="feed" title="Spargi alghe"><i data-icon="feed"></i>Nutri</button>
-      <button data-tool="touch" title="Spaventa le creature vicine"><i data-icon="touch"></i>Tocca</button>
-      <button data-tool="seed" title="Introduci una nuova creatura"><i data-icon="seed"></i>Semina</button>
-      <button data-tool="climate" title="Sposta la zona fertile"><i data-icon="climate"></i>Clima</button>
+      <button data-tool="net" id="net" title="Retino: cattura una creatura o un uovo per il terrario (R)">
+        <i data-icon="net"></i>Retino
+        <span class="netinfo">
+          <span class="cost" title="Costo di una cattura"><i data-icon="coin"></i><b id="netCost"></b></span>
+          <span class="pips" id="netLeft" title="Catture rimaste oggi"></span>
+        </span>
+      </button>
     </nav>
+    <div id="netTip" hidden></div>
     <div class="library">
       <button class="panel" id="book" title="Enciclopedia (E)" aria-label="Enciclopedia">
         <i data-icon="book"></i>Enciclopedia
+      </button>
+      <button class="panel" id="tank" title="Terrario (T)" aria-label="Terrario">
+        <i data-icon="terrarium"></i><span>Terrario</span><b id="tankCount">0/1</b>
       </button>
       <button class="panel square" data-panel="journal" title="Diario (D)" aria-label="Diario">
         <i data-icon="journal"></i>
@@ -110,6 +123,14 @@
         </details>
         <h4>Cellule <span id="cellCount"></span></h4>
         <div id="cells"></div>
+        <details id="kin" open>
+          <summary>Albero genealogico</summary>
+          <div id="tree"></div>
+          <div id="treeCard" hidden></div>
+          <small
+            >In basso l’individuo, sopra genitori e nonni. Clicca un antenato per risalire il ramo.</small
+          >
+        </details>
         <details id="nervous" open>
           <summary>Attività cerebrale</summary>
           <canvas
@@ -186,37 +207,39 @@
       <section id="help" hidden>
         <h2>Guida</h2>
         <p>
-          Segui le creature sulle rive. I puntini verdi sono alghe. In acqua bassa le creature bevono. Con
-          abbastanza energia si dividono e i figli possono ereditare mutazioni.
+          Sei un naturalista: osservi un mondo che vive da solo. I puntini verdi sono alghe, in acqua bassa le
+          creature bevono, e con abbastanza energia si riproducono lasciando ai figli le loro mutazioni.
         </p>
         <h4>Esplorazione</h4>
         <p>
           Trascina per muoverti. Usa la rotella, due dita o i tasti + e − per lo zoom. Clicca sulla minimappa
           per viaggiare.
         </p>
+        <h4>Lente</h4>
         <p>
-          Con Osserva scegli una creatura. Nella scheda, Vista mostra i cinque raggi degli occhi. Nutri sparge
-          alghe, Tocca spaventa le creature, Semina ne introduce una nuova.
+          Con la lente scegli una creatura o un uovo. Nella scheda trovi età e stadio di vita, cervello,
+          ricordi e albero genealogico. Vista mostra i cinque raggi degli occhi, Cataloga registra la specie
+          nell’enciclopedia e ti dà qualche credito.
         </p>
+        <h4>Retino</h4>
         <p>
-          Clima concentra parte delle nuove alghe intorno a un punto. Usalo di nuovo per spostare la zona
-          fertile.
+          Il retino cattura una creatura o un uovo e lo porta nel tuo terrario. Costa crediti, ha una ricarica
+          tra una cattura e l’altra e un numero di catture al giorno. Le specie in pericolo si catturano
+          gratis, per salvarle.
         </p>
+        <h4>Leggere le creature</h4>
         <p>
-          Con Cataloga registri una specie nell’enciclopedia e ne riveli la forma. Tocca una voce per leggere
-          la storia della popolazione.
-        </p>
-        <p>
-          Le cellule rosse digeriscono carne, le bocche mordono e i gusci grigi proteggono. Le onde sono
-          segnali scambiati tra creature. Cerca le uova vicino a coppie compatibili.
+          I giovani hanno la membrana chiara e accesa, gli anziani sbiadiscono e rallentano. Le cellule rosse
+          digeriscono carne, le bocche mordono e i gusci grigi proteggono. Le onde sono segnali. Le uova si
+          incrinano prima della schiusa e i predatori affamati possono mangiarle.
         </p>
         <h4>Scorciatoie</h4>
+        <div class="pair">Retino <kbd>R</kbd></div>
+        <div class="pair">Terrario <kbd>T</kbd></div>
         <div class="pair">Enciclopedia <kbd>E</kbd></div>
-        <div class="pair">Pausa o ripresa <kbd>Spazio</kbd></div>
-        <div class="pair">Velocità <kbd>1 / 2 / 3</kbd></div>
         <div class="pair">Segui <kbd>F</kbd></div>
         <div class="pair">Diario <kbd>D</kbd></div>
-        <div class="pair">Chiudi <kbd>Esc</kbd></div>
+        <div class="pair">Lente e chiusura pannelli <kbd>Esc</kbd></div>
       </section>
     </aside>
     <output hidden></output>

@@ -4,6 +4,9 @@ import { DAY, HZ } from './engine/config.ts'
 import { createCatalog, updateCatalog, discover } from './catalog.ts'
 import { readWorld, writeWorld } from './storage.ts'
 import type { Command, Speed, Snapshot, Entry, View } from './protocol.ts'
+import type { Creature, Egg } from './engine/simulation.ts'
+import { createPlayer, keep, refusal, rules, type Captive, type Kind } from './player.ts'
+import { family, prune, record, type Lineage } from './lineage.ts'
 
 let sim: Simulation
 let speed: Speed = 1,
@@ -15,6 +18,9 @@ let speed: Speed = 1,
 let catalog = createCatalog(),
   journal: Entry[] = []
 let known = new Set<string>()
+let player = createPlayer(),
+  lineage: Lineage = new Map(),
+  wallet = true
 let view: View | undefined, revision: number | undefined
 let changed = true,
   logged = true,
@@ -33,6 +39,9 @@ function census(first = false) {
   const { tick, creatures, births, bites, hatches, eggs, eggsEaten, hybrids, speciations } = sim
   const names = new Set(creatures.map((c) => c.species))
   updateCatalog(catalog, creatures, tick)
+  record(lineage, creatures, tick)
+  if (tick % (60 * HZ) === 0)
+    prune(lineage, [...player.terrarium.map((c) => c.id), ...eggs.flatMap((e) => [e.parent, e.father])])
   changed = true
   if (first) {
     if (!journal.length)
@@ -79,7 +88,8 @@ function send(extra: Partial<Snapshot> = {}) {
   if (focus) frame.activity = sim.activity(focus)
   if (changed) frame.catalog = catalog
   if (logged) frame.journal = journal
-  changed = logged = false
+  if (wallet) frame.player = player
+  changed = logged = wallet = false
   postMessage(frame)
   sent = tick
 }
@@ -106,6 +116,8 @@ async function save(manual = false) {
       view,
       catalog,
       journal,
+      player,
+      lineage: [...lineage.values()],
       world: sim.exportState(),
     })
     await writeWorld(data, revision)
@@ -153,6 +165,8 @@ async function start(id: number, fresh: boolean) {
     catalog = loaded.catalog
     speed = loaded.speed
     view = loaded.view
+    player = loaded.player ?? createPlayer()
+    lineage = new Map((loaded.lineage ?? []).map((a) => [a.id, a]))
   } else sim = new Simulation(map)
   census(true)
   // Il tempo offline avanza a velocità naturale, al massimo di un giorno.
@@ -165,6 +179,81 @@ async function start(id: number, fresh: boolean) {
   last = performance.now()
   setInterval(update, 1000 / HZ)
   void save()
+}
+// Il retino toglie dal mondo una creatura o un uovo e lo mette nel terrario.
+// Costo, ricarica e limite del giorno si controllano qui, non nell'interfaccia.
+type Net = {
+  capture?: (id: number) => unknown
+  captureEgg?: (id: number) => unknown
+  release?: (captive: Captive, x: number, y: number) => unknown
+}
+function net(kind: Kind, id: number) {
+  const answer = (reason: NonNullable<Snapshot['caught']>['reason']) =>
+    send({ caught: { ok: false, kind, id, reason } })
+  const target: Creature | Egg | undefined =
+    kind === 'egg' ? sim.eggs.find((e) => e.id === id) : sim.creatures.find((c) => c.id === id)
+  if (!target) return answer('gone')
+  const population = sim.creatures.reduce((n, c) => n + Number(c.species === target.species), 0)
+  const now = Date.now()
+  const reason = refusal(player, kind, population, now)
+  if (reason) return answer(reason)
+  const engine = sim as unknown as Net
+  // Copia dei dati pubblici prima che il motore tolga l'individuo dal mondo.
+  const seen = structuredClone(target) as Partial<Creature> & Egg
+  const taken = (kind === 'egg' ? engine.captureEgg?.(id) : engine.capture?.(id)) as
+    | (Partial<Creature> & { young?: Partial<Creature> })
+    | undefined
+  if (!taken) return answer('unsupported')
+  const body = { ...seen, ...(typeof taken === 'object' ? (taken.young ?? taken) : {}) }
+  const captive: Captive = {
+    kind,
+    id,
+    species: seen.species,
+    color: seen.color,
+    genome: body.genome ?? [],
+    cells: kind === 'egg' ? (body.genome ?? []) : (body.cells ?? []),
+    growth: kind === 'egg' ? 1 : (body.growth ?? 1),
+    age: kind === 'egg' ? 0 : (body.age ?? 0),
+    maxAge: body.maxAge ?? 0,
+    longevity: body.longevity ?? 1,
+    generation: body.generation ?? 0,
+    parent: seen.parent,
+    father: seen.father,
+    stage: kind === 'egg' ? 'Uovo' : (body.stage ?? 'Adulta'),
+    vigor: body.vigor ?? 1,
+    hybrid: (body as { hybrid?: boolean }).hybrid,
+    caught: sim.tick,
+    x: seen.x,
+    y: seen.y,
+  }
+  keep(player, captive, population, now)
+  const node = lineage.get(id)
+  if (node) node.caught = true
+  note(
+    kind === 'egg'
+      ? 'Ho raccolto col retino un uovo di ' + captive.species + '.'
+      : 'Ho catturato col retino un esemplare di ' + captive.species + '.',
+  )
+  census()
+  wallet = true
+  send({ caught: { ok: true, kind, id, captive } })
+  void save()
+}
+function release(id: number, x: number, y: number) {
+  const index = player.terrarium.findIndex((c) => c.id === id)
+  const captive = player.terrarium[index]
+  if (!captive) return
+  const ok = !!(sim as unknown as Net).release?.(captive, x, y)
+  if (ok) {
+    player.terrarium.splice(index, 1)
+    const node = lineage.get(id)
+    if (node) delete node.caught
+    note('Ho liberato nel mondo un esemplare di ' + captive.species + '.')
+    census()
+    wallet = true
+  }
+  send({ released: { ok, id, species: captive.species } })
+  if (ok) void save()
 }
 self.onmessage = ({ data }: MessageEvent<Command>) => {
   if ('start' in data) {
@@ -187,26 +276,12 @@ self.onmessage = ({ data }: MessageEvent<Command>) => {
     if (!catalog.species.get(data.study)?.population) census()
     if (discover(catalog, data.study, sim.tick, data.observer)) {
       note('Ho catalogato ' + data.study + '.')
-      changed = true
+      player.credits += rules.discovery
+      changed = wallet = true
     }
     send({ studied: data.study })
     void save()
-  } else {
-    const { x, y, tool } = data
-    const ok =
-      tool === 'seed'
-        ? sim.seedAt(x, y)
-        : tool === 'touch'
-          ? sim.touch(x, y)
-          : tool === 'climate'
-            ? sim.climateAt(x, y)
-            : sim.feed(x, y)
-    if (ok && tool === 'seed') {
-      note('Ho introdotto una creatura nel mondo.')
-      census()
-    }
-    if (ok && tool === 'climate') note('La zona fertile si sposta verso la nuova posizione.')
-    send({ action: { tool, ok } })
-    if (ok) void save()
-  }
+  } else if ('tree' in data) send({ tree: { root: data.tree, nodes: family(lineage, data.tree, 3) } })
+  else if ('net' in data) net(data.net, data.id)
+  else release(data.release, data.x, data.y)
 }
