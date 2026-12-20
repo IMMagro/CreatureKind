@@ -222,9 +222,9 @@ export class Simulation {
     input[17] = 1 - c.age / s.life
     input[18] = brain.speed
     input[19] = this.tick < s.fleeUntil ? 1 : 0
-    brain.decide(this.random() * 1.5 - 0.75)
+    brain.decide()
     if (s.guts && brain.eat && this.tick >= s.digestUntil) this.eat(c)
-    if (brain.divide && c.age >= s.matureAt && this.creatures.length < E.maxPopulation) {
+    if (brain.divide && c.energy >= E.divisionReserve && c.age >= s.matureAt && this.creatures.length < E.maxPopulation) {
       c.energy = (c.energy - E.birthCost) / 2
       s.matureAt = c.age + E.recovery
       this.spawn(this.scatter(c, E.divisionRadius), c.energy, c)

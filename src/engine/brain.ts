@@ -51,68 +51,55 @@ export function look(
   }
 }
 
-function strongest(senses: Float32Array, start: number) {
-  let best = -1,
-    score = 0
-  for (let j = start; j < start + 5; j++) {
-    if (senses[j] > score) {
-      best = j - start
-      score = senses[j]
-    }
-  }
-  return best
+
+// Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
+// verso le uscite. Aggiungere nuove azioni in coda conserva le altre.
+const actions=['turn','speed','eat','divide'] as const
+const stride=24+actions.length
+function gaussian(random:()=>number){
+ return Math.sqrt(-2*Math.log(1-random()))*Math.cos(2*Math.PI*random())
 }
-
-/** Rete sparsa ricorrente. Tre canali visivi da 5, poi energia, sete,
- * salute, velocità e paura. Dolore e segnali restano a zero in fase 1.
- * I pesi iniziali oscillano attorno ai riflessi di nutrizione e idratazione.
- * Ogni cervello aggiuntivo conserva una traccia più lunga dello sterzo. */
 export class Brain {
-  senses = new Float32Array(22)
-  weights: number[]
-  memory: Float32Array
-  turn = 0
-  speed = 0
-  eat = false
-  divide = false
-
-  constructor(count: number, random: () => number, parent?: Brain) {
-    this.memory = new Float32Array(count)
-    this.weights = parent
-      ? parent.weights.map((w) =>
-          random() < E.weightMutation ? Math.max(0.4, Math.min(1.6, w + (random() - 0.5) * 0.3)) : w,
-        )
-      : Array.from({ length: 10 }, () => 0.8 + 0.4 * random())
-  }
-
-  decide(noise: number) {
-    const i = this.senses,
-      w = this.weights
-    const energy = i[15],
-      thirst = i[16],
-      health = i[17],
-      fear = i[19]
-    const meal = strongest(i, 0),
-      shore = strongest(i, 10)
-    const waterDrive = Math.tanh(6 * (thirst * w[0] - 0.36))
-    const forage = Math.tanh((1 - energy) * 4 * w[1])
-    const target = shore >= 0 && waterDrive > 0 ? shore : meal
-    const avoidance = w[2] * (i[5] + i[6] - i[8] - i[9])
-    const steering = target >= 0 ? (target - 2) * w[3] * 1.15 : noise * w[4] + avoidance
-    let trace = steering
-    for (let j = 0; j < this.memory.length; j++) {
-      const prev = this.memory[j]
-      this.memory[j] = Math.tanh(0.51 * prev * w[5] + trace)
-      trace = 0.74 * trace + 0.26 * this.memory[j]
-    }
-    this.turn = Math.tanh(trace) * (1 - fear)
-    this.speed = Math.max(
-      0.1,
-      Math.tanh(
-        0.78 * w[6] + 0.42 * forage + 0.19 * i[18] + fear + 0.06 * health - Math.abs(this.turn) * 0.48,
-      ),
-    )
-    this.eat = (1 - energy) * w[7] > 0.06
-    this.divide = energy * 100 >= E.divideAt + (w[8] - 1) * 12 && thirst * w[9] < 0.67
-  }
+ senses=new Float32Array(23)
+ genome:Float32Array
+ memory:Float32Array
+ outputs=new Float32Array(actions.length)
+ turn=0
+ speed=0
+ eat=false
+ divide=false
+ constructor(count:number,random:()=>number,parent?:Brain){
+   this.senses[22]=1
+   this.memory=new Float32Array(Math.min(E.maxNeurons,E.neuronsPerCell*(1+count)))
+   const g=this.genome=new Float32Array(this.memory.length*stride)
+   if(!parent) {
+     // Istinti dei fondatori. Due unità simmetriche saturano quando
+     // l'idratazione è alta, attenuando lo stimolo delle rive.
+     E.founderNetwork.forEach((row,n)=>{
+       if(n>=this.memory.length)return
+       for(const [index,value] of Object.entries(row))g[n*stride+Number(index)]=value
+     })
+   }
+   for(let j=0;j<g.length;j++){
+     if(parent && j<parent.genome.length){
+       g[j]=parent.genome[j]+(random()<E.weightMutation?gaussian(random)*E.weightSigma:0)
+     } else g[j]+=gaussian(random)*E.initialSigma
+   }
+ }
+ decide(){
+   const out=this.outputs,g=this.genome
+   out.fill(0)
+   for(let n=0;n<this.memory.length;n++){
+     const offset=n*stride
+     let sum=g[offset+23]*this.memory[n]
+     for(let i=0;i<23;i++)sum+=this.senses[i]*g[offset+i]
+     const h=this.memory[n]=Math.tanh(sum)
+     for(let k=0;k<out.length;k++)out[k]+=h*g[offset+24+k]
+   }
+   for(let k=0;k<out.length;k++)out[k]=Math.tanh(out[k])
+   this.turn=out[0]
+   this.speed=(out[1]+1)/2
+   this.eat=out[2]>0
+   this.divide=out[3]>0
+ }
 }
