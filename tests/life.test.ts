@@ -23,10 +23,7 @@ test('La zona fertile attraversa la cucitura del mondo per la via più breve', (
 
 test('I fondatori usano organi, segnali, riserve e ciclo di sonno', () => {
   const sim = new Simulation(terrain)
-  assert.deepEqual(
-    new Set(sim.creatures.flatMap((c) => c.cells.map((v) => v.type))),
-    new Set(Object.keys(E.cellCost)),
-  )
+  assert.deepEqual(new Set(sim.creatures.flatMap((c) => c.cells.map((v) => v.type))), new Set(Object.keys(E.cellCost)))
   let heard = false,
     asleep = false,
     hurt = false,
@@ -52,7 +49,7 @@ test('I fondatori usano organi, segnali, riserve e ciclo di sonno', () => {
 
 test('Il ripristino durante la cova preserva embrioni, crescita, griglie, cervelli e generatore', () => {
   const sim = new Simulation(terrain)
-  while (sim.eggs.length === 0 && sim.tick < HZ * 180) sim.step()
+  while (sim.eggs.length < 2 && sim.tick < HZ * 600) sim.step()
   assert.ok(sim.eggs.length >= 2)
   const egg = sim.eggs[0]
   assert.notEqual(egg.parent, egg.father)
@@ -63,20 +60,28 @@ test('Il ripristino durante la cova preserva embrioni, crescita, griglie, cervel
   sim.climateAt(0, 0)
   sim.climateAt(W / 2, 200)
   const restored = Simulation.restore(terrain, structuredClone(sim.exportState()))
+  // Le uova si possono mangiare: si controlla la prima che si schiude, e che
+  // nei due mondi (originale e ripristinato) succeda esattamente la stessa cosa.
+  const laid = [...sim.eggs]
+  const hatched: number[][] = []
   for (const world of [sim, restored]) {
-    while (world.tick < egg.hatch) world.step()
-    const child = world.creatures.find((c) => c.id === egg.id)
-    assert.ok(child)
+    while (world.tick < laid.at(-1)!.hatch) world.step()
+    const born = laid.filter((e) => world.creatures.some((c) => c.id === e.id))
+    hatched.push(born.map((e) => e.id))
+    const egg = born[0]
+    assert.ok(egg)
+    const child = world.creatures.find((c) => c.id === egg.id)!
     assert.equal(child.parent, egg.parent)
     assert.equal(child.father, egg.father)
-    assert.ok(child.growth >= 0.5 && child.growth < 1)
+    assert.ok(child.growth >= 0.5 && child.growth <= 1)
     assert.ok(connected(child.cells))
     const initial = child.growth
     for (let i = 0; i < HZ; i++) world.step()
-    assert.ok(child.growth > initial)
+    assert.ok(child.growth > initial || initial === 1)
     assert.ok(connected(child.cells))
     assert.ok(world.storedEnergy() + world.food.length * E.algaeEnergy <= E.energyBudget)
   }
+  assert.deepEqual(hatched[0], hatched[1])
   assert.deepEqual(structuredClone(sim.exportState()), structuredClone(restored.exportState()))
 })
 
@@ -117,4 +122,27 @@ test('Il ritmo rallenta la biologia ma non il movimento', async () => {
   assert.equal(E2.speed, speed)
   set(1)
   assert.equal(E2.lifespan, life)
+})
+
+test('Il retino toglie una creatura o un uovo senza carcassa e senza contarli come morti', () => {
+  const sim = new Simulation(terrain)
+  while (sim.eggs.length < 2 && sim.tick < HZ * 600) sim.step()
+  const target = sim.creatures[0]
+  const deaths = sim.deaths,
+    remains = sim.remains.length
+  const caught = sim.capture(target.id)!
+  assert.equal(caught.creature.id, target.id)
+  assert.ok(caught.creature.genome.length > 0 && caught.internal)
+  assert.ok(!sim.creatures.includes(target))
+  assert.equal(sim.deaths, deaths)
+  assert.equal(sim.remains.length, remains)
+  assert.equal(sim.capture(target.id), undefined)
+  const egg = sim.eggs[0]
+  const nest = sim.captureEgg(egg.id)!
+  assert.equal(nest.egg.id, egg.id)
+  assert.equal(nest.creature.id, egg.id)
+  assert.ok(!sim.eggs.some((e) => e.id === egg.id))
+  assert.equal(sim.captures, 2)
+  for (let i = 0; i < HZ; i++) sim.step()
+  assert.ok(!sim.creatures.some((c) => c.id === egg.id))
 })

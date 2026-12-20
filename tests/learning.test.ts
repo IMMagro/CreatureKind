@@ -48,9 +48,7 @@ test('Migrazione dei salvataggi con 23 ingressi e nessuna memoria', () => {
   for (const { internal } of data.creatures) {
     const b = internal.brain
     b.senses = b.senses.slice(0, 23)
-    b.genome = Float32Array.from(
-      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 47, i * 47 + 30))),
-    )
+    b.genome = Float32Array.from([...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 47, i * 47 + 30))))
     for (const k of ['plastic', 'learned']) Reflect.deleteProperty(b, k)
     Reflect.deleteProperty(internal, 'experience')
   }
@@ -65,10 +63,14 @@ test('Migrazione dei salvataggi con 23 ingressi e nessuna memoria', () => {
 
 function encounter(energy: number, separation: number) {
   const data = structuredClone(new Simulation(map).exportState())
-  const hunter = data.creatures.find((c) => c.internal.counts.meat && c.internal.counts.mouth)!
+  const hunter = data.creatures.find((c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye)!
   const target = data.creatures.find(
     (c) =>
-      c.internal.counts.gut && !c.internal.counts.meat && c.internal.speed >= hunter.internal.speed * 0.8,
+      c.internal.counts.gut &&
+      !c.internal.counts.meat &&
+      c.internal.counts.eye &&
+      !c.internal.counts.mouth &&
+      c.internal.speed >= hunter.internal.speed * 0.8,
   )!
   Object.assign(hunter.animal, {
     id: 3,
@@ -77,8 +79,9 @@ function encounter(energy: number, separation: number) {
     energy: 50,
     angle: Math.PI,
     hydration: 100,
+    aquatic: 0.12,
   })
-  Object.assign(target.animal, { id: 4, x: 500, y: 500, energy, angle: 0, hydration: 100 })
+  Object.assign(target.animal, { id: 4, x: 500, y: 500, energy, angle: 0, hydration: 100, aquatic: 0.12 })
   data.creatures = [hunter, target]
   data.animalOrder = [3, 4]
   data.food = data.foodOrder = []
@@ -91,7 +94,12 @@ test('La fuga anticipa il primo morso e dipende dalle risorse disponibili', () =
   assert.equal(sim.creatures[1].mood, 'In fuga')
   const exhausted = encounter(6, 65)
   exhausted.step()
-  assert.ok(exhausted.activity(4)!.senses.slice(28, 33).some((value) => value > 0))
+  assert.ok(
+    exhausted
+      .activity(4)!
+      .senses.slice(28, 33)
+      .some((value) => value > 0),
+  )
   assert.notEqual(exhausted.creatures[1].mood, 'In fuga')
 })
 test('Il morso lascia un ricordo del luogo e dell’aggressore', () => {

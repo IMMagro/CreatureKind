@@ -47,6 +47,7 @@ test('La sete diminuisce soltanto in acqua bassa, la disidratazione uccide', () 
   const sim = new Simulation(terrain)
   const c = sim.creatures[0]
   c.hydration = 50
+  c.aquatic = 0.1
   for (const biome of [0, 1, 2, 3]) {
     terrain.tiles.fill(biome)
     const before = c.hydration
@@ -58,6 +59,25 @@ test('La sete diminuisce soltanto in acqua bassa, la disidratazione uccide', () 
   sim.step()
   assert.ok(!sim.creatures.includes(c))
   assert.equal(sim.deaths, 1)
+})
+
+test('Le acquatiche si idratano nuotando e si seccano sulla terra; le terrestri annegano al largo', () => {
+  const terrain = new Terrain(2)
+  const sim = new Simulation(terrain)
+  const [fish, walker] = sim.creatures
+  fish.aquatic = 0.95
+  walker.aquatic = 0.05
+  for (const c of [fish, walker]) c.hydration = 50
+  terrain.tiles.fill(0)
+  const health = walker.health
+  sim.step()
+  assert.ok(fish.hydration > 50 && fish.mood !== 'Beve')
+  assert.ok(walker.health < health && walker.hydration < 50)
+  terrain.tiles.fill(3)
+  const before = fish.hydration,
+    dry = walker.hydration
+  sim.step()
+  assert.ok(before - fish.hydration > 5 * (dry - walker.hydration))
 })
 
 test('Un erbivoro assorbe energia dalle alghe e muore quando la esaurisce', () => {
