@@ -7,6 +7,8 @@ import type { Creature, Egg } from '../engine/simulation.ts'
 import type { Snapshot } from '../protocol.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
+import { adaptationArt } from './adaptations.ts'
+import { environmentArt } from './environment.ts'
 
 // Un'unica texture condivisa: l'intensità influisce sulla seconda onda,
 // senza assegnare ai richiami significati convenzionali.
@@ -135,7 +137,15 @@ export class Scene {
       const p = { x: wrap(x + 140 * Math.cos(i), W), y: wrap(y + 140 * Math.sin(i), H) }
       if (map.at(p.x, p.y) < 2) this.water.push(p)
     }
-    for (const [key, canvas] of Object.entries({ ...art, disc, terrain, wave: waveTexture() })) {
+    // I disegni di tratti, piante e meteo sono già caricati: si accendono quando il motore espone i dati.
+    for (const [key, canvas] of Object.entries({
+      ...art,
+      ...adaptationArt,
+      ...environmentArt,
+      disc,
+      terrain,
+      wave: waveTexture(),
+    })) {
       const tex = Texture.from(canvas)
       tex.source.scaleMode = 'nearest'
       this.textures[key] = tex
