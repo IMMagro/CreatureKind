@@ -85,3 +85,18 @@ test('Giovani e anziani hanno meno forza degli adulti', async () => {
   assert.ok(vigor(0.85) < 1 && vigor(0.85) > vigor(1))
   assert.ok(Math.abs(vigor(1) - E.elderVigor) < 1e-9)
 })
+
+test('Un carnivoro di un’altra specie mangia un uovo e ne libera l’energia', () => {
+  const sim = new Simulation(terrain)
+  while (sim.eggs.length === 0 && sim.tick < HZ * 180) sim.step()
+  const egg = sim.eggs[0]
+  const hunter = sim.creatures.find((c) => c.species !== egg.species && c.cells.some((x) => x.type === 'meat'))!
+  assert.ok(hunter)
+  const before = sim.storedEnergy() + sim.food.length * E.algaeEnergy
+  Object.assign(hunter, { x: egg.x, y: egg.y, energy: 20 })
+  ;(sim as unknown as { scavenge(c: unknown): void }).scavenge(hunter)
+  assert.equal(sim.eggsEaten, 1)
+  assert.ok(!sim.eggs.includes(egg))
+  assert.ok(hunter.energy > 20)
+  assert.ok(sim.storedEnergy() + sim.food.length * E.algaeEnergy <= before + 1e-6)
+})

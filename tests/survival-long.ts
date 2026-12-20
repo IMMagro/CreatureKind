@@ -57,6 +57,7 @@ for (const seed of seeds) {
   const hybridShare = sim.hatches ? sim.hybrids / sim.hatches : 0
   if (hybridShare > T.maxHybridShare)
     failures.push(`Seme ${seed}: ibridi al ${(100 * hybridShare).toFixed(1)}% delle uova`)
+  console.log(`Uova mangiate: ${sim.eggsEaten} su ${sim.eggsEaten + sim.hatches + sim.eggs.length} deposte`)
   console.log(`Ibridi: ${sim.hybrids} su ${sim.hatches} schiuse (${(100 * hybridShare).toFixed(1)}%)`)
   const perHour = (sim.speciations * 60) / total
   if (perHour > T.maxSpeciationsPerHour)

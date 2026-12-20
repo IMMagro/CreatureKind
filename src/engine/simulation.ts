@@ -188,6 +188,9 @@ export class Simulation {
   food: Alga[] = []
   remains: Remains[] = []
   remainsGrid = new Grid<Remains>()
+  // Le uova sono cibo per chi ha cellule carnivore (non della stessa specie).
+  eggGrid = new Grid<Egg>()
+  eggsEaten = 0
   peakGeneration = 1
   peakPopulation = 0
   /** Varietà diventate specie durante la simulazione (i fondatori esclusi). */
@@ -394,6 +397,7 @@ export class Simulation {
         born: this.tick,
         hatch,
       })
+      this.eggGrid.add(this.eggs[at])
       this.young.set(id, animal)
     } else this.enter(animal)
   }
@@ -450,6 +454,26 @@ export class Simulation {
     c.energy = Math.min(100, available)
   }
   private scavenge(c: Animal) {
+    for (const bucket of this.eggGrid.nearby[sector(c)])
+      for (const egg of bucket) {
+        if (egg.species === c.species || d2(c, egg) > E.meatRange ** 2) continue
+        // L'uovo vale ciò che il genitore ha investito: energia e cellule del nascituro.
+        const young = this.young.get(egg.id)!
+        const energy = Math.max(0, young.energy) + E.cellEnergy * young.genome.length
+        const amount = Math.min(energy, E.meatMeal)
+        this.eggGrid.remove(egg)
+        this.eggs.splice(this.eggs.indexOf(egg), 1)
+        this.young.delete(egg.id)
+        this.eggsEaten++
+        if (energy > amount) {
+          const r = { x: egg.x, y: egg.y, energy: energy - amount, initial: energy - amount, born: this.tick }
+          this.remains.push(r)
+          this.remainsGrid.add(r)
+        }
+        this.absorb(c, amount * (c[state].guts ? E.mixedMeatEfficiency : 1))
+        c[state].digestUntil = this.tick + E.digestionSeconds * HZ
+        return
+      }
     for (const bucket of this.remainsGrid.nearby[sector(c)])
       for (const r of bucket) {
         if (!r.energy || d2(c, r) > E.meatRange ** 2) continue
@@ -571,7 +595,7 @@ export class Simulation {
           c.angle,
           s.sight,
           this.map,
-          s.guts ? this.foodGrid : this.remainsGrid,
+          s.guts ? this.foodGrid : [this.remainsGrid, this.eggGrid],
           this.animalGrid,
           input,
           (id) => mind.recognizes(id),
@@ -750,6 +774,7 @@ export class Simulation {
       this.signalGrid.remove(this.signals.shift()!)
     while (this.eggs.length && this.eggs[0].hatch <= this.tick) {
       const egg = this.eggs.shift()!
+      this.eggGrid.remove(egg)
       this.enter(this.young.get(egg.id)!)
       this.young.delete(egg.id)
       this.births++
@@ -824,6 +849,7 @@ export class Simulation {
       deaths,
       hatches,
       hybrids,
+      eggsEaten,
       bites,
       peakPopulation,
       peakGeneration,
@@ -840,6 +866,7 @@ export class Simulation {
       deaths,
       hatches,
       hybrids,
+      eggsEaten,
       bites,
       peakPopulation,
       peakGeneration,
@@ -858,13 +885,15 @@ export class Simulation {
       foodOrder: this.foodGrid.ordered(),
       animalOrder: this.animalGrid.ordered().map((c) => c.id),
       remainsOrder: this.remainsGrid.ordered(),
+      eggOrder: this.eggGrid.ordered().map((e) => e.id),
       signalOrder: this.signalGrid.ordered(),
       randomState: this.random.getState(),
     }
   }
   static restore(map: Terrain, data: SavedWorld) {
     const sim = new Simulation(map, true)
-    const { creatures, young, foodOrder, animalOrder, remainsOrder, signalOrder, randomState, ...rest } = data
+    const { creatures, young, foodOrder, animalOrder, remainsOrder, signalOrder, eggOrder, randomState, ...rest } =
+      data
     Object.assign(sim, rest)
     sim.random.setState(randomState)
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
@@ -888,6 +917,10 @@ export class Simulation {
     for (const id of animalOrder) sim.animalGrid.add(byId.get(id)!)
     for (const item of foodOrder) sim.foodGrid.add(item)
     for (const item of remainsOrder) sim.remainsGrid.add(item)
+    // Salvataggi precedenti: nessun ordine delle uova, si usa quello di schiusa.
+    const eggs = new Map(sim.eggs.map((e) => [e.id, e]))
+    for (const id of eggOrder ?? sim.eggs.map((e) => e.id)) sim.eggGrid.add(eggs.get(id)!)
+    sim.eggsEaten ??= 0
     for (const wave of signalOrder) sim.signalGrid.add(wave)
     return sim
   }

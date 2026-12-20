@@ -22,7 +22,7 @@ export function look(
   angle: number,
   range: number,
   map: Terrain,
-  food: Grid<Point>,
+  food: Grid<Point> | Grid<Point>[],
   others: Grid<Visible>,
   inputs: Float32Array,
   recognize?: (id: number) => number,
@@ -36,9 +36,15 @@ export function look(
     nearest = range * range
   const area = sector(p)
   for (let channel = 0; channel <= 5; channel += 5) {
-    for (const bucket of (channel ? others : food).nearby[area]) {
+    for (const bucket of channel
+      ? others.nearby[area]
+      : Array.isArray(food)
+        ? food.flatMap((g) => g.nearby[area])
+        : food.nearby[area]) {
       for (const target of bucket) {
         if (target === p) continue
+        // Le proprie uova non sono cibo.
+        if (!channel && p.species && (target as Visible).species === p.species) continue
         const x = delta(target.x - p.x, W),
           y = delta(target.y - p.y, H)
         const forward = cos * x + sin * y
