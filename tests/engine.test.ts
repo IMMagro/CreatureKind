@@ -1,0 +1,96 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Simulation } from '../src/engine/simulation.ts'
+import { Terrain, W, H, wrap, delta } from '../src/engine/terrain.ts'
+import { DAY, ecology as E, HZ, light } from '../src/engine/config.ts'
+import { Grid } from '../src/engine/grid.ts'
+import { look } from '../src/engine/brain.ts'
+
+const map = new Terrain(85)
+
+test('Il terreno e il vicinato si ricongiungono oltre gli angoli', () => {
+  assert.equal(wrap(-2, W), W - 2)
+  assert.equal(delta(2 - W, W), 2)
+  assert.equal(map.at(-1, H + 100), map.at(W - 1, 100))
+  const sim = new Simulation(map)
+  assert.ok(sim.seedAt(W - 4, H - 4))
+  const child = sim.creatures.at(-1)!
+  assert.ok(sim.touch(1, 1))
+  assert.equal(child.mood, 'Spaventata')
+  assert.ok(Math.cos(child.angle) < 0 && Math.sin(child.angle) < 0)
+})
+
+test('I cinque raggi distinguono cibo, creature e bassi fondali anche al bordo', () => {
+  const terrain = new Terrain(10)
+  terrain.tiles.fill(1)
+  const food = new Grid(),
+    others = new Grid()
+  const input = new Float32Array(22)
+  const origin = { x: W - 5, y: 120 }
+  for (let j = -2; j <= 2; j++) {
+    const theta = (j * Math.PI) / 5
+    food.add({ x: wrap(origin.x + Math.cos(theta) * 50, W), y: origin.y + Math.sin(theta) * 50 })
+  }
+  others.add({ x: 15, y: 120 })
+  look(origin, 0, 100, terrain, food, others, input)
+  assert.deepEqual([...input.slice(0, 5)], [0.5, 0.5, 0.5, 0.5, 0.5])
+  assert.deepEqual([...input.slice(5, 10)], [0, 0, Math.fround(0.8), 0, 0])
+  assert.deepEqual([...input.slice(10, 15)], [1, 1, 1, 1, 1])
+})
+
+test('La sete diminuisce soltanto in acqua bassa, la disidratazione uccide', () => {
+  const terrain = new Terrain(2)
+  const sim = new Simulation(terrain)
+  const c = sim.creatures[0]
+  c.hydration = 50
+  for (const biome of [0, 1, 2, 3]) {
+    terrain.tiles.fill(biome)
+    const before = c.hydration
+    sim.step()
+    assert.equal(c.hydration > before, biome === 1)
+    if (biome === 1) assert.equal(c.mood, 'Beve')
+  }
+  c.hydration = 0
+  sim.step()
+  assert.ok(!sim.creatures.includes(c))
+  assert.equal(sim.deaths, 1)
+})
+
+test('Un erbivoro assorbe energia dalle alghe e muore quando la esaurisce', () => {
+  const sim = new Simulation(map)
+  const alga = sim.food[0]
+  assert.ok(sim.seedAt(alga.x, alga.y))
+  const herbivore = sim.creatures.at(-1)!
+  herbivore.energy = 20
+  for (let t = 0; t < E.thinkEvery; t++) sim.step()
+  assert.ok(herbivore.energy > 20)
+  herbivore.energy = 0
+  sim.step()
+  assert.ok(!sim.creatures.includes(herbivore))
+})
+
+test('Un seme riproduce le stesse nascite e mutazioni con gli stessi interventi', () => {
+  const a = new Simulation(map),
+    b = new Simulation(new Terrain(map.seed))
+  for (const sim of [a, b]) {
+    assert.equal(sim.food.length, E.maxAlgae)
+    assert.equal(sim.creatures.length, E.founders)
+    assert.ok(sim.feed(0, 0))
+    for (let i = 0; i < HZ * 40; i++) sim.step()
+  }
+  assert.deepEqual(structuredClone(a.creatures), structuredClone(b.creatures))
+  assert.deepEqual(a.food, b.food)
+  assert.ok(a.births > 0)
+  const mutants = a.creatures.filter((child) => {
+    const parent = a.creatures.find((x) => x.id === child.parent)
+    return parent && parent.cells.join() !== child.cells.join()
+  })
+  assert.ok(mutants.length > 0)
+  for (const c of a.creatures) {
+    assert.equal(c.cells.filter((x) => x === 'core').length, 1)
+    assert.ok(c.cells.length <= E.maxCells)
+    assert.ok(c.energy > 0 && c.energy <= 100 && c.hydration > 0 && c.hydration <= 100)
+  }
+  assert.equal(light((HZ * DAY) / 4), 1)
+  assert.equal(light(HZ * DAY * 0.75), 0)
+})

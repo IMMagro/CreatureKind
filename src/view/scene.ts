@@ -1,0 +1,309 @@
+import { Application, RendererType, Sprite, Texture } from 'pixi.js'
+import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/terrain.ts'
+import { light, HZ, ecology } from '../engine/config.ts'
+import type { Creature } from '../engine/simulation.ts'
+import type { Snapshot } from '../protocol.ts'
+import { paintTerrain } from './terrain.ts'
+import { art, disc, drawCreature, type Draw } from './cells.ts'
+
+export class Camera {
+  x = W / 2
+  y = H / 2
+  z = innerWidth < 1100 ? 2 : 3
+  follow = false
+  selected = 0
+  get scale() {
+    return this.z / TILE
+  }
+  center(p: Point) {
+    this.x = wrap(p.x, W)
+    this.y = wrap(p.y, H)
+  }
+  world(x: number, y: number) {
+    return {
+      x: wrap(this.x + (x - innerWidth / 2) / this.scale, W),
+      y: wrap(this.y + (y - innerHeight / 2) / this.scale, H),
+    }
+  }
+  screen(p: Point) {
+    return {
+      x: innerWidth / 2 + delta(p.x - this.x, W) * this.scale,
+      y: innerHeight / 2 + delta(p.y - this.y, H) * this.scale,
+    }
+  }
+  zoom(direction: number, x = innerWidth / 2, y = innerHeight / 2) {
+    const steps = [0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 8, 10]
+    const before = this.world(x, y)
+    const levels = direction > 0 ? steps : steps.reverse()
+    this.z = levels.find((s) => (s - this.z) * direction > 0) ?? this.z
+    this.limit()
+    const after = this.world(x, y)
+    if (!this.follow) this.center({ x: this.x + before.x - after.x, y: this.y + before.y - after.y })
+  }
+  limit() {
+    this.z = Math.max(this.z, (innerWidth * TILE) / W, (innerHeight * TILE) / H)
+  }
+  // Preferire un tratto di costa abitato che mostri tutti i biomi.
+  start(map: Terrain, animals: Creature[]) {
+    let best = Infinity
+    for (let i = 0; i < map.shore.length; i += 29) {
+      const p = map.shore[i]
+      const counts = [0, 0, 0, 0]
+      let n = 0,
+        center = 0
+      for (let x = -6; x <= 6; x++) for (let y = -4; y <= 4; y++) counts[map.at(p.x + x * 78, p.y + y * 69)]++
+      for (const c of animals) {
+        const dx = Math.abs(delta(c.x - p.x, W)),
+          dy = Math.abs(delta(c.y - p.y, H))
+        if (dx < 485 && dy < 260) n++
+        if (dx < 170 && dy < 140) center++
+      }
+      const score =
+        Math.abs(n - 15) * 3 +
+        Math.abs(center - 3) * 3 +
+        counts.reduce((s, v, j) => s + Math.abs(v - [19, 21, 15, 62][j]), 0)
+      if (score < best) {
+        best = score
+        this.center(p)
+      }
+    }
+  }
+}
+
+export class Scene {
+  rays = false
+  app = new Application()
+  cam = new Camera()
+  hover = 0
+  textures: Record<string, Texture> = { pixel: Texture.WHITE }
+  private pool: Sprite[] = []
+  private used = 0
+  private mapBase = document.createElement('canvas')
+  private lastMini = 0
+  private prev = new Map<number, Creature>()
+  private arrival = 0
+  private current?: Snapshot
+  private hits: { x: number; y: number; id: number }[] = []
+  private marker = document.querySelector<HTMLElement>('#marker')!
+  private mini = document.querySelector<HTMLCanvasElement>('#mini')!
+  private flashes: { x: number; y: number; color: number; time: number }[] = []
+  private water: Point[] = []
+  private sampleStart = 0
+  private sampleFrames = 0
+  private compact = false
+
+  async init(map: Terrain) {
+    await this.app.init({
+      canvas: document.querySelector<HTMLCanvasElement>('#world')!,
+      width: innerWidth,
+      height: innerHeight,
+      background: 0x192a34,
+      antialias: false,
+      autoStart: false,
+      failIfMajorPerformanceCaveat: true,
+      preference: ['webgl', 'canvas'],
+    })
+    this.app.stage.eventMode = 'none'
+    const terrain = paintTerrain(map)
+    for (let i = 0; i < map.shore.length; i += 3) {
+      const { x, y } = map.shore[i]
+      const p = { x: wrap(x + 140 * Math.cos(i), W), y: wrap(y + 140 * Math.sin(i), H) }
+      if (map.at(p.x, p.y) < 2) this.water.push(p)
+    }
+    for (const [key, canvas] of Object.entries({ ...art, disc, terrain })) {
+      const tex = Texture.from(canvas)
+      tex.source.scaleMode = 'nearest'
+      this.textures[key] = tex
+    }
+    const b = this.mapBase
+    b.width = this.mini.width
+    b.height = this.mini.height
+    const ctx = b.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(terrain, 0, 0, b.width, b.height)
+    window.addEventListener('resize', () => {
+      this.app.renderer.resize(innerWidth, innerHeight)
+      this.cam.limit()
+    })
+  }
+  accept(s: Snapshot, map: Terrain) {
+    if (!this.current) this.cam.start(map, s.creatures)
+    this.prev.clear()
+    if (this.current) for (const c of this.current.creatures) this.prev.set(c.id, c)
+    this.arrival = performance.now()
+    this.current = s
+    const gone = new Set(this.prev.keys())
+    for (const c of s.creatures) {
+      if (!gone.delete(c.id) && this.prev.size) this.flash(c, 0xecff82)
+    }
+    for (const id of gone) this.flash(this.prev.get(id)!, 0xffab79)
+  }
+  flash(p: Point, color: number) {
+    this.flashes.push({ x: p.x, y: p.y, color, time: performance.now() })
+  }
+  hit(x: number, y: number) {
+    let d = Math.max(11, this.cam.z * 10) ** 2,
+      id = 0
+    for (const p of this.hits) {
+      const dist = (x - p.x) ** 2 + (y - p.y) ** 2
+      if (dist < d) {
+        d = dist
+        id = p.id
+      }
+    }
+    return id
+  }
+  // Il pool evita migliaia di allocazioni per fotogramma alla scala panoramica.
+  private draw: Draw = (key, x, y, scale, color = 0xffffff, alpha = 1) => {
+    if (this.used === this.pool.length) {
+      const s = this.app.stage.addChild(new Sprite())
+      s.anchor.set(0.5)
+      this.pool.push(s)
+    }
+    const s = this.pool[this.used++]
+    s.visible = true
+    s.texture = this.textures[key]
+    s.x = Math.round(x)
+    s.y = Math.round(y)
+    s.tint = color
+    s.alpha = alpha
+    s.scale.set(key === 'pixel' ? scale / s.texture.width : scale)
+  }
+  render(now: number, paused: boolean) {
+    if (!this.current) return
+    const { creatures, food, tick } = this.current,
+      cam = this.cam,
+      z = cam.z
+    // Con rendering software si può ridurre il buffer mantenendo un numero
+    // intero di campioni per pixel del terreno. L'interfaccia resta nativa.
+    if (!this.compact && !document.hidden) {
+      if (!this.sampleStart) this.sampleStart = now
+      this.sampleFrames++
+      const elapsed = now - this.sampleStart
+      if (elapsed >= 1800) {
+        this.compact = elapsed < 2500 && this.sampleFrames * 1000 / elapsed < 42
+        this.sampleStart = now
+        this.sampleFrames = 0
+      }
+    }
+    const resolution = this.compact && z >= 3 ? Math.ceil(z / 2) / z : 1
+    if (this.app.renderer.resolution !== resolution) this.app.renderer.resize(innerWidth, innerHeight, resolution)
+    const time = tick / HZ,
+      sun = light(tick)
+    const t = paused ? 1 : Math.max(0, Math.min(1, ((now - this.arrival) * HZ) / 1000))
+    const lerp = (c: Creature) => {
+      const old = this.prev.get(c.id) ?? c
+      return { x: old.x + t * delta(c.x - old.x, W), y: old.y + t * delta(c.y - old.y, H) }
+    }
+    const target = creatures.find((c) => c.id === cam.selected)
+    if (target && cam.follow) {
+      const p = lerp(target)
+      if (innerWidth <= 680) p.y += (innerHeight * 0.21) / cam.scale
+      cam.center(p)
+    }
+    const w = innerWidth,
+      h = innerHeight
+    this.used = 0
+    const canvas = this.app.renderer.type === RendererType.CANVAS
+    // Il renderer software non deve duplicare la texture per ogni tonalità del cielo.
+    const tint = canvas
+      ? 0xffffff
+      : (Math.round(104 + 151 * sun) << 16) + (Math.round(126 + 129 * sun) << 8) + Math.round(174 + 81 * sun)
+    const tw = W * cam.scale,
+      th = H * cam.scale
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const left = w / 2 - cam.x * cam.scale + tw * i,
+          top = h / 2 - cam.y * cam.scale + th * j
+        if (left > w || top > h || left + tw < 0 || top + th < 0) continue
+        this.draw('terrain', left + tw / 2, top + th / 2, z, tint)
+      }
+    if (canvas && sun < 1) this.draw('pixel', w / 2, h / 2, Math.max(w, h), 0x071637, 0.54 * (1 - sun))
+    if (z >= 2)
+      for (const p of this.water) {
+        const wave = Math.sin(p.x + time * 2.6)
+        if (wave < 0.75) continue
+        const { x, y } = cam.screen(p)
+        if (x < 0 || y < 0 || x > w || y > h) continue
+        for (let i = -1; i <= 1; i++) this.draw('pixel', x + i * z, y, z, 0xa7fbff, (wave - 0.75) * 2)
+      }
+    for (const a of food) {
+      const { x, y } = cam.screen(a)
+      if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue
+      const lit = Math.sin(a.x + time * 2) > 0.65
+      this.draw(lit && z >= 2 ? 'algae' : 'fleck', x, y, Math.max(0.7, z * 0.85), 0xffffff, lit ? 1 : 0.86)
+    }
+    // Stesso ventaglio di cinque direzioni e stessa portata del cervello.
+    if (this.rays && target) {
+      const eyes = target.cells.filter((cell) => cell === 'eye').length
+      const length =
+        Math.min(ecology.maxVision, ecology.vision + (eyes - 1) * ecology.visionBonus) * cam.scale
+      const { x, y } = cam.screen(lerp(target))
+      for (let i = -2; i <= 2; i++) {
+        const angle = target.angle + (i * Math.PI) / 5
+        for (let r = length; r > 0; r -= Math.max(4, z * 2)) {
+          this.draw(
+            'pixel',
+            x + Math.cos(angle) * r,
+            y + Math.sin(angle) * r,
+            Math.max(2, z),
+            0xf0ffb3,
+            r === length ? 1 : 0.65,
+          )
+        }
+      }
+    }
+    this.hits.length = 0
+    this.marker.hidden = true
+    for (const c of creatures) {
+      const { x, y } = cam.screen(lerp(c))
+      if (x < -16 * z || y < -16 * z || x > w + 16 * z || y > h + 16 * z) continue
+      this.hits.push({ x, y, id: c.id })
+      drawCreature(this.draw, c, x, y, z, time)
+      if (c.id === (cam.selected || this.hover)) {
+        this.marker.hidden = false
+        this.marker.style.width = Math.max(22, z * 27) + 'px'
+        this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
+      }
+    }
+    this.flashes = this.flashes.filter((f) => now - f.time < 550)
+    for (const f of this.flashes) {
+      const { x, y } = cam.screen(f)
+      const u = (now - f.time) / 550
+      for (let i = 0; i < 9; i++)
+        this.draw(
+          'pixel',
+          x + Math.cos(i * 7) * u * 24 * z,
+          y + Math.sin(i * 7) * u * 24 * z,
+          z * 1.6,
+          f.color,
+          1 - u,
+        )
+    }
+    for (let i = this.used; i < this.pool.length && this.pool[i].visible; i++) this.pool[i].visible = false
+    this.app.render()
+    if (now - this.lastMini > 80) {
+      this.minimap(creatures)
+      this.lastMini = now
+    }
+  }
+  private minimap(creatures: Creature[]) {
+    const ctx = this.mini.getContext('2d')!,
+      { width: w, height: h } = this.mini,
+      cam = this.cam
+    ctx.drawImage(this.mapBase, 0, 0)
+    ctx.fillStyle = '#06192f5c'
+    ctx.fillRect(0, 0, w, h)
+    for (const c of creatures) {
+      ctx.fillStyle = '#' + c.color.toString(16).padStart(6, '0')
+      ctx.fillRect(Math.floor((c.x * w) / W), Math.floor((c.y * h) / H), 1.5, 1.5)
+    }
+    const width = ((innerWidth / cam.scale) * w) / W,
+      height = ((innerHeight / cam.scale) * h) / H
+    ctx.lineWidth = 2
+    ctx.strokeStyle = '#fffde6'
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        ctx.strokeRect((cam.x / W + i) * w - width / 2, (cam.y / H + j) * h - height / 2, width, height)
+  }
+}

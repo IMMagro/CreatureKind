@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#131f2c" />
+    <title>CreatureKind</title>
+  </head>
+  <body>
+    <canvas id="world" aria-label="Mondo di CreatureKind"></canvas>
+    <div id="marker" hidden></div>
+    <header>
+      <div class="panel brand"><i data-icon="logo"></i>Creature<span>Kind</span></div>
+      <div class="panel stats">
+        <div><i data-icon="sun" id="dayIcon"></i>Giorno <strong id="day">1</strong></div>
+        <div><i data-icon="population"></i><strong id="population">500</strong><span>Creature</span></div>
+        <div><i data-icon="dna"></i><strong id="species">14</strong><span>Specie</span></div>
+      </div>
+      <div class="controls">
+        <div class="panel time">
+          <button id="pause" title="Pausa (Spazio)" aria-label="Pausa"><i data-icon="pause"></i></button>
+          <button data-speed="1" class="active" title="Tempo normale (1)">1×</button>
+          <button data-speed="2" title="Velocità doppia (2)">2×</button>
+          <button data-speed="10" title="Velocità decupla (3)">10×</button>
+        </div>
+        <button class="panel square" data-panel="settings" title="Impostazioni" aria-label="Impostazioni">
+          <i data-icon="gear"></i>
+        </button>
+      </div>
+    </header>
+    <nav class="panel tools" aria-label="Strumenti">
+      <button data-tool="observe" title="Seleziona una creatura" class="active">
+        <i data-icon="observe"></i>Osserva
+      </button>
+      <button data-tool="feed" title="Spargi alghe"><i data-icon="feed"></i>Nutri</button>
+      <button data-tool="touch" title="Spaventa le creature vicine"><i data-icon="touch"></i>Tocca</button>
+      <button data-tool="seed" title="Introduci una nuova creatura"><i data-icon="seed"></i>Semina</button>
+    </nav>
+    <div class="library">
+      <button class="panel" data-panel="journal" title="Diario (D)"><i data-icon="journal"></i>Diario</button>
+      <button class="panel square" data-panel="help" title="Guida (?)" aria-label="Guida">
+        <i data-icon="help"></i>
+      </button>
+    </div>
+    <div class="map">
+      <div class="panel zoom">
+        <button id="plus" title="Avvicina" aria-label="Avvicina"><i data-icon="plus"></i></button>
+        <button id="focus" title="Ricentra la vista" aria-label="Ricentra la vista">
+          <i data-icon="focus"></i>
+        </button>
+        <button id="minus" title="Allontana" aria-label="Allontana"><i data-icon="minus"></i></button>
+      </div>
+      <div class="panel atlas">
+        <canvas
+          id="mini"
+          width="192"
+          height="108"
+          aria-label="Minimappa"
+          title="Spostati sulla mappa"
+        ></canvas>
+      </div>
+    </div>
+    <aside class="panel" hidden>
+      <button id="close" title="Chiudi (Esc)" aria-label="Chiudi"><i data-icon="close"></i></button>
+      <section id="inspect" hidden>
+        <h2>Creatura <span id="number"></span></h2>
+        <h3 id="latin"></h3>
+        <div class="portrait"><canvas id="portrait" width="160" height="128"></canvas><b id="mood"></b></div>
+        <div class="pair">
+          <span>Età <b id="age"></b></span><span>Generazione <b id="gen"></b></span>
+        </div>
+        <div class="pair">Genitore <b id="parent"></b></div>
+        <label>Energia <b id="energy"></b></label>
+        <div class="bar"><div id="energyBar"></div></div>
+        <label>Idratazione <b id="water"></b></label>
+        <div class="bar"><div id="waterBar"></div></div>
+        <h4>Cellule</h4>
+        <div id="cells"></div>
+        <div class="buttons">
+          <button class="action" id="follow">Segui</button>
+          <button id="sight" title="Mostra i cinque raggi visivi">Vista</button>
+        </div>
+      </section>
+      <section id="settings" hidden>
+        <h2>Impostazioni</h2>
+        <label>Musica <input type="range" min="0" max="100" value="0" id="music" /></label>
+        <label>Effetti <input type="range" min="0" max="100" value="0" id="sounds" /></label>
+        <h4>Mondo</h4>
+        <form>
+          <label>Seme <input id="seed" required type="number" min="0" max="4294967295" /></label>
+          <p>Generando un mondo perderai la simulazione in corso.</p>
+          <button class="action">Genera dal seme</button>
+        </form>
+        <button id="new">Nuovo mondo casuale</button>
+      </section>
+      <section id="journal" hidden>
+        <h2>Diario</h2>
+        <div class="pair">
+          <span>Nascite <b id="births"></b></span><span>Morti <b id="deaths"></b></span>
+        </div>
+        <div id="entries"></div>
+      </section>
+      <section id="help" hidden>
+        <h2>Guida</h2>
+        <p>
+          Segui le creature sulle rive. I puntini verdi sono alghe. In acqua bassa le creature bevono. Con
+          abbastanza energia si dividono e i figli possono ereditare mutazioni.
+        </p>
+        <h4>Esplorazione</h4>
+        <p>
+          Trascina per muoverti. Usa la rotella, due dita o i tasti + e − per lo zoom. Clicca sulla minimappa
+          per viaggiare.
+        </p>
+        <p>
+          Con Osserva scegli una creatura. Nella scheda, Vista mostra i cinque raggi degli occhi. Nutri sparge
+          alghe, Tocca spaventa le creature, Semina ne introduce una nuova.
+        </p>
+        <h4>Scorciatoie</h4>
+        <div class="pair">Pausa o ripresa <kbd>Spazio</kbd></div>
+        <div class="pair">Velocità <kbd>1 / 2 / 3</kbd></div>
+        <div class="pair">Segui <kbd>F</kbd></div>
+        <div class="pair">Diario <kbd>D</kbd></div>
+        <div class="pair">Chiudi <kbd>Esc</kbd></div>
+      </section>
+    </aside>
+    <output hidden></output>
+    <div id="loading"><i data-icon="logo"></i>Generazione del mondo…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,269 @@
+const palette: Record<string, string> = {
+  k: '#0b1722',
+  d: '#273c50',
+  s: '#6e8599',
+  l: '#b3ccda',
+  w: '#f7fff0',
+  g: '#4ed980',
+  m: '#a3fb76',
+  e: '#21866a',
+  a: '#6ef6d4',
+  t: '#2ab3ae',
+  b: '#5890ee',
+  c: '#76dfff',
+  n: '#3760a9',
+  p: '#b486ff',
+  v: '#7954d9',
+  y: '#ffe471',
+  o: '#f5a444',
+  r: '#ec6351',
+  h: '#ffac96',
+  u: '#9b5348',
+}
+const patterns: Record<string, string> = {
+  logo: `
+          mm
+     e   mgg
+    gmmegge
+     eegg
+    ggggggge
+   gmmmmgggge
+  gmmwwmmgggge
+  gmwwmmggggge
+ gmmmmmggggggge
+ gmgkkggggkkgge
+ gggkkggggkkgge
+ ggggggkkggggge
+  egggggggggge
+   eeeeeeeeee
+`,
+  sun: `
+      y
+  y   y   y
+   y     y
+     ooo
+    oyyyo
+   oywyyyo
+yy oyyyyyo yy
+   oyyyyyo
+    oyyyo
+     ooo
+   y     y
+  y   y   y
+      y`,
+  moon: `
+    wwl
+   wwl    y
+  wwl
+ wwll
+ wwll
+ wwll     l
+  wwllllll
+   llllll`,
+  population: `
+    cccccc
+   cwwccccc
+  cwwccccccb
+  cccccccccb
+ cckkccckkccb
+ cckkccckkccb
+ cccccccccccb
+ bccccccccbbb
+  bbbbbbbbbb
+   bb    bb`,
+  dna: `
+ p         v
+ ppppppppppv
+ pp       vv
+  pppppppvv
+   pp   vv
+    pp vv
+     pvv
+    vvpw
+   vv  pp
+  vvppppppp
+ vv        p
+ vpppppppppp
+ v         p`,
+  pause: `www  www
+www  www
+www  www
+www  www
+www  www
+www  www
+www  www
+www  www
+www  www`,
+  play: `ww
+wwww
+wwwwww
+wwwwwwww
+wwwwwwwww
+wwwwwwww
+wwwwww
+wwww
+ww`,
+  gear: `
+     lll
+ ll  www  ll
+ lwwwwwwwwwl
+  wwwlllllw
+  wwll  llw
+ lwwl    lwll
+ lwwl    lwll
+ lwwl    lwll
+  wwll  llw
+  wwwlllllw
+ lwwwwwwwwwl
+ ll  lll  ll
+     lll`,
+  observe: `
+    lllll
+  llwwwwwll
+ lwcccccccll
+ lwcwwcbbbll
+lwccwccbbbnll
+lwccccbbbbnll
+lwcccbbbbbnll
+lwccbbbbbbnll
+lwbbbbbbnnnll
+ lwbbnnnnnll
+ lllwwwwwllll
+   lllllllyyuu
+           uoou
+            uoou
+             uoo
+              uu`,
+  feed: `
+       u   mmgg
+        u mmgge
+        u  ee
+    hrrrurrhh
+  hwwhhrrrrrrr
+ hwwhrrrrrrrrru
+ hwhrrrrrrrrrru
+ hhrrrrrrrrrrru
+ rrrrrrrrrrrruu
+ rrrrrrrrrrrruu
+  rrrrrrrrrruu
+  urrrrrrrruuu
+   uurrrruuuu
+    uuuu uuu`,
+  touch: `
+    ll
+   lwwl
+   lwwl
+   lwwlll
+   lwwlwwlll
+   lwwlwwlwwll
+   lwwlwwlwwlwl
+ll lwwwwwwwwwwl
+lwlwwwwwwwwwwwl
+lwwwwwwwwwwwwwl
+ lwwwwwwwwwwwll
+  lwwwwwwwwwwl
+   lwwwwwwwwll
+    lllllllll
+    ccccccccb
+    bbbbbbbbb`,
+  seed: `
+          mmmmm
+         mmgggm
+         mgggme
+         gggee
+ mmmmm  g ee
+ mmgggm g
+  mggggmg
+   eeeemg
+       mg
+       mg
+     ooygg
+   uoooyooou
+  uooouuuooou
+ uuuuuuuuuuuuu`,
+  journal: `
+  uoooooooooo
+ uyhhhhhhhhou
+ uoyrrrrrrrou
+ uoyrryyyrrou
+ uoyrryyyrrou
+ uoyrrrrrrrou
+ uoyrrrrrrrou
+ uoyrrrrrrrou
+ uoyrrrrrrrou
+ uuuuuuuuuuuu
+ ulwwwwwwwwlu
+ uwwwwbbwwwlu
+ uuuuubbuuuuu
+      bb`,
+  help: `
+   wwwww
+  ww   ww
+ ww     ww
+        ww
+       ww
+     www
+    ww
+    ww
+
+    ww
+    ww`,
+  plus: `    ww
+    ww
+    ww
+    ww
+wwwwwwwwww
+wwwwwwwwww
+    ww
+    ww
+    ww
+    ww`,
+  minus: `wwwwwwwwww
+wwwwwwwwww`,
+  focus: `
+wwww    wwww
+wwww    wwww
+ww        ww
+ww        ww
+     ww
+    wwww
+    wwww
+     ww
+ww        ww
+ww        ww
+wwww    wwww
+wwww    wwww`,
+  close: `ww      ww
+www    www
+ www  www
+  wwwwww
+   wwww
+   wwww
+  wwwwww
+ www  www
+www    www
+ww      ww`,
+}
+
+export function paint(pattern: string, colors: Record<string, string>) {
+  const rows = pattern.replace(/^\n|\n$/g, '').split('\n')
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(...rows.map((r) => r.length))
+  canvas.height = rows.length
+  const ctx = canvas.getContext('2d')!
+  rows.forEach((row, y) =>
+    [...row].forEach((letter, x) => {
+      if (!colors[letter]) return
+      ctx.fillStyle = colors[letter]
+      ctx.fillRect(x, y, 1, 1)
+    }),
+  )
+  return canvas
+}
+export const icons: Record<string, string> = Object.fromEntries(
+  Object.entries(patterns).map(([name, pattern]) => [name, paint(pattern, palette).toDataURL()]),
+)
+
+export function icon(name: string) {
+  return `<img alt="" draggable="false" class="icon ${name}" src="${icons[name]}">`
+}
