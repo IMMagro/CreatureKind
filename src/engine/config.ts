@@ -105,8 +105,8 @@ export const ecology = {
   birthCost: 16,
   divisionReserve: 40,
   bodyMutation: 0.2,
-  weightMutation: 0.025,
-  weightSigma: 0.045,
+  weightMutation: 0.09,
+  weightSigma: 0.11,
   initialSigma: 0.009,
   neuronsPerCell: 4,
   maxNeurons: 24,
@@ -123,7 +123,7 @@ export const ecology = {
     { 15: -3, 22: 2.8, 26: 1.5, 29: 0.6, 21: 0.45, 20: 0.25, 24: 0.08 },
   ],
 
-  speciesDistance: 4,
+  speciesDistance: 6,
   compatibility: 6,
   sleepAt: 95,
   wakeAt: 12,
@@ -138,3 +138,5 @@ export const ecology = {
   touchRadius: 147,
   fearSeconds: 3,
 } as const
+
+export const targets={minMeat:.1,maxMeat:.4,minRepro:.15,minPerSpecies:15,maxPerSpecies:40,maxHatchRatio:10} as const
