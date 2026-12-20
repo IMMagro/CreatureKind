@@ -19,6 +19,7 @@ export type Creature = Point & {
 }
 
 type Lineage = { species: string; cells: Cell[]; color: number }
+export type Remains=Point & {energy:number,initial:number,born:number}
 type Alga = Point & { index: number }
 type State = {
   pushX: number
@@ -89,6 +90,10 @@ export class Simulation {
   deaths = 0
   creatures: Animal[] = []
   food: Alga[] = []
+  remains:Remains[]=[]
+  remainsGrid=new Grid<Remains>()
+  peakGeneration=1
+  peakPopulation=0
   private map: Terrain
   private random: () => number
   private foodGrid = new Grid<Alga>()
@@ -178,6 +183,8 @@ export class Simulation {
       },
     }
     this.creatures.push(animal)
+    this.peakGeneration=Math.max(this.peakGeneration,animal.generation)
+    this.peakPopulation=Math.max(this.peakPopulation,this.creatures.length)
     this.animalGrid.add(animal)
   }
 
@@ -300,9 +307,22 @@ export class Simulation {
 
   step() {
     this.tick++
+    for(let i=this.remains.length-1;i>=0;i--){
+      const r=this.remains[i]
+      const fraction=1-(this.tick-r.born)/(E.decaySeconds*HZ)
+      r.energy=r.initial*Math.max(0,fraction)
+      if(fraction<=0){
+        this.remainsGrid.remove(r)
+        this.remains.splice(i,1)
+      }
+    }
     for (let i = this.creatures.length - 1; i >= 0; i--) {
       const c = this.creatures[i]
       if (!this.advance(c)) {
+        const energy=Math.max(0,c.energy)+E.cellEnergy*c.cells.length
+        const r={x:c.x,y:c.y,energy,initial:energy,born:this.tick}
+        this.remains.push(r)
+        this.remainsGrid.add(r)
         this.animalGrid.remove(c)
         const last = this.creatures.pop()!
         if (last !== c) this.creatures[i] = last
@@ -317,8 +337,14 @@ export class Simulation {
     }
   }
 
+  // Le cellule sono già pagate alla nascita. La decomposizione libera
+  // gradualmente spazio per la ricrescita senza creare nuova energia.
+  storedEnergy(){
+    return this.creatures.reduce((sum,c)=>sum+c.energy+E.cellEnergy*c.cells.length,0)
+      +this.remains.reduce((sum,r)=>sum+r.energy,0)
+  }
   private capacity(extra = 0) {
-    const reserves = this.creatures.reduce((sum, c) => sum + c.energy, extra)
+    const reserves = this.storedEnergy()+extra
     return Math.min(E.maxAlgae, Math.floor((E.energyBudget - reserves) / E.algaeEnergy))
   }
 
@@ -355,7 +381,7 @@ export class Simulation {
   }
 
   seedAt(x: number, y: number) {
-    if (this.creatures.length >= E.safetyLimit || this.capacity(E.seedEnergy) < this.food.length)
+    if (this.creatures.length >= E.safetyLimit || this.capacity(E.seedEnergy+E.cellEnergy*E.maxCells) < this.food.length)
       return false
     this.spawn({ x: wrap(x, W), y: wrap(y, H) }, E.seedEnergy)
     return true

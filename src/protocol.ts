@@ -1,4 +1,4 @@
-import type { Creature } from './engine/simulation.ts'
+import type { Creature, Remains } from './engine/simulation.ts'
 import type { Point } from './engine/terrain.ts'
 export type Speed = 0 | 1 | 2 | 10
 export type Tool = 'observe' | 'feed' | 'touch' | 'seed'
@@ -7,6 +7,7 @@ export type Snapshot = {
   tick: number
   creatures: Creature[]
   food: Point[]
+  remains:Remains[]
   births: number
   deaths: number
   action?: { tool: Tool; ok: boolean }

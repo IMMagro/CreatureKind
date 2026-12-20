@@ -229,6 +229,16 @@ export class Scene {
         if (x < 0 || y < 0 || x > w || y > h) continue
         for (let i = -1; i <= 1; i++) this.draw('pixel', x + i * z, y, z, 0xa7fbff, (wave - 0.75) * 2)
       }
+    for(const r of this.current.remains){
+      const {x,y}=cam.screen(r)
+      if(x<-30||y<-30||x>w+30||y>h+30)continue
+      const fade=r.energy/r.initial
+      for(let i=0;i<6;i++){
+        const angle=i*2.4+r.x
+        const radius=(i+2)*(2-fade)*z
+        this.draw('pixel',x+Math.round(Math.cos(angle)*radius),y+Math.round(Math.sin(angle)*radius),2*z,i%2?0xa95958:0xffae78,fade)
+      }
+    }
     for (const a of food) {
       const { x, y } = cam.screen(a)
       if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue

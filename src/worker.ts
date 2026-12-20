@@ -9,8 +9,8 @@ let speed: Speed = 1,
   last = 0,
   sent = -1
 function send(action?: Snapshot['action']) {
-  const { tick, creatures, food, births, deaths } = sim
-  const frame: Snapshot = { tick, creatures, food, births, deaths, action }
+  const { tick, creatures, food, remains, births, deaths } = sim
+  const frame: Snapshot = { tick, creatures, food, remains, births, deaths, action }
   postMessage(frame)
   sent = tick
 }

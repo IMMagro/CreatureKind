@@ -8,7 +8,7 @@ export function light(tick: number) {
 export const ecology = {
   founders: 500,
   lineages: 14,
-  safetyLimit: 3000,
+  safetyLimit: 3000, cellEnergy:1, decaySeconds:35,
   maxCells: 12, maxExtras:3, offAxis:.78, addUntil:.36, removeUntil:.62, changeUntil:.86,
   maxAlgae: 3000,
   // Bilancio comune di biomassa (alghe + riserve individuali).
@@ -46,7 +46,7 @@ export const ecology = {
   spacing: 53,
   repulsion: 0.32,
   cooldownSeconds: { observe: 0, feed: 3, touch: 2, seed: 8 },
-  birthCost: 11,
+  birthCost: 12,
   divisionReserve: 40,
   bodyMutation: 0.2,
   weightMutation: 0.025,
