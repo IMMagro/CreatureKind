@@ -60,6 +60,7 @@ test('Un erbivoro assorbe energia dalle alghe e muore quando la esaurisce', () =
   const sim = new Simulation(map)
   const alga = sim.food[0]
   assert.ok(sim.seedAt(alga.x, alga.y))
+  while(!sim.creatures.at(-1)!.cells.some(c=>c.type==='gut'))assert.ok(sim.seedAt(alga.x,alga.y))
   const herbivore = sim.creatures.at(-1)!
   herbivore.energy = 20
   for (let t = 0; t < E.thinkEvery; t++) sim.step()

@@ -75,7 +75,7 @@ function traits(cells: Cell[]) {
     sight: range,
     guts: counts.gut ?? 0,
     speed:
-      (E.speed * Math.sqrt((thrust * 6) / cells.length) * (counts.meat ? E.huntingSpeed : 1)) /
+      (E.speed * Math.sqrt((thrust * 6) / cells.length) * (counts.meat && !counts.gut ? E.huntingSpeed : 1)) /
       (1 + (counts.armor ?? 0) * E.armorDrag),
     cost: E.basalCost + cells.reduce((s, c) => s + E.cellCost[c.type], 0),
   }
@@ -168,7 +168,8 @@ export class Simulation {
     this.random = rng(map.seed ^ 0x99acdd)
     if (empty) return
     for (let i = 0; i < E.lineages; i++) {
-      const cells = founder(this.random)
+      // Varietà iniziale delle diete. Nessun ripopolamento durante la simulazione.
+      const cells = founder(this.random,i<Math.round(E.lineages*E.predatorChance))
       if (this.families.some((f) => distance(f.cells, cells) === 0)) {
         i--
         continue
@@ -317,7 +318,7 @@ export class Simulation {
           last.index = f.index
           this.food[f.index] = last
         }
-        this.absorb(c, E.algaeEnergy)
+        this.absorb(c, E.algaeEnergy * (c[state].counts.meat ? E.mixedPlantEfficiency : 1))
         c[state].digestUntil = this.tick + (E.digestionSeconds * HZ) / c[state].guts
         return
       }
@@ -340,7 +341,7 @@ export class Simulation {
         // Riduci anche la massa di riferimento per evitare che ricompaia al tick successivo.
         r.initial *= 1 - amount / r.energy
         r.energy -= amount
-        this.absorb(c, amount)
+        this.absorb(c, amount * (c[state].guts ? E.mixedMeatEfficiency : 1))
         c[state].digestUntil = this.tick + E.digestionSeconds * HZ
         return
       }
@@ -357,7 +358,8 @@ export class Simulation {
         prey.angle = Math.atan2(delta(prey.y - c.y, H), delta(prey.x - c.x, W))
         const meal = Math.min(prey.energy, (damage * E.biteEnergy) / E.biteDamage)
         prey.energy -= meal
-        this.absorb(c, meal)
+        c.energy -= E.biteCost
+        this.absorb(c, meal * (s.guts ? E.mixedBiteEfficiency : 1))
         this.bites++
         s.biteAt = this.tick + E.biteInterval * HZ
         c.biting = true
@@ -428,7 +430,7 @@ export class Simulation {
     brain.decide()
     if (s.counts.meat && brain.eat && this.tick >= s.digestUntil) {
       this.scavenge(c)
-      if (s.counts.mouth && brain.outputs[4] > 0 && this.tick >= s.biteAt && this.tick >= s.digestUntil)
+      if (s.counts.mouth && c.energy>E.biteCost && c.energy<E.huntBelow && brain.outputs[4] > 0 && this.tick >= s.biteAt && this.tick >= s.digestUntil)
         this.bite(c)
     }
     if (s.guts && brain.eat && this.tick >= s.digestUntil) this.eat(c)
@@ -503,7 +505,7 @@ export class Simulation {
       c.energy += amount
     }
     const speed = drink || s.sleeping ? 0 : s.speed * (fear ? E.flightSpeed : brain.speed)
-    c.energy -= (s.cost + (E.movementCost * speed) / E.speed) / HZ
+    c.energy -= (s.cost + (s.counts.meat && !s.guts ? E.huntMetabolism:0) + (E.movementCost * speed) / E.speed) / HZ
     if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
     // Sfalsare il pensiero riduce il carico per tick senza alterare la fisica.
     if (!s.sleeping && (this.tick + c.id) % E.thinkEvery === 0) this.think(c)
