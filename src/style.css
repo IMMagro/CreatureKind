@@ -783,7 +783,7 @@ output {
 #settings #status {
   margin: 4px 0;
 }
-@media (max-width: 1120px) {
+@media (max-width: 1400px) {
   #book {
     width: 56px;
     padding: 0;
@@ -1144,7 +1144,7 @@ output {
   font-size: 12px;
   margin-top: 14px;
 }
-@media (max-width: 1120px) {
+@media (max-width: 1400px) {
   #tank {
     width: 56px;
     padding: 0;
