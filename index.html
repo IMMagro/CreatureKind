@@ -35,9 +35,15 @@
       <button data-tool="feed" title="Spargi alghe"><i data-icon="feed"></i>Nutri</button>
       <button data-tool="touch" title="Spaventa le creature vicine"><i data-icon="touch"></i>Tocca</button>
       <button data-tool="seed" title="Introduci una nuova creatura"><i data-icon="seed"></i>Semina</button>
+      <button data-tool="climate" title="Sposta la zona fertile"><i data-icon="climate"></i>Clima</button>
     </nav>
     <div class="library">
-      <button class="panel" data-panel="journal" title="Diario (D)"><i data-icon="journal"></i>Diario</button>
+      <button class="panel" id="book" title="Enciclopedia (E)" aria-label="Enciclopedia">
+        <i data-icon="book"></i>Enciclopedia
+      </button>
+      <button class="panel square" data-panel="journal" title="Diario (D)" aria-label="Diario">
+        <i data-icon="journal"></i>
+      </button>
       <button class="panel square" data-panel="help" title="Guida (?)" aria-label="Guida">
         <i data-icon="help"></i>
       </button>
@@ -69,35 +75,68 @@
         <div class="pair">
           <span>Età <b id="age"></b></span><span>Generazione <b id="gen"></b></span>
         </div>
-        <div class="pair">Genitore <b id="parent"></b></div>
+        <div class="pair">Origine <b id="parent"></b></div>
+        <div class="pair">Dieta <b id="diet"></b></div>
+        <div class="buttons">
+          <button class="action" id="follow">Segui</button>
+          <button id="sight" title="Mostra i cinque raggi visivi">Vista</button>
+          <button id="study">Cataloga</button>
+        </div>
+        <label>Salute <b id="health"></b></label>
+        <div class="bar"><div id="healthBar"></div></div>
         <label>Energia <b id="energy"></b></label>
         <div class="bar"><div id="energyBar"></div></div>
         <label>Idratazione <b id="water"></b></label>
         <div class="bar"><div id="waterBar"></div></div>
-        <h4>Cellule</h4>
-        <div id="cells"></div>
-        <div class="buttons">
-          <button class="action" id="follow">Segui</button>
-          <button id="sight" title="Mostra i cinque raggi visivi">Vista</button>
+        <div class="pair">
+          <span>Riserva <b id="reserve"></b></span><span>Crescita <b id="growth"></b></span>
         </div>
+        <h4>Cellule <span id="cellCount"></span></h4>
+        <div id="cells"></div>
+        <details id="nervous" open>
+          <summary>Attività cerebrale</summary>
+          <canvas width="270" height="90" id="brain"></canvas>
+          <div class="pair"><span>Sensi</span><span>Neuroni</span><span>Azioni</span></div>
+          <div class="pair">
+            <span>Paura <b id="fear"></b></span><span>Dolore <b id="pain"></b></span>
+          </div>
+          <div class="pair">Stanchezza <b id="fatigue"></b></div>
+        </details>
       </section>
       <section id="settings" hidden>
         <h2>Impostazioni</h2>
         <label>Musica <input type="range" min="0" max="100" value="0" id="music" /></label>
         <label>Effetti <input type="range" min="0" max="100" value="0" id="sounds" /></label>
-        <h4>Mondo</h4>
+        <label
+          >Naturalista <input type="text" maxlength="24" id="observer" placeholder="Naturalista locale"
+        /></label>
+        <h4>Mondo locale</h4>
+        <p id="status" role="status">Salvataggio in corso…</p>
+        <button id="save">Salva ora</button>
+        <label
+          >Mondi salvati
+          <select id="recent" aria-label="Mondi salvati"></select
+        ></label>
         <form>
           <label>Seme <input id="seed" required type="number" min="0" max="4294967295" /></label>
-          <p>Generando un mondo perderai la simulazione in corso.</p>
-          <button class="action">Genera dal seme</button>
+          <p>
+            Ogni seme conserva il suo mondo in questo browser. Al ritorno si recuperano fino a due minuti,
+            salvo pausa.
+          </p>
+          <button class="action">Apri dal seme</button>
         </form>
         <button id="new">Nuovo mondo casuale</button>
+        <button id="reset">Ricomincia questo mondo</button>
       </section>
       <section id="journal" hidden>
         <h2>Diario</h2>
         <div class="pair">
           <span>Nascite <b id="births"></b></span><span>Morti <b id="deaths"></b></span>
         </div>
+        <div class="pair">
+          <span>Uova <b id="eggs"></b></span><span>Schiuse <b id="hatches"></b></span>
+        </div>
+        <div class="pair">Morsi <b id="bites"></b></div>
         <div id="entries"></div>
       </section>
       <section id="help" hidden>
@@ -115,7 +154,20 @@
           Con Osserva scegli una creatura. Nella scheda, Vista mostra i cinque raggi degli occhi. Nutri sparge
           alghe, Tocca spaventa le creature, Semina ne introduce una nuova.
         </p>
+        <p>
+          Clima concentra parte delle nuove alghe intorno a un punto. Usalo di nuovo per spostare la zona
+          fertile.
+        </p>
+        <p>
+          Con Cataloga registri una specie nell’enciclopedia e ne riveli la forma. Tocca una voce per leggere
+          la storia della popolazione.
+        </p>
+        <p>
+          Le cellule rosse digeriscono carne, le bocche mordono e i gusci grigi proteggono. Le onde sono
+          segnali scambiati tra creature. Cerca le uova vicino a coppie compatibili.
+        </p>
         <h4>Scorciatoie</h4>
+        <div class="pair">Enciclopedia <kbd>E</kbd></div>
         <div class="pair">Pausa o ripresa <kbd>Spazio</kbd></div>
         <div class="pair">Velocità <kbd>1 / 2 / 3</kbd></div>
         <div class="pair">Segui <kbd>F</kbd></div>

@@ -621,3 +621,149 @@ output {
     bottom: 9px;
   }
 }
+
+#book .icon {
+  width: 30px;
+  height: 30px;
+}
+#healthBar {
+  background: #ff8981;
+}
+#study,
+#save {
+  background: #324662;
+  color: #e3ddff;
+}
+#study:hover,
+#save:hover {
+  background: #435a7a;
+}
+#inspect .buttons {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  background: #172435;
+  padding: 9px 0;
+}
+#inspect .buttons button {
+  margin: 0;
+  padding: 9px 3px;
+  font-size: 21px;
+}
+#inspect .buttons #sight {
+  width: 54%;
+  flex-shrink: 0.6;
+}
+#inspect .portrait {
+  margin: 8px 0;
+}
+#inspect .pair {
+  margin: 4px 0;
+}
+#inspect label {
+  margin: 6px 0 3px;
+}
+#inspect .bar {
+  height: 7px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+#inspect h4 {
+  margin-top: 11px;
+}
+#cellCount {
+  color: var(--muted);
+}
+#brain {
+  display: block;
+  width: 100%;
+  margin-top: 9px;
+  background: #0f1d2c;
+  border-radius: 4px;
+}
+#nervous summary {
+  cursor: pointer;
+  font: 23px/1 'Jersey 10';
+  color: var(--mint);
+  margin-top: 15px;
+}
+#nervous .pair {
+  font-size: 13px;
+}
+#settings input[type='text'],
+#recent {
+  background: var(--ink);
+  border: 1px solid #536a7d;
+  color: white;
+  font: inherit;
+  width: 58%;
+  padding: 5px 8px;
+  user-select: text;
+}
+#settings p {
+  color: var(--muted);
+  font-size: 14px;
+}
+#settings #reset {
+  color: #ffada3;
+  font-size: 19px;
+}
+#settings #save {
+  margin-top: 4px;
+}
+#settings #status {
+  margin: 4px 0;
+}
+@media (max-width: 1120px) {
+  #book {
+    width: 56px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+  .library {
+    gap: 7px;
+  }
+}
+@media (max-width: 860px) {
+  .tools button {
+    width: 58px;
+  }
+  .library {
+    flex-direction: column-reverse;
+  }
+  #book {
+    width: 48px;
+  }
+}
+@media (max-width: 680px) {
+  .library {
+    flex-direction: row;
+  }
+  #book {
+    width: 42px;
+  }
+  .tools button {
+    width: clamp(50px, 17vw, 66px);
+  }
+  .tools {
+    gap: 2px;
+  }
+  #inspect .buttons {
+    top: -20px;
+  }
+  .library .square,
+  #book {
+    height: 42px;
+  }
+}
+@media (max-width: 360px) {
+  .brand {
+    font-size: 20px;
+    padding: 0 4px;
+  }
+  .time button,
+  .time button:last-child {
+    width: 28px;
+  }
+}

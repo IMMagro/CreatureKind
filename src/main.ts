@@ -6,7 +6,11 @@ import { DAY, HZ, light, ecology } from './engine/config.ts'
 import type { Creature } from './engine/simulation.ts'
 import type { Command, Snapshot, Speed, Tool } from './protocol.ts'
 import { Scene } from './view/scene.ts'
-import { art, cellNames, disc, drawCreature } from './view/cells.ts'
+import { inspect } from './view/inspector.ts'
+import { codex } from './view/codex.ts'
+import type { Catalog } from './catalog.ts'
+import { recentSeeds } from './storage.ts'
+import type { Reply } from './protocol.ts'
 import { icons, icon } from './view/icons.ts'
 import { navigation } from './view/controls.ts'
 import { Ambience } from './view/audio.ts'
@@ -30,7 +34,36 @@ const scene = new Scene(),
   cam = scene.cam
 const seedParam = new URLSearchParams(location.search).get('seed')
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
-const seed = seedParam === null ? randomSeed() : Number(seedParam) >>> 0
+let seed = Number(seedParam) >>> 0
+let catalog: Catalog
+let destination: URL | undefined
+let lastWarning = ''
+const observer = $<HTMLInputElement>('#observer')
+try {
+  observer.value = localStorage.getItem('ck.observer') ?? ''
+} catch {}
+observer.onchange = () => {
+  try {
+    localStorage.setItem('ck.observer', observer.value.trim())
+  } catch {}
+}
+function known(c: Creature) {
+  return !!catalog?.species.get(c.species)?.discoverer
+}
+function save(manual = false) {
+  if (frame) send({ save: { x: cam.x, y: cam.y, z: cam.z }, manual })
+}
+function openBook(species?: string) {
+  show()
+  codex.open(species)
+}
+$('#book').onclick = () => openBook()
+$('#study').onclick = () => {
+  const c = frame.creatures.find((c) => c.id === cam.selected)
+  if (!c) return
+  if (known(c)) openBook(c.species)
+  else send({ study: c.species, observer: observer.value.trim() || 'Naturalista locale' })
+}
 const home = { x: 0, y: 0 }
 let frame: Snapshot,
   speed: Speed = 1,
@@ -38,11 +71,8 @@ let frame: Snapshot,
   tool: Tool = 'observe'
 let panel = '',
   messageTimer = 0
-let day = 0,
-  previous = new Set<string>(),
-  lastJournalBirths = 0
 const cooldown = ecology.cooldownSeconds
-const until: Record<Tool, number> = { observe: 0, feed: 0, touch: 0, seed: 0 }
+const until: Record<Tool, number> = { observe: 0, feed: 0, touch: 0, seed: 0, climate: 0 }
 let actionPoint = { x: 0, y: 0 }
 function toast(text: string) {
   write('output', text)
@@ -54,8 +84,10 @@ function show(next = '') {
   panel = next
   $('aside').hidden = !next
   $('aside').scrollTop = 0
-  all('section').forEach((el) => (el.hidden = el.id !== next))
+  all('aside section').forEach((el) => (el.hidden = el.id !== next))
+  if (next === 'settings') void listWorlds()
   if (next !== 'inspect') {
+    if (cam.selected) send({ focus: 0 })
     cam.selected = 0
     cam.follow = false
     scene.rays = false
@@ -82,7 +114,8 @@ function click(x: number, y: number) {
     cam.selected = id
     cam.follow = false
     show('inspect')
-    inspect(c, true)
+    send({ focus: id })
+    inspect(c, frame, known(c), false, scene.rays)
     audio.ping()
   } else {
     if (until[tool] > performance.now()) return toast('Strumento in ricarica')
@@ -91,58 +124,10 @@ function click(x: number, y: number) {
     send({ tool, ...actionPoint })
   }
 }
-function inspect(c: Creature, initial = false) {
-  if (initial) {
-    $('#sight').hidden = !c.cells.some((c) => c.type === 'eye')
-    $('#sight').classList.toggle('on', scene.rays)
-    write('#number', '#' + c.id)
-    write('#latin', c.species)
-    write('#gen', c.generation)
-    write('#parent', c.parent ? '#' + c.parent : 'Fondatore')
-    $('#cells').innerHTML = Array.from(
-      new Set(c.cells.map((c) => c.type)),
-      (k) =>
-        `<span><img alt="" src="${art[k].toDataURL()}">${cellNames[k]} ×${c.cells.filter((v) => v.type === k).length}</span>`,
-    ).join('')
-  }
-  write('#age', Math.floor(c.age) + ' s')
-  write('#mood', c.mood)
-  for (const [name, value] of [
-    ['energy', c.energy],
-    ['water', c.hydration],
-  ] as const) {
-    write('#' + name, Math.round(value) + '%')
-    $('#' + name + 'Bar').style.width = value + '%'
-  }
-  const ctx = $<HTMLCanvasElement>('#portrait').getContext('2d')!
-  ctx.imageSmoothingEnabled = false
-  ctx.clearRect(0, 0, 160, 128)
-  drawCreature(
-    (key, x, y, scale, color = 0xffffff, alpha = 1) => {
-      ctx.globalAlpha = alpha
-      ctx.fillStyle = '#' + color.toString(16).padStart(6, '0')
-      if (key === 'pixel') ctx.fillRect(x - scale / 2, y - scale / 2, scale, scale)
-      else if (key === 'disc') {
-        ctx.beginPath()
-        ctx.arc(x, y, (disc.width * scale) / 2, 0, 2 * Math.PI)
-        ctx.fill()
-      } else {
-        const w = art[key].width * scale,
-          h = art[key].height * scale
-        ctx.drawImage(art[key], x - w / 2, y - h / 2, w, h)
-      }
-    },
-    { ...c, angle: 0 },
-    80,
-    64,
-    4,
-    frame.tick / HZ,
-  )
-}
-function setSpeed(next: Speed) {
+function setSpeed(next: Speed, notify = true) {
   speed = next
   if (speed) lastSpeed = speed
-  send({ speed })
+  if (notify) send({ speed })
   const pause = $('#pause')
   pause.innerHTML = icon(speed ? 'pause' : 'play')
   pause.title = speed ? 'Pausa (Spazio)' : 'Riprendi (Spazio)'
@@ -150,51 +135,80 @@ function setSpeed(next: Speed) {
   pause.classList.toggle('active', !speed)
   all('[data-speed]').forEach((el) => el.classList.toggle('active', Number(el.dataset.speed) === speed))
 }
-function note(text: string) {
-  const el = document.createElement('p')
-  const date = document.createElement('b')
-  date.textContent = 'Giorno ' + day + ' · ' + Math.floor((frame.tick / HZ) % DAY) + ' s'
-  el.append(date, text)
-  $('#entries').prepend(el)
-  if ($('#entries').childElementCount > 80) $('#entries').lastElementChild?.remove()
-}
+
 function update(s: Snapshot) {
-  const first = !frame
+  const prev = frame
   frame = s
   scene.accept(s, map)
-  if (first) {
+  if (s.catalog) {
+    if (catalog && s.catalog.species.size > catalog.species.size) {
+      const newSpecies = s.creatures.find((c) => !catalog.species.has(c.species))
+      if (newSpecies) {
+        const { x, y } = cam.screen(newSpecies)
+        audio.chime('study', Math.max(0, 1 - Math.hypot(x - innerWidth / 2, y - innerHeight / 2) / 600))
+      }
+    }
+    catalog = s.catalog
+    codex.update(catalog)
+  }
+  if (s.resume) {
     home.x = cam.x
     home.y = cam.y
+    if (s.resume.view) {
+      cam.center(s.resume.view)
+      cam.z = s.resume.view.z
+      cam.limit()
+    }
+    setSpeed(s.resume.speed, false)
     $('#loading').hidden = true
+    if (s.resume.loaded)
+      toast(s.resume.recovered ? 'Mondo ripreso · +' + s.resume.recovered + ' s' : 'Mondo ripreso')
   }
-  const today = Math.floor(s.tick / (HZ * DAY)) + 1
-  const species = new Set(s.creatures.map((c) => c.species))
-  if (day !== today) {
-    day = today
-    write('#day', day)
-    note(
-      first
-        ? `Ho contato ${s.creatures.length} creature di ${species.size} specie lungo le rive.`
-        : `All'alba restano ${s.creatures.length} creature. Le specie vive sono ${species.size}.`,
+  if (s.studied) {
+    audio.chime('study', 1)
+    openBook(s.studied)
+  }
+  if (s.journal) {
+    $('#entries').replaceChildren(
+      ...s.journal.map((entry) => {
+        const p = document.createElement('p'),
+          b = document.createElement('b')
+        b.textContent =
+          'Giorno ' +
+          (1 + Math.floor(entry.tick / (HZ * DAY))) +
+          ' · ' +
+          Math.floor((entry.tick / HZ) % DAY) +
+          ' s'
+        p.append(b, entry.text)
+        return p
+      }),
     )
   }
-  if (!first) {
-    for (const name of species) if (!previous.has(name)) note('È comparsa una nuova specie, ' + name + '.')
-    for (const name of previous)
-      if (!species.has(name)) note('È scomparsa l’ultima creatura della specie ' + name + '.')
-  }
-  if (s.births > lastJournalBirths) {
-    if (!lastJournalBirths) note('Prima divisione osservata sulle rive.')
-    if (Math.floor(s.births / 500) > Math.floor(lastJournalBirths / 500))
-      note('Ho registrato ' + s.births + ' nascite.')
-    lastJournalBirths = s.births
-    const baby = s.creatures.findLast((c) => c.age < 0.5 && c.parent)
-    if (baby) {
-      const p = cam.screen(baby)
-      audio.ping(Math.max(0, 1 - Math.hypot(p.x - innerWidth / 2, p.y - innerHeight / 2) / 600))
+  if (prev) {
+    const kind =
+      s.hatches > prev.hatches
+        ? 'hatch'
+        : s.births > prev.births
+          ? 'birth'
+          : s.bites > prev.bites
+            ? 'bite'
+            : undefined
+    if (kind) {
+      let volume = 0
+      for (const c of s.creatures) {
+        if (kind === 'bite' ? !c.biting : !c.parent || c.age > 0.5 || (kind === 'hatch' && !c.father))
+          continue
+        const { x, y } = cam.screen(c)
+        volume = Math.max(volume, 1 - Math.hypot(x - innerWidth / 2, y - innerHeight / 2) / 600)
+      }
+      if (volume > 0) audio.chime(kind, volume)
     }
   }
-  previous = species
+  write('#day', 1 + Math.floor(s.tick / (HZ * DAY)))
+  write('#eggs', s.eggs.length)
+  write('#hatches', s.hatches)
+  write('#bites', s.bites)
+  const species = new Set(s.creatures.map((c) => c.species))
   const night = light(s.tick) < 0.32
   if (night !== !!$('#dayIcon').querySelector('.moon')) $('#dayIcon').innerHTML = icon(night ? 'moon' : 'sun')
   write('#population', s.creatures.length)
@@ -203,7 +217,7 @@ function update(s: Snapshot) {
   write('#deaths', s.deaths)
   if (cam.selected) {
     const c = s.creatures.find((c) => c.id === cam.selected)
-    if (c) inspect(c)
+    if (c) inspect(c, s, known(c), cam.follow, scene.rays)
     else {
       show()
       toast('La creatura ha concluso il suo ciclo di vita.')
@@ -215,7 +229,7 @@ function update(s: Snapshot) {
       scene.flash(actionPoint, 0xa3ffbb)
       until[t] = performance.now() + cooldown[t] * 1000
       audio.ping()
-      if (t === 'seed') note('Ho introdotto una creatura nel mondo.')
+      if (t === 'climate') toast('Zona fertile selezionata')
     } else
       toast(t === 'touch' ? 'Nessuna creatura nelle vicinanze' : 'Risorse insufficienti. Riprova tra poco.')
   }
@@ -238,20 +252,48 @@ all('[data-panel]').forEach(
 all('[data-tool]').forEach((el) => (el.onclick = () => selectTool(el.dataset.tool as Tool)))
 all('[data-speed]').forEach((el) => (el.onclick = () => setSpeed(Number(el.dataset.speed) as Speed)))
 const number = (s: string) => $<HTMLInputElement>(s).valueAsNumber
-all('input[type=range]').forEach((el) => (el.oninput = () => audio.set(number('#music'), number('#sounds'))))
-$<HTMLInputElement>('#seed').value = String(seed)
-function restart(seed: number) {
-  const url = new URL(location.href)
-  url.searchParams.set('seed', String(seed))
-  location.assign(url)
+all('#settings input[type=range]').forEach(
+  (el) => (el.oninput = () => audio.set(number('#music'), number('#sounds'))),
+)
+
+async function listWorlds() {
+  try {
+    const options = await recentSeeds()
+    const select = $<HTMLSelectElement>('#recent')
+    select.replaceChildren(...options.map((n) => new Option(String(n), String(n), false, n === seed)))
+  } catch {
+    write('#status', 'Archivio non disponibile.')
+  }
 }
+function restart(next: number, fresh = false) {
+  const url = new URL(location.href)
+  url.searchParams.set('seed', String(next))
+  if (fresh) sessionStorage.setItem('ck.fresh', String(next))
+  destination = url
+  save(true)
+}
+$('#recent').onchange = () => restart(Number($<HTMLSelectElement>('#recent').value))
+$('#save').onclick = () => save(true)
 $('form').onsubmit = (e) => {
   e.preventDefault()
-  restart(number('#seed'))
+  if (number('#seed') === seed) toast('Questo mondo è già aperto')
+  else restart(number('#seed'))
 }
 $('#new').onclick = () => restart(randomSeed())
+$('#reset').onclick = () => {
+  if (
+    confirm(
+      'Ricominciare dal seme ' + seed + '? Verranno sostituiti mondo, diario e scoperte di questa partita.',
+    )
+  )
+    restart(seed, true)
+}
 window.onkeydown = (e) => {
   if (!frame) return
+  if (codex.visible) {
+    if (e.key.toLowerCase() === 'e' && !(e.target instanceof HTMLInputElement)) codex.close()
+    return
+  }
   if (e.key === 'Escape') {
     selectTool('observe')
     return
@@ -264,6 +306,7 @@ window.onkeydown = (e) => {
   }
   if (key === 'f') follow()
   if (['1', '2', '3'].includes(key)) setSpeed(([1, 2, 10] as const)[Number(key) - 1])
+  if (key === 'e') openBook()
   if (key === 'd') $('[data-panel=journal]').click()
   if (key === '?') $('[data-panel=help]').click()
   if (key === '+' || key === '-') cam.zoom(key === '+' ? 1 : -1)
@@ -272,7 +315,7 @@ window.onkeydown = (e) => {
 const tools = Array.from(all('[data-tool]'))
 function loop(now: number) {
   scene.render(now, !speed)
-  if (panel === 'inspect') write('#follow', cam.follow ? 'Smetti di seguire' : 'Segui')
+  if (panel === 'inspect') write('#follow', cam.follow ? 'Lascia' : 'Segui')
   for (const el of tools) {
     const t = el.dataset.tool as Tool
     if (!until[t]) continue
@@ -289,15 +332,59 @@ function error() {
 worker.onerror = error
 selectTool('observe')
 navigation(scene, click, home)
-const map = new Terrain(seed)
-scene
-  .init(map)
-  .then(() => {
-    worker.onmessage = ({ data }: MessageEvent<Snapshot>) => update(data)
-    send({ start: seed })
-    requestAnimationFrame(loop)
+
+let map: Terrain
+async function start() {
+  if (seedParam === null) seed = (await recentSeeds().catch(() => []))[0] ?? randomSeed()
+  const url = new URL(location.href)
+  url.searchParams.set('seed', String(seed))
+  history.replaceState(null, '', url)
+  let fresh = false
+  try {
+    fresh = sessionStorage.getItem('ck.fresh') === String(seed)
+    sessionStorage.removeItem('ck.fresh')
+  } catch {}
+  $<HTMLInputElement>('#seed').value = String(seed)
+  map = new Terrain(seed)
+  await scene.init(map)
+  worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+    if ('loading' in data) {
+      write('#loading', data.loading)
+      return
+    }
+    if ('saved' in data) {
+      write('#status', data.error ?? 'Salvato alle ' + new Date(data.saved).toLocaleTimeString('it-IT'))
+      if (data.error) {
+        if (lastWarning !== data.error || data.manual) toast(data.error)
+        lastWarning = data.error
+        if (destination && confirm('Salvataggio non riuscito. Uscire comunque?')) location.assign(destination)
+        else {
+          destination = undefined
+          try {
+            sessionStorage.removeItem('ck.fresh')
+          } catch {}
+        }
+      } else if (data.manual) {
+        if (destination) location.assign(destination)
+        else toast('Mondo salvato')
+      }
+      return
+    }
+    update(data)
+  }
+  send({ start: seed, fresh })
+  setInterval(() => {
+    if (speed) save()
+  }, 10000)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) save()
   })
-  .catch((e) => {
-    error()
-    console.error(e)
+  window.addEventListener('pagehide', () => {
+    if (!destination) save()
   })
+  requestAnimationFrame(loop)
+}
+start().catch((e) => {
+  error()
+  console.error(e)
+})
