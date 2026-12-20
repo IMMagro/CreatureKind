@@ -40,6 +40,7 @@ for (const seed of seeds) {
       specie: species,
       'individui/specie': +(n / species).toFixed(1),
       'nuove specie': sim.speciations,
+      ibridi: sim.hybrids,
     })
     const at = `Seme ${seed}, minuto ${t / minute}`
     if (!herbivores) failures.push(`${at}: erbivori puri estinti`)
@@ -53,6 +54,10 @@ for (const seed of seeds) {
   const mean = later.reduce((s, r) => s + r['individui/specie'], 0) / later.length
   if (mean < T.minPerSpecies || mean > T.maxPerSpecies)
     failures.push(`Seme ${seed}: in media ${mean.toFixed(1)} individui per specie dopo il minuto 30`)
+  const hybridShare = sim.hatches ? sim.hybrids / sim.hatches : 0
+  if (hybridShare > T.maxHybridShare)
+    failures.push(`Seme ${seed}: ibridi al ${(100 * hybridShare).toFixed(1)}% delle uova`)
+  console.log(`Ibridi: ${sim.hybrids} su ${sim.hatches} schiuse (${(100 * hybridShare).toFixed(1)}%)`)
   const perHour = (sim.speciations * 60) / total
   if (perHour > T.maxSpeciationsPerHour)
     failures.push(`Seme ${seed}: ${perHour.toFixed(0)} nuove specie all'ora`)

@@ -47,6 +47,8 @@ type State = {
   escaping: boolean
   drinking: boolean
   sleeping: boolean
+  // Figlio di due specie diverse: più difficile che si riproduca a sua volta.
+  hybrid?: boolean
   counts: Partial<Record<Kind, number>>
   biteAt: number
   signalAt: number
@@ -159,6 +161,8 @@ export class Simulation {
   private signalGrid = new Grid<Signal>()
   bites = 0
   hatches = 0
+  /** Uova nate da due specie diverse (ibridi). */
+  hybrids = 0
   climate: Point | null = null
   private destination: Point | null = null
   tick = 0
@@ -331,6 +335,7 @@ export class Simulation {
         escaping: false,
         drinking: false,
         sleeping: false,
+        hybrid: !!mate && !!parent && mate.species !== parent.species,
         biteAt: 0,
         signalAt: 0,
         matureAt: (E.maturity + this.random() * E.maturitySpread) * (mate ? E.eggMaturity : 1),
@@ -484,12 +489,16 @@ export class Simulation {
           other[state].sleeping
         )
           continue
-        if (
-          other.species !== c.species ||
-          d2(c, other) > E.matingRange ** 2 ||
-          distance(c.genome, other.genome) > E.compatibility
-        )
-          continue
+        if (d2(c, other) > E.matingRange ** 2) continue
+        // Nella propria specie basta essere compatibili. Tra specie diverse
+        // solo se i corpi sono molto simili, e anche allora raramente.
+        const gap = distance(c.genome, other.genome)
+        const cross = other.species !== c.species
+        if (cross ? gap > E.hybridDistance : gap > E.compatibility) continue
+        if (cross && this.random() >= E.hybridChance) continue
+        // Gli ibridi sono meno fertili.
+        if ((c[state].hybrid || other[state].hybrid) && this.random() >= E.hybridFertility) continue
+        if (cross) this.hybrids += 2
         for (const p of [c, other]) {
           p.energy -= E.mateCost
           p[state].matureAt = p.age + E.mateRecovery
@@ -773,6 +782,7 @@ export class Simulation {
       births,
       deaths,
       hatches,
+      hybrids,
       bites,
       peakPopulation,
       peakGeneration,
@@ -788,6 +798,7 @@ export class Simulation {
       births,
       deaths,
       hatches,
+      hybrids,
       bites,
       peakPopulation,
       peakGeneration,

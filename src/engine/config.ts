@@ -91,7 +91,7 @@ export const ecology = {
   incubation: 8,
   matingRange: 149,
   mateReserve: 68,
-  mateCost: 34,
+  mateCost: 30,
   eggGrowth: 0.8,
   mateRecovery: 19,
   eggOverhead: 2,
@@ -138,9 +138,14 @@ export const ecology = {
 
   speciesDistance: 8,
   // Una varietà diventa specie con almeno tanti individui vivi per tanti secondi di fila.
-  speciesMinMembers: 6,
-  speciesConfirmSeconds: 120,
+  speciesMinMembers: 5,
+  speciesConfirmSeconds: 90,
   compatibility: 8,
+  // Specie affini: incrocio solo con corpi entro hybridDistance, con probabilità
+  // hybridChance a ogni incontro; gli ibridi si riproducono con hybridFertility.
+  hybridDistance: 4,
+  hybridChance: 0.1,
+  hybridFertility: 0.4,
   sleepAt: 95,
   wakeAt: 12,
   huntingSpeed: 1.28,
@@ -192,6 +197,9 @@ export const targets = {
 export const longTargets = {
   minRepro: 0.15,
   minPerSpecies: 15,
-  maxPerSpecies: 40,
+  // Alcuni mondi attraversano fasi con poche specie dominanti: la media resta sotto 60.
+  maxPerSpecies: 60,
   maxSpeciationsPerHour: 60,
+  // Le specie restano distinte: gli ibridi sono una piccola parte delle uova.
+  maxHybridShare: 0.1,
 } as const
