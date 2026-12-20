@@ -1,3 +1,4 @@
+import { drawViewport } from './viewport.ts'
 import {anatomy} from '../engine/body.ts'
 import { Application, RendererType, Sprite, Texture } from 'pixi.js'
 import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/terrain.ts'
@@ -301,8 +302,6 @@ export class Scene {
       height = ((innerHeight / cam.scale) * h) / H
     ctx.lineWidth = 2
     ctx.strokeStyle = '#fffde6'
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++)
-        ctx.strokeRect((cam.x / W + i) * w - width / 2, (cam.y / H + j) * h - height / 2, width, height)
+    drawViewport(ctx,cam.x/W*w,cam.y/H*h,width,height,w,h)
   }
 }
