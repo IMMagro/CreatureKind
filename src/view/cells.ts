@@ -1,6 +1,7 @@
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
+import { adaptationArt, drawTraits, type Adaptations } from './adaptations.ts'
 
 const tones = {
   k: '#141a31',
@@ -435,6 +436,23 @@ export function drawCreature(
         draw('pupil', p.x + Math.round(cos) * z, p.y + Math.round(sin) * z, z)
       }
     }
+  // Segni dei tratti (spine, veleno, malattia, parassiti, corteggiamento, semi):
+  // compaiono da soli quando il motore mette questi campi sulla creatura.
+  const traits = c as Adaptations
+  if (
+    traits.spines ||
+    traits.sick ||
+    traits.parasite ||
+    traits.venom ||
+    traits.courting ||
+    traits.carryingSeed
+  ) {
+    // Attorno al centro del corpo, non al nucleo: i segni restano sul bordo di ogni forma.
+    const cx = parts.reduce((sum, p) => sum + p.x, 0) / parts.length,
+      cy = parts.reduce((sum, p) => sum + p.y, 0) / parts.length
+    const span = parts.reduce((max, p) => Math.max(max, Math.hypot(p.x - cx, p.y - cy) / z), 0) + 6
+    drawTraits(draw, traits, cx, cy, z, seconds, span)
+  }
 }
 
 // Stessa interfaccia di disegno della scena, ma su un canvas 2D.
@@ -456,7 +474,7 @@ export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
         )
       }
     } else {
-      const img = art[key],
+      const img = art[key] ?? adaptationArt[key],
         w = Math.round(img.width * scale),
         h = Math.round(img.height * scale)
       // Le tinte grigie degli organelli anziani diventano un filtro sul canvas.
