@@ -37,7 +37,7 @@ export function connected(body: Cell[]) {
     }
   return reached.size === body.length
 }
-export function founder(random: () => number, predator?:boolean) {
+export function founder(random: () => number, predator?:boolean, reproductive?:boolean) {
   const flip = random() < 0.5 ? 1 : -1
   const cells: Cell[] = [
     { type: 'core', x: 0, y: 0 },
@@ -57,7 +57,7 @@ export function founder(random: () => number, predator?:boolean) {
     cells[3].type = 'meat'
     add('mouth')
   }
-  if (random() < E.eggChance) add('repro')
+  if (reproductive ?? random() < E.eggChance) add('repro')
   for (const organ of ['armor', 'reserve', 'signal'] as const) if (random() < E.organChance) add(organ)
   return cells
 }

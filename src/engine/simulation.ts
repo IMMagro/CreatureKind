@@ -171,7 +171,7 @@ export class Simulation {
     if (empty) return
     for (let i = 0; i < E.lineages; i++) {
       // Varietà iniziale delle diete. Nessun ripopolamento durante la simulazione.
-      const cells = founder(this.random,i<Math.round(E.lineages*E.predatorChance))
+      const cells = founder(this.random,i<Math.round(E.lineages*E.predatorChance), i%Math.round(1/E.eggChance)===0)
       if (this.families.some((f) => distance(f.cells, cells) === 0)) {
         i--
         continue
@@ -445,13 +445,14 @@ export class Simulation {
         this.bite(c)
     }
     if (s.guts && brain.eat && this.tick >= s.digestUntil) this.eat(c)
+    // Un partner disponibile consente una covata prima della divisione autonoma.
+    if(c.age>=s.matureAt && this.pair(c))return
     if (
       brain.divide &&
       c.energy >= E.divisionReserve &&
       c.age >= s.matureAt &&
       this.creatures.length + this.eggs.length < E.safetyLimit
     ) {
-      if (this.pair(c)) return
       c.energy = (c.energy - E.birthCost) / 2
       s.matureAt = c.age + E.recovery
       this.spawn(this.scatter(c, E.divisionRadius), c.energy, c)
