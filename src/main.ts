@@ -364,6 +364,8 @@ $('#sight').onclick = () => {
 }
 $('#pause').onclick = () => setSpeed(speed ? 0 : lastSpeed)
 $('#time').hidden = !dev
+// Con i controlli del tempo la barra non ci sta: in prova si rinuncia al marchio.
+$('.brand').hidden = dev && innerWidth < 1500
 $('#tank').onclick = () => openTank()
 function openTank() {
   show()

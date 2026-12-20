@@ -172,6 +172,10 @@ async function start(id: number, fresh: boolean) {
     player = loaded.player ?? createPlayer()
     lineage = new Map((loaded.lineage ?? []).map((a) => [a.id, a]))
   } else sim = new Simulation(map)
+  // Un mondo appena creato, o salvato prima del clima, ha zone senza fertilità finché non
+  // passa il primo secondo: in pausa si vedrebbe tutto arido. La calcoliamo subito dal terreno.
+  const fertility = (sim as unknown as { zoneFertility?: (i: number) => number }).zoneFertility
+  if (fertility) sim.weather.zones.forEach((zone, i) => (zone.fertility = fertility.call(sim, i)))
   census(true)
   // Il tempo offline avanza a velocità naturale, al massimo di un giorno.
   const recovered =
