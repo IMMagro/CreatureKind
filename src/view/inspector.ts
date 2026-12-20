@@ -28,6 +28,15 @@ function tags(c: Creature) {
     list.push(['long', 'Longeva', 'Gene della longevità alto: vive più a lungo, ma consuma di più'])
   else if (c.longevity < 0.8)
     list.push(['short', 'Breve', 'Gene della longevità basso: vita corta e metabolismo leggero'])
+  const aquatic = (c as Creature & { aquatic?: number }).aquatic
+  if (aquatic !== undefined)
+    list.push(
+      aquatic > 0.6
+        ? ['water', 'Acquatica', 'Vive in acqua: sulla terra si secca in fretta']
+        : aquatic < 0.4
+          ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda annega']
+          : ['both', 'Anfibia', 'Se la cava sia in acqua sia sulla terra'],
+    )
   if ((c as Creature & { hybrid?: boolean }).hybrid)
     list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])
   const key = list.map((t) => t[0]).join()

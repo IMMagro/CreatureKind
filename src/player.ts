@@ -30,6 +30,9 @@ export type Captive = {
   stage: string
   vigor: number
   hybrid?: boolean
+  aquatic?: number
+  // Stato interno del motore (cervello, esperienza): opaco, serve a farla rivivere.
+  internal?: unknown
   // Tick del mondo e posizione al momento della cattura.
   caught: number
   x: number

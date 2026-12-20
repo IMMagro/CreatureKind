@@ -201,10 +201,10 @@ function net(kind: Kind, id: number) {
   // Copia dei dati pubblici prima che il motore tolga l'individuo dal mondo.
   const seen = structuredClone(target) as Partial<Creature> & Egg
   const taken = (kind === 'egg' ? engine.captureEgg?.(id) : engine.capture?.(id)) as
-    | (Partial<Creature> & { young?: Partial<Creature> })
+    | { creature?: Partial<Creature>; internal?: unknown }
     | undefined
   if (!taken) return answer('unsupported')
-  const body = { ...seen, ...(typeof taken === 'object' ? (taken.young ?? taken) : {}) }
+  const body = { ...seen, ...taken.creature }
   const captive: Captive = {
     kind,
     id,
@@ -222,6 +222,8 @@ function net(kind: Kind, id: number) {
     stage: kind === 'egg' ? 'Uovo' : (body.stage ?? 'Adulta'),
     vigor: body.vigor ?? 1,
     hybrid: (body as { hybrid?: boolean }).hybrid,
+    aquatic: (body as { aquatic?: number }).aquatic,
+    internal: taken.internal,
     caught: sim.tick,
     x: seen.x,
     y: seen.y,

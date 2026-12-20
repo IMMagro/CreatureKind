@@ -1188,3 +1188,16 @@ output {
     height: 42px;
   }
 }
+
+.tags [data-kind='water'] {
+  background: #1f4a66;
+  color: #a9f3ff;
+}
+.tags [data-kind='land'] {
+  background: #3d4a2a;
+  color: #d5f29a;
+}
+.tags [data-kind='both'] {
+  background: #2a4a4a;
+  color: #b6f5dc;
+}

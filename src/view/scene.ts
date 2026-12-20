@@ -111,6 +111,7 @@ export class Scene {
   egg = 0
   hoverEgg = 0
   private water: Point[] = []
+  private map?: Terrain
   private sampleStart = 0
   private sampleFrames = 0
   private samples = 3
@@ -127,6 +128,7 @@ export class Scene {
       preference: ['webgl', 'canvas'],
     })
     this.app.stage.eventMode = 'none'
+    this.map = map
     const terrain = paintTerrain(map)
     for (let i = 0; i < map.shore.length; i += 3) {
       const { x, y } = map.shore[i]
@@ -377,7 +379,7 @@ export class Scene {
       const { x, y } = cam.screen(lerp(c))
       if (x < -16 * z || y < -16 * z || x > w + 16 * z || y > h + 16 * z) continue
       this.hits.push({ x, y, id: c.id })
-      drawCreature(this.draw, c, x, y, z, time)
+      drawCreature(this.draw, c, x, y, z, time, false, this.map ? this.map.at(c.x, c.y) <= 1 : false)
       if (!this.egg && c.id === (cam.selected || this.hover)) {
         this.marker.hidden = false
         const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x + 3 * p.y, 5 * p.y)), 6)

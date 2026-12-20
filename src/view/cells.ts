@@ -279,6 +279,7 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
       membrane: mix(saturate(c.color, 1 + 0.4 * t), 0xffffff, 0.16 + 0.22 * t),
       tint: 0xffffff,
       tail: [0xffb14e, 0xfff29a],
+      fin: [0x4fd9f2, 0xd4fbff],
       rate: 1.25,
       specks: 0,
       young: true,
@@ -290,12 +291,21 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
       membrane: mix(saturate(c.color, 1 - 0.7 * t), 0x8e96a3, 0.12 + 0.2 * t),
       tint: mix(0xffffff, 0xb3b7c4, 0.35 + 0.65 * t),
       tail: [mix(0xff9637, 0x9a8f86, 0.3 + 0.5 * t), mix(0xffe969, 0xc9c4b1, 0.3 + 0.5 * t)],
+      fin: [mix(0x2fb7d9, 0x8b98a3, 0.3 + 0.5 * t), mix(0xa9f3ff, 0xc3cbd1, 0.3 + 0.5 * t)],
       rate: Math.max(0.4, Math.ceil(vigor * 5) / 5),
       specks: 1 + Math.round(t * 2),
       young: false,
     }
   }
-  return { membrane: c.color, tint: 0xffffff, tail: [0xff9637, 0xffe969], rate: 1, specks: 0, young: false }
+  return {
+    membrane: c.color,
+    tint: 0xffffff,
+    tail: [0xff9637, 0xffe969],
+    fin: [0x2fb7d9, 0xa9f3ff],
+    rate: 1,
+    specks: 0,
+    young: false,
+  }
 }
 export function drawCreature(
   draw: Draw,
@@ -305,10 +315,15 @@ export function drawCreature(
   z: number,
   seconds: number,
   portrait = false,
+  wet = false,
 ) {
   const { mood = 'Calma', id = 1, angle = 0 } = c
   const sleeping = mood === 'Dorme'
   const look = lifeLook(c)
+  // Adattamento all'ambiente delle cellule motorie: pinna per le acquatiche, zampe
+  // per le terrestri; le anfibie cambiano secondo dove si trovano.
+  const aquatic = (c as { aquatic?: number }).aquatic
+  const limb = aquatic === undefined ? 'tail' : aquatic > 0.6 || (aquatic >= 0.4 && wet) ? 'fin' : 'legs'
   const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
@@ -330,13 +345,43 @@ export function drawCreature(
   for (const p of parts) {
     draw('outline', p.x, p.y + 2 * z, z, 0x07121b, 0.46)
     if (p.key !== 'motor') continue
+    const step = Math.floor(phase * 2)
+    // Punto a `back` pixel dietro la cellula e `side` pixel di lato, ruotato con il corpo.
+    const spot = (back: number, side: number, size: number, color: number) =>
+      draw(
+        'pixel',
+        p.x - Math.round(back * cos + side * sin) * z,
+        p.y - Math.round(back * sin - side * cos) * z,
+        size * z,
+        color,
+      )
     for (const border of [true, false]) {
-      for (let i = 11; i > 4; i--) {
-        const wave = Math.sin(i * 0.49 + Math.floor(phase * 2) * 0.5) * i * 0.19
-        const tx = p.x - Math.round(i * cos + wave * sin) * z,
-          ty = p.y - Math.round(i * sin - wave * cos) * z
-        draw('pixel', tx, ty, (border ? 3.5 : 2) * z, border ? 0x171933 : look.tail[i < 8 ? 0 : 1])
-      }
+      if (limb === 'fin') {
+        // Pinna caudale: un gambo corto che si apre a ventaglio e ondeggia.
+        const sway = Math.sin(step * 0.5) * 1.6
+        for (let i = 10; i > 4; i--) {
+          const bend = (sway * (i - 4)) / 6
+          const spread = i < 8 ? 0 : i - 7
+          for (const side of spread ? [-spread, 0, spread] : [0])
+            spot(i, bend + side * 1.3, border ? 3.5 : 2, border ? 0x171933 : look.fin[i < 8 ? 0 : 1])
+        }
+      } else if (limb === 'legs') {
+        // Due zampe divaricate all'indietro che spingono a passi alterni.
+        for (const side of [-1, 1]) {
+          const stride = (step + (side > 0 ? 1 : 0)) % 2 ? 1.5 : -0.5
+          for (let i = 0; i < 4; i++)
+            spot(
+              5 + i * 1.3 + (stride * i) / 3,
+              side * (3 + i * 1.7),
+              border ? 3.5 : 2,
+              border ? 0x171933 : look.tail[i < 3 ? 0 : 1],
+            )
+        }
+      } else
+        for (let i = 11; i > 4; i--) {
+          const wave = Math.sin(i * 0.49 + step * 0.5) * i * 0.19
+          spot(i, wave, border ? 3.5 : 2, border ? 0x171933 : look.tail[i < 8 ? 0 : 1])
+        }
     }
   }
   for (const p of parts) draw('outline', p.x, p.y, z)
