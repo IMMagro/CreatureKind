@@ -50,6 +50,7 @@ I frammenti rosati indicano una carcassa. Ogni cellula vale un’unità di energ
 ## Verifiche
 
 - `npm test` controlla bordi, sensi, idratazione, alimentazione, ereditarietà e riproducibilità.
+- `npm run survival:long` esegue tre prove di 3 ore simulate (circa 8 minuti in tutto) con un campione ogni 15 minuti. Verifica che erbivori e carnivori non si estinguano, che le creature con cellula riproduttiva restino almeno il 15%, che dopo il minuto 30 la media sia tra 15 e 40 individui per specie e che nascano al massimo 60 nuove specie all'ora.
 - `npm run survival` esegue tre prove indipendenti di 36.000 tick l'una, senza strumenti del giocatore. Controlla a ogni passo che la popolazione sia viva, a ogni secondo che il bilancio energetico sia rispettato e alla fine che ci sia ricambio generazionale.
 - `npm run build` controlla i tipi e compila in `dist/`. Con `npm run preview` puoi provare questa build.
 
@@ -65,7 +66,7 @@ Il genoma può contenere fino a 16 cellule di 11 tipi. La digestione vegetale co
 
 La divisione rimane disponibile. Due individui maturi e compatibili con cellule riproduttive possono deporre due uova. I figli incrociano i pesi dei genitori e i tipi di cellula nelle posizioni condivise. Le uova si schiudono dopo otto secondi simulati. I piccoli nati dalle uova partono dall’80% della taglia e aggiungono cellule adiacenti se hanno abbastanza energia.
 
-Gli onnivori assimilano il 46% della resa vegetale, il 30% della resa delle carcasse e il 10% della resa dei morsi rispetto agli specialisti. La soglia di distanza tra specie è 8. La probabilità di mutazione dei pesi è 0,09 con sigma 0,11.
+Gli onnivori assimilano il 46% della resa vegetale, il 30% della resa delle carcasse e il 10% della resa dei morsi rispetto agli specialisti. La soglia di distanza tra specie è 8. Una forma che supera la soglia nasce come varietà della specie madre (stesso nome e colore) e diventa una specie nuova, con nome, colore e voce in enciclopedia, solo quando almeno 6 individui restano vivi insieme per 120 secondi simulati di fila. Ci si accoppia solo con la propria specie e con una distanza dei corpi al massimo di 8. La probabilità di mutazione dei pesi è 0,09 con sigma 0,11.
 
 ## Comportamento e memoria
 
@@ -73,4 +74,4 @@ I cinque raggi distinguono conspecifici, prede potenziali e minacce. La creatura
 
 Mangiare, bere e subire morsi modificano i pesi individuali in uscita. I figli ereditano solo i pesi genetici. Quando si carica un vecchio mondo, i nuovi ingressi della rete hanno pesi inizialmente nulli e la memoria personale parte vuota. Per osservare i nuovi istinti dei fondatori, crea un mondo nuovo.
 
-La prova di sopravvivenza registra un campione ogni cinque minuti. Al minuto 30 verifica la presenza di erbivori puri, una quota di digestione carnivora tra il 10% e il 40% inclusi gli onnivori, almeno il 15% di individui con cellula riproduttiva e una media di 15–40 individui per specie viva. Il rapporto tra il massimo e il minimo delle schiuse dei tre mondi deve essere al più 10.
+La prova di sopravvivenza registra un campione ogni cinque minuti. Al minuto 30 verifica la presenza di erbivori puri, una quota di digestione carnivora tra il 10% e il 40% inclusi gli onnivori, almeno il 15% di individui con cellula riproduttiva e almeno 15 individui per specie viva. Il rapporto tra il massimo e il minimo delle schiuse dei tre mondi deve essere al più 10.

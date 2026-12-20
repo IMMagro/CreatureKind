@@ -188,3 +188,10 @@ export const targets = {
   maxHatchRatio: 10,
 } as const
 
+// Obiettivi della prova lunga (tests/survival-long.ts), campionati ogni 15 minuti.
+export const longTargets = {
+  minRepro: 0.15,
+  minPerSpecies: 15,
+  maxPerSpecies: 40,
+  maxSpeciationsPerHour: 60,
+} as const
