@@ -484,7 +484,12 @@ export class Simulation {
           other[state].sleeping
         )
           continue
-        if (d2(c, other) > E.matingRange ** 2 || distance(c.genome, other.genome) > E.compatibility) continue
+        if (
+          other.species !== c.species ||
+          d2(c, other) > E.matingRange ** 2 ||
+          distance(c.genome, other.genome) > E.compatibility
+        )
+          continue
         for (const p of [c, other]) {
           p.energy -= E.mateCost
           p[state].matureAt = p.age + E.mateRecovery

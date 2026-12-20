@@ -140,7 +140,7 @@ export const ecology = {
   // Una varietà diventa specie con almeno tanti individui vivi per tanti secondi di fila.
   speciesMinMembers: 6,
   speciesConfirmSeconds: 120,
-  compatibility: 6,
+  compatibility: 8,
   sleepAt: 95,
   wakeAt: 12,
   huntingSpeed: 1.28,
