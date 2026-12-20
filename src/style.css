@@ -681,14 +681,83 @@ output {
   background: #0f1d2c;
   border-radius: 4px;
 }
-#nervous summary {
+#inspect details summary {
   cursor: pointer;
   font: 23px/1 'Jersey 10';
   color: var(--mint);
   margin-top: 15px;
 }
-#nervous .pair {
+#inspect details .pair,
+#mind {
   font-size: 13px;
+}
+#nervous small {
+  display: block;
+  margin: 6px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#perception,
+.traits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#perception span,
+.traits span {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  background: #0f1d2c;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.traits b {
+  color: #ebd1ff;
+}
+#perception #preySeen.alert {
+  background: #294e44;
+  color: #a6ffd4;
+}
+#perception #riskSeen.alert {
+  background: #553241;
+  color: #ffb0ac;
+}
+#mood.fleeing {
+  color: #ff948b;
+}
+#memories {
+  margin: 7px 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#memories div {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-top: 1px solid #2e4054;
+}
+#memories b {
+  color: #ffaaa3;
+}
+#memories [data-kind='food'] b {
+  color: #b4ed8c;
+}
+#memories [data-kind='water'] b {
+  color: #73d0fa;
+}
+#memories strong {
+  text-align: right;
+  width: 36px;
+  color: #fff;
 }
 #settings input[type='text'],
 #recent {

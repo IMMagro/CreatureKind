@@ -82,6 +82,10 @@
           <button id="sight" title="Mostra i cinque raggi visivi">Vista</button>
           <button id="study">Cataloga</button>
         </div>
+        <div id="perception" hidden>
+          <span id="preySeen">Prede <b id="preyRange"></b></span>
+          <span id="riskSeen">Predatori <b id="riskRange"></b></span>
+        </div>
         <label>Salute <b id="health"></b></label>
         <div class="bar"><div id="healthBar"></div></div>
         <label>Energia <b id="energy"></b></label>
@@ -91,12 +95,31 @@
         <div class="pair">
           <span>Riserva <b id="reserve"></b></span><span>Crescita <b id="growth"></b></span>
         </div>
+        <details id="mind" open hidden>
+          <summary>Personalità e ricordi</summary>
+          <div class="traits">
+            <span>Audacia <b id="boldness"></b></span>
+            <span>Socialità <b id="sociability"></b></span>
+            <span>Curiosità <b id="curiosity"></b></span>
+            <span>Aggressività <b id="aggression"></b></span>
+          </div>
+          <div class="pair">Esperienze di apprendimento <b id="learned"></b></div>
+          <div id="memories"></div>
+        </details>
         <h4>Cellule <span id="cellCount"></span></h4>
         <div id="cells"></div>
         <details id="nervous" open>
           <summary>Attività cerebrale</summary>
-          <canvas width="270" height="90" id="brain"></canvas>
-          <div class="pair"><span>Sensi</span><span>Neuroni</span><span>Azioni</span></div>
+          <canvas
+            width="540"
+            height="438"
+            id="brain"
+            aria-label="Attività dei 40 ingressi, dei neuroni e delle sei uscite"
+          ></canvas>
+          <small
+            >Un quadrato più luminoso indica un segnale più intenso. I cinque raggi vanno da sinistra a
+            destra.</small
+          >
           <div class="pair">
             <span>Paura <b id="fear"></b></span><span>Dolore <b id="pain"></b></span>
           </div>

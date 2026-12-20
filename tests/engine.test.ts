@@ -57,14 +57,23 @@ test('La sete diminuisce soltanto in acqua bassa, la disidratazione uccide', () 
 })
 
 test('Un erbivoro assorbe energia dalle alghe e muore quando la esaurisce', () => {
-  const sim = new Simulation(map)
-  const alga = sim.food[0]
-  assert.ok(sim.seedAt(alga.x, alga.y))
-  while(!sim.creatures.at(-1)!.cells.some(c=>c.type==='gut'))assert.ok(sim.seedAt(alga.x,alga.y))
-  const herbivore = sim.creatures.at(-1)!
+  // Un solo individuo e un’alga: nessun vicino può sottrarre il pasto
+  // o mordere l'erbivoro fra il primo tick e il suo turno di pensiero.
+  const snapshot = structuredClone(new Simulation(map).exportState())
+  const subject = snapshot.creatures.find(
+    ({ animal: c }) => c.cells.some((x) => x.type === 'gut') && !c.cells.some((x) => x.type === 'meat'),
+  )!
+  snapshot.creatures = [subject]
+  snapshot.animalOrder = [subject.animal.id]
+  const food = { x: subject.animal.x, y: subject.animal.y, index: 0 }
+  snapshot.food = [food]
+  snapshot.foodOrder = [food]
+  const sim = Simulation.restore(map, snapshot)
+  const herbivore = sim.creatures[0]
   herbivore.energy = 20
   for (let t = 0; t < E.thinkEvery; t++) sim.step()
   assert.ok(herbivore.energy > 20)
+  assert.ok(sim.activity(herbivore.id)?.memories.some((m) => m.kind === 'food'))
   herbivore.energy = 0
   sim.step()
   assert.ok(!sim.creatures.includes(herbivore))

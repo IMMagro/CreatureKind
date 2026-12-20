@@ -1,0 +1,105 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Brain, look, type Visible } from '../src/engine/brain.ts'
+import { Grid } from '../src/engine/grid.ts'
+import { Terrain, rng } from '../src/engine/terrain.ts'
+import { Simulation } from '../src/engine/simulation.ts'
+
+const map = new Terrain(42)
+test('I cinque raggi distinguono simili, prede e pericoli, anche un aggressore già incontrato', () => {
+  const me = { x: 200, y: 200, power: 10, species: 'A' }
+  const others = new Grid<Visible>()
+  others.add({ ...me, x: 240 })
+  others.add({ ...me, x: 240, y: 160, power: 8, species: 'B' })
+  others.add({ ...me, x: 240, y: 240, power: 12, species: 'C', armed: true, id: 31 })
+  others.add({ ...me, x: 210, power: 20, species: 'D', armed: false })
+  const senses = new Float32Array(40)
+  const target = look(me, 0, 100, map, new Grid(), others, senses, (id) => (id === 31 ? 1 : 0))
+  assert.equal(target?.id, 31)
+  assert.ok(senses[7] > 0 && senses[24] > 0 && senses[31] > 0)
+  assert.equal(senses[30], 0)
+  assert.equal(senses[39], 1)
+})
+test('Il rinforzo modifica le sinapsi espresse senza alterare quelle ereditate', () => {
+  const a = new Brain(1, rng(84))
+  const genome = a.genome.slice()
+  a.senses[1] = 0.9
+  a.decide()
+  const out = a.outputs.slice()
+  const before = a.memory.slice()
+  a.reward(1)
+  assert.ok(a.plastic.some((x) => x !== 0))
+  a.memory.set(before)
+  const comparison = structuredClone(a)
+  Brain.restore(comparison)
+  comparison.plastic.fill(0)
+  comparison.decide()
+  a.decide()
+  assert.notDeepEqual(a.outputs, comparison.outputs)
+  assert.notDeepEqual(a.outputs, out)
+  assert.deepEqual(a.genome, genome)
+  const child = new Brain(1, () => 0.5, a)
+  assert.deepEqual(child.genome, genome)
+  assert.ok(child.plastic.every((x) => x === 0))
+  assert.equal(child.learned, 0)
+})
+test('Migrazione dei salvataggi con 23 ingressi e nessuna memoria', () => {
+  const data = structuredClone(new Simulation(map).exportState())
+  for (const { internal } of data.creatures) {
+    const b = internal.brain
+    b.senses = b.senses.slice(0, 23)
+    b.genome = Float32Array.from(
+      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 47, i * 47 + 30))),
+    )
+    for (const k of ['plastic', 'learned']) Reflect.deleteProperty(b, k)
+    Reflect.deleteProperty(internal, 'experience')
+  }
+  const old = data.creatures[0].internal.brain.genome.slice()
+  const sim = Simulation.restore(map, data)
+  const b = sim.exportState().creatures[0].internal.brain
+  assert.equal(b.senses.length, 40)
+  assert.deepEqual(b.genome.slice(47, 77), old.slice(30, 60))
+  for (let i = 0; i < 100; i++) sim.step()
+  assert.ok(sim.creatures.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)))
+})
+
+function encounter(energy: number, separation: number) {
+  const data = structuredClone(new Simulation(map).exportState())
+  const hunter = data.creatures.find((c) => c.internal.counts.meat && c.internal.counts.mouth)!
+  const target = data.creatures.find(
+    (c) =>
+      c.internal.counts.gut && !c.internal.counts.meat && c.internal.speed >= hunter.internal.speed * 0.8,
+  )!
+  Object.assign(hunter.animal, {
+    id: 3,
+    x: 500 + separation,
+    y: 500,
+    energy: 65,
+    angle: Math.PI,
+    hydration: 100,
+  })
+  Object.assign(target.animal, { id: 4, x: 500, y: 500, energy, angle: 0, hydration: 100 })
+  data.creatures = [hunter, target]
+  data.animalOrder = [3, 4]
+  data.food = data.foodOrder = []
+  return Simulation.restore(map, data)
+}
+test('La fuga anticipa il primo morso e dipende dalle risorse disponibili', () => {
+  const sim = encounter(70, 65)
+  sim.step()
+  assert.equal(sim.bites, 0)
+  assert.equal(sim.creatures[1].mood, 'In fuga')
+  const exhausted = encounter(6, 65)
+  exhausted.step()
+  assert.ok(exhausted.activity(4)!.senses.slice(28, 33).some((value) => value > 0))
+  assert.notEqual(exhausted.creatures[1].mood, 'In fuga')
+})
+test('Il morso lascia un ricordo del luogo e dell’aggressore', () => {
+  const sim = encounter(70, 40)
+  for (let i = 0; i < 4; i++) sim.step()
+  assert.equal(sim.bites, 1)
+  const mind = sim.activity(4)!
+  assert.ok(mind.memories.some((m) => m.kind === 'attacker' && m.id === 3))
+  assert.ok(mind.memories.some((m) => m.kind === 'danger'))
+  assert.ok(mind.learned > 0)
+})

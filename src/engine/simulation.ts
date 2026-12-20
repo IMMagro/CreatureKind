@@ -1,12 +1,13 @@
 import { Brain, look, strength } from './brain.ts'
-import { ecology as E, HZ, light } from './config.ts'
+import { Experience } from './experience.ts'
+import { ecology as E, HZ, light, cognition as C } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growthOrder, anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
 export type Creature = Point & {
-  power:number
-  armed:boolean
+  power: number
+  armed: boolean
   id: number
   species: string
   color: number
@@ -34,6 +35,9 @@ type Lineage = { species: string; cells: Cell[]; color: number }
 export type Remains = Point & { energy: number; initial: number; born: number }
 type Alga = Point & { index: number }
 type State = {
+  experience: Experience
+  escaping: boolean
+  drinking: boolean
   sleeping: boolean
   counts: Partial<Record<Kind, number>>
   biteAt: number
@@ -171,7 +175,11 @@ export class Simulation {
     if (empty) return
     for (let i = 0; i < E.lineages; i++) {
       // Varietà iniziale delle diete. Nessun ripopolamento durante la simulazione.
-      const cells = founder(this.random,i<Math.round(E.lineages*E.predatorChance), i%Math.round(1/E.eggChance)===0)
+      const cells = founder(
+        this.random,
+        i < Math.round(E.lineages * E.predatorChance),
+        i % Math.round(1 / E.eggChance) === 0,
+      )
       if (this.families.some((f) => distance(f.cells, cells) === 0)) {
         i--
         continue
@@ -226,7 +234,8 @@ export class Simulation {
     const visible = parent ? cells.slice(0, Math.ceil(cells.length * (mate ? E.eggGrowth : 0.5))) : cells
     const animal: Animal = {
       ...position,
-      power:0,armed:false,
+      power: 0,
+      armed: false,
       id: this.nextId++,
       angle: this.random() * 2 * Math.PI,
       energy,
@@ -263,17 +272,20 @@ export class Simulation {
         lineage,
         life: E.lifespan * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
         ...traits(visible),
+        experience: new Experience(this.map.seed ^ Math.imul(this.nextId - 1, 0x9e3779b1)),
+        escaping: false,
+        drinking: false,
         sleeping: false,
         biteAt: 0,
         signalAt: 0,
-        matureAt: (E.maturity + this.random() * E.maturitySpread)*(mate ? E.eggMaturity : 1),
+        matureAt: (E.maturity + this.random() * E.maturitySpread) * (mate ? E.eggMaturity : 1),
         digestUntil: 0,
         fleeUntil: 0,
       },
     }
     if (mate) {
       // Il costo di una covata copre le cellule effettive e l’involucro.
-      animal.energy-=E.cellEnergy*cells.length
+      animal.energy -= E.cellEnergy * cells.length
       const { id, x, y, species, color, parent, father } = animal
       this.eggs.push({
         id,
@@ -332,6 +344,8 @@ export class Simulation {
   }
 
   private absorb(c: Animal, amount: number) {
+    c[state].experience.remember('food', c)
+    c[state].brain.reward(C.foodReward)
     const available = c.energy + amount
     c.reserve = Math.min(
       (c[state].counts.reserve ?? 0) * E.reserveCapacity,
@@ -357,11 +371,17 @@ export class Simulation {
     for (const bucket of this.animalGrid.nearby[sector(c)])
       for (const prey of bucket) {
         if (prey.species === c.species || prey.health <= 0 || d2(c, prey) > E.biteReach ** 2) continue
+        if (c.power <= prey.power || prey.energy <= E.biteCost) continue
         const damage = E.biteDamage / (1 + E.armorShield * (prey[state].counts.armor ?? 0))
         prey.health = Math.max(0, prey.health - damage)
         prey.pain = Math.min(100, prey.pain + damage)
-        prey[state].fleeUntil = this.tick + E.fearSeconds * HZ
-        prey.angle = Math.atan2(delta(prey.y - c.y, H), delta(prey.x - c.x, W))
+        prey[state].experience.remember('attacker', c, c.id)
+        prey[state].experience.remember('danger', prey)
+        prey[state].brain.reward(C.painReward)
+        if (this.canEscape(prey, c)) {
+          prey[state].fleeUntil = this.tick + E.fearSeconds * HZ
+          prey.angle = Math.atan2(delta(prey.y - c.y, H), delta(prey.x - c.x, W))
+        }
         const meal = Math.min(prey.energy, (damage * E.biteEnergy) / E.biteDamage)
         prey.energy -= meal
         c.energy -= E.biteCost
@@ -420,17 +440,39 @@ export class Simulation {
       }
     return false
   }
-  private assess(c:Animal){
-    const {mouth=0,armor=0}=c[state].counts
-    c.armed=mouth>0
-    c.power=strength(c.cells.length,mouth,armor,c.health,c.energy)
+  private canEscape(c: Animal, other: Animal) {
+    return (
+      c.energy > E.minEscapeEnergy &&
+      c[state].speed > 0 &&
+      c[state].speed * E.flightSpeed >= other[state].speed * E.escapeMargin
+    )
+  }
+  private assess(c: Animal) {
+    const { mouth = 0, armor = 0 } = c[state].counts
+    c.armed = mouth > 0
+    c.power = strength(c.cells.length, mouth, armor, c.health, c.energy)
   }
   private think(c: Animal) {
     const s = c[state],
       brain = s.brain
     const input = brain.senses
-    if (s.sight)
-      look(c, c.angle, s.sight, this.map, s.guts ? this.foodGrid : this.remainsGrid, this.animalGrid, input)
+    const mind = s.experience,
+      personality = mind.personality
+    const threat = s.sight
+      ? (look(
+          c,
+          c.angle,
+          s.sight,
+          this.map,
+          s.guts ? this.foodGrid : this.remainsGrid,
+          this.animalGrid,
+          input,
+          (id) => mind.recognizes(id),
+        ) as Animal | undefined)
+      : undefined
+    mind.recall(c, c.angle, input)
+    const canFlee = !!threat && this.canEscape(c, threat)
+
     input[15] = c.energy / 100
     input[16] = 1 - c.hydration / 100
     input[17] = ((1 - c.age / s.life) * c.health) / 100
@@ -438,15 +480,34 @@ export class Simulation {
     input[19] = this.tick < s.fleeUntil ? 1 : 0
     input[20] = c.pain / 100
     input[21] = s.counts.signal ? this.communicate(c) : 0
-    brain.decide()
+    brain.decide(canFlee)
+    // La personalità modula le uscite. Lo sterzo perde precisione con la stanchezza.
+    const social = (input[8] + input[9] - input[5] - input[6]) * C.socialSteer * personality.sociability
+    const noise =
+      Math.sin(c.id + this.tick / E.thinkEvery) *
+      (C.exploration * personality.curiosity + C.tiredNoise * (c.fatigue / 100) ** 2)
+    brain.turn = Math.max(-1, Math.min(1, brain.turn + social + noise))
+    s.escaping =
+      canFlee &&
+      Math.max(input[28], input[29], input[30], input[31], input[32]) + input[39] * C.attackerFear >
+        E.dangerThreshold + personality.boldness * C.approachRisk
+    if (s.escaping) brain.speed = Math.min(1, brain.speed + C.caution * (1 - personality.boldness))
+
     if (s.counts.meat && brain.eat && this.tick >= s.digestUntil) {
       this.scavenge(c)
-      if (s.counts.mouth && c.energy>E.biteCost && c.energy<E.huntBelow && brain.outputs[4] > 0 && this.tick >= s.biteAt && this.tick >= s.digestUntil)
+      if (
+        s.counts.mouth &&
+        c.energy > E.biteCost &&
+        c.energy < E.huntBelow &&
+        brain.outputs[4] > (1 - personality.aggression) * C.aggressionThreshold &&
+        this.tick >= s.biteAt &&
+        this.tick >= s.digestUntil
+      )
         this.bite(c)
     }
     if (s.guts && brain.eat && this.tick >= s.digestUntil) this.eat(c)
     // Un partner disponibile consente una covata prima della divisione autonoma.
-    if(c.age>=s.matureAt && this.pair(c))return
+    if (c.age >= s.matureAt && this.pair(c)) return
     if (
       brain.divide &&
       c.energy >= E.divisionReserve &&
@@ -491,6 +552,11 @@ export class Simulation {
     const biome = this.map.at(c.x, c.y)
     const fear = this.tick < s.fleeUntil
     const drink = biome === 1 && c.hydration < E.drinkBelow && !fear
+    if (drink && !s.drinking) {
+      s.experience.remember('water', c)
+      s.brain.reward(C.drinkReward)
+    }
+    s.drinking = drink
     c.age += 1 / HZ
     c.hydration =
       biome === 1 ? Math.min(100, c.hydration + E.drinkPerSecond / HZ) : c.hydration - E.thirstPerSecond / HZ
@@ -510,6 +576,7 @@ export class Simulation {
       0,
       Math.min(100, c.fatigue + (s.sleeping ? -E.sleepRecovery : E.fatigueRate * brain.speed) / HZ),
     )
+    if (!fear && !s.sleeping && c.fatigue >= E.sleepAt) s.experience.sleep()
     s.sleeping = !fear && (s.sleeping ? c.fatigue > E.wakeAt : c.fatigue >= E.sleepAt)
     if (c.energy < E.reserveAt && c.reserve > 0) {
       const amount = Math.min(c.reserve, 100 - c.energy)
@@ -517,7 +584,8 @@ export class Simulation {
       c.energy += amount
     }
     const speed = drink || s.sleeping ? 0 : s.speed * (fear ? E.flightSpeed : brain.speed)
-    c.energy -= (s.cost + (s.counts.meat && !s.guts ? E.huntMetabolism:0) + (E.movementCost * speed) / E.speed) / HZ
+    c.energy -=
+      (s.cost + (s.counts.meat && !s.guts ? E.huntMetabolism : 0) + (E.movementCost * speed) / E.speed) / HZ
     if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
     this.assess(c)
     // Sfalsare il pensiero riduce il carico per tick senza alterare la fisica.
@@ -528,21 +596,23 @@ export class Simulation {
         ? 'Beve'
         : s.sleeping
           ? 'Dorme'
-          : c.biting
-            ? 'Morde'
-            : this.tick < s.digestUntil
-              ? 'Si nutre'
-              : c.hydration < E.thirstyAt
-                ? 'Assetata'
-                : c.energy < E.hungryAt
-                  ? 'Affamata'
-                  : s.counts.meat && brain.eat
-                    ? 'In caccia'
-                    : s.counts.repro && c.age >= s.matureAt && c.energy >= E.mateReserve
-                      ? 'In cerca di partner'
-                      : speed < 1
-                        ? 'Riposa'
-                        : 'Calma'
+          : s.escaping
+            ? 'In fuga'
+            : c.biting
+              ? 'Morde'
+              : this.tick < s.digestUntil
+                ? 'Si nutre'
+                : c.hydration < E.thirstyAt
+                  ? 'Assetata'
+                  : c.energy < E.hungryAt
+                    ? 'Affamata'
+                    : s.counts.meat && brain.eat
+                      ? 'In caccia'
+                      : s.counts.repro && c.age >= s.matureAt && c.energy >= E.mateReserve
+                        ? 'In cerca di partner'
+                        : speed < 1
+                          ? 'Riposa'
+                          : 'Calma'
     const before = sector(c)
     if ((this.tick + c.id) % E.thinkEvery === 0) this.separate(c, before)
     if (!fear && !s.sleeping) c.angle += (brain.turn * E.turnSpeed) / HZ
@@ -630,7 +700,8 @@ export class Simulation {
     const c = this.creatures.find((c) => c.id === id)
     if (!c) return
     const { senses, memory, outputs } = c[state].brain
-    return { senses, memory, outputs }
+    const { personality, memories } = c[state].experience
+    return { senses, memory, outputs, personality, memories, learned: c[state].brain.learned }
   }
   // Salva lo stato privato esplicitamente. Le griglie vanno ricostruite
   // nello stesso ordine per preservare la scelta del primo vicino.
@@ -683,6 +754,11 @@ export class Simulation {
     sim.random.setState(randomState)
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
       Brain.restore(internal.brain)
+      if (!internal.experience) {
+        internal.experience = new Experience(map.seed ^ Math.imul(animal.id, 0x9e3779b1))
+        internal.drinking = internal.escaping = false
+        Object.assign(internal, traits(animal.cells))
+      } else Object.setPrototypeOf(internal.experience, Experience.prototype)
       animal[state] = internal
       sim.assess(animal)
       return animal

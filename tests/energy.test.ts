@@ -11,7 +11,12 @@ test('Le carcasse trattengono riserve e cellule, poi restituiscono energia ed es
   const expected =
     c.energy +
     E.cellEnergy * c.cells.length -
-    (E.basalCost + (c.cells.some(x=>x.type==="meat")&&!c.cells.some(x=>x.type==="gut")?E.huntMetabolism:0)+ c.cells.reduce((s, v) => s + E.cellCost[v.type], 0)) / HZ
+    (E.basalCost +
+      (c.cells.some((x) => x.type === 'meat') && !c.cells.some((x) => x.type === 'gut')
+        ? E.huntMetabolism
+        : 0) +
+      c.cells.reduce((s, v) => s + E.cellCost[v.type], 0)) /
+      HZ
   for (const a of sim.creatures) a.age = E.lifespan * 2
   sim.step()
   const r = sim.remains[0]

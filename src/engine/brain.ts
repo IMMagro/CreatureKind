@@ -1,4 +1,4 @@
-import { ecology as E } from './config.ts'
+import { ecology as E, cognition as C } from './config.ts'
 import { sector, type Grid, type Point } from './grid.ts'
 import { delta, H, W, type Terrain } from './terrain.ts'
 
@@ -10,10 +10,12 @@ const rays = [-2, -1, 0, 1, 2].map((i) => ({
 }))
 
 // La forza dipende dalla morfologia attuale e dalle risorse residue.
-export type Visible = Point & {id?:number,species?:string,power?:number,armed?:boolean}
-export function strength(size:number,jaws:number,shells:number,health:number,energy:number){
- return (size+E.jawPower*jaws+E.shellPower*shells)*
- (1-E.strengthWeight*(1-health/100)-E.energyWeight*(1-energy/100))
+export type Visible = Point & { id?: number; species?: string; power?: number; armed?: boolean }
+export function strength(size: number, jaws: number, shells: number, health: number, energy: number) {
+  return (
+    (size + E.jawPower * jaws + E.shellPower * shells) *
+    (1 - E.strengthWeight * (1 - health / 100) - E.energyWeight * (1 - energy / 100))
+  )
 }
 export function look(
   p: Visible,
@@ -23,14 +25,15 @@ export function look(
   food: Grid<Point>,
   others: Grid<Visible>,
   inputs: Float32Array,
-  recognize?: (id:number)=>number,
+  recognize?: (id: number) => number,
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
   inputs.fill(0, 0, 15)
-  inputs.fill(0,23,33)
-  inputs[39]=0
-  let threat:Visible|undefined,nearest=range*range
+  inputs.fill(0, 23, 33)
+  inputs[39] = 0
+  let threat: Visible | undefined,
+    nearest = range * range
   const area = sector(p)
   for (let channel = 0; channel <= 5; channel += 5) {
     for (const bucket of (channel ? others : food).nearby[area]) {
@@ -43,16 +46,19 @@ export function look(
         if (d2 > range * range || forward <= 0) continue
         const lateral = cos * y - sin * x
         const index = Math.abs(lateral) < forward * 0.325 ? 0 : Math.abs(lateral) < forward * 1.376 ? 1 : 2
-        let base=channel
-        if(channel){
-          const animal:Visible=target
-          if(animal.id&&recognize)inputs[39]=Math.max(inputs[39],recognize(animal.id))
-          if(animal.species!==p.species){
-            if((animal.power??0)<(p.power??0))base=23
-            else if(animal.armed&&(animal.power??0)>(p.power??0)){
-              base=28
-              if(d2<nearest){nearest=d2;threat=animal}
-            }else continue
+        let base = channel
+        if (channel) {
+          const animal: Visible = target
+          if (animal.id && recognize) inputs[39] = Math.max(inputs[39], recognize(animal.id))
+          if (animal.species !== p.species) {
+            if ((animal.power ?? 0) < (p.power ?? 0)) base = 23
+            else if (animal.armed && (animal.power ?? 0) > (p.power ?? 0)) {
+              base = 28
+              if (d2 < nearest) {
+                nearest = d2
+                threat = animal
+              }
+            } else continue
           }
         }
         const i = base + 2 + (lateral < 0 ? -index : index)
@@ -75,10 +81,10 @@ export function look(
 }
 
 // Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
-// verso le uscite. Aggiungere nuove azioni in coda conserva le altre.
+// verso le uscite, poi 10 segnali visivi e 7 di memoria per compatibilità.
 const actions = ['turn', 'speed', 'eat', 'divide', 'bite', 'signal'] as const
-const legacyStride=24+actions.length
-const stride=legacyStride+17
+const legacyStride = 24 + actions.length
+const stride = legacyStride + 17
 function gaussian(random: () => number) {
   return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
 }
@@ -87,6 +93,9 @@ export class Brain {
   genome: Float32Array
   memory: Float32Array
   outputs = new Float32Array(actions.length)
+  // Plasticità delle sinapsi nascoste → azioni. Mai copiata nei gameti.
+  plastic: Float32Array
+  learned = 0
   turn = 0
   speed = 0
   eat = false
@@ -94,13 +103,14 @@ export class Brain {
   constructor(count: number, random: () => number, parent?: Brain, mate?: Brain, hunter = false) {
     this.senses[22] = 1
     this.memory = new Float32Array(Math.min(E.maxNeurons, E.neuronsPerCell * (1 + count)))
+    this.plastic = new Float32Array(this.memory.length * actions.length)
     const g = (this.genome = new Float32Array(this.memory.length * stride))
     if (!parent) {
       // Istinti dei fondatori. Due unità simmetriche saturano quando
       // l'idratazione è alta, attenuando lo stimolo delle rive.
       E.founderNetwork.forEach((row, n) => {
         if (n >= this.memory.length) return
-        for (const [index, value] of Object.entries(n===6 ? (hunter?E.pursuit:E.evade) : row))
+        for (const [index, value] of Object.entries(n === 6 ? (hunter ? E.pursuit : E.evade) : row))
           g[n * stride + Number(index)] = value
       })
     }
@@ -111,18 +121,33 @@ export class Brain {
       } else g[j] += gaussian(random) * E.initialSigma
     }
   }
-  static restore(brain:Brain){
-    Object.setPrototypeOf(brain,Brain.prototype)
-    if(brain.senses.length===23){
-      const g=new Float32Array(brain.memory.length*stride)
-      for(let n=0;n<brain.memory.length;n++)g.set(brain.genome.subarray(n*legacyStride,(n+1)*legacyStride),n*stride)
-      const senses=new Float32Array(40)
+  static restore(brain: Brain) {
+    Object.setPrototypeOf(brain, Brain.prototype)
+    brain.plastic ??= new Float32Array(brain.memory.length * actions.length)
+    brain.learned ??= 0
+    if (brain.senses.length === 23) {
+      const g = new Float32Array(brain.memory.length * stride)
+      for (let n = 0; n < brain.memory.length; n++)
+        g.set(brain.genome.subarray(n * legacyStride, (n + 1) * legacyStride), n * stride)
+      const senses = new Float32Array(40)
       senses.set(brain.senses)
-      brain.senses=senses
-      brain.genome=g
+      brain.senses = senses
+      brain.genome = g
     }
   }
-  decide() {
+  reward(value: number) {
+    this.learned++
+    for (let n = 0; n < this.memory.length; n++)
+      for (let k = 0; k < actions.length; k++) {
+        const index = n * actions.length + k
+        const change = C.learningRate * value * this.memory[n] * this.outputs[k]
+        this.plastic[index] = Math.max(
+          -C.learningLimit,
+          Math.min(C.learningLimit, this.plastic[index] + change),
+        )
+      }
+  }
+  decide(canFlee = true) {
     const out = this.outputs,
       g = this.genome
     out.fill(0)
@@ -130,9 +155,14 @@ export class Brain {
       const offset = n * stride
       let sum = g[offset + 23] * this.memory[n]
       for (let i = 0; i < 23; i++) sum += this.senses[i] * g[offset + i]
-      for(let i=23;i<40;i++)sum+=this.senses[i]*g[offset+i+7]
+      // La scheda mostra la minaccia anche quando la fuga è impraticabile.
+      for (let i = 23; i < 40; i++) {
+        if (!canFlee && i >= 28 && i < 33) continue
+        sum += this.senses[i] * g[offset + i + 7]
+      }
       const h = (this.memory[n] = Math.tanh(sum))
-      for (let k = 0; k < out.length; k++) out[k] += h * g[offset + 24 + k]
+      for (let k = 0; k < out.length; k++)
+        out[k] += h * (g[offset + 24 + k] + this.plastic[n * actions.length + k])
     }
     for (let k = 0; k < out.length; k++) out[k] = Math.tanh(out[k])
     this.turn = out[0]

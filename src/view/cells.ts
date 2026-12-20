@@ -226,6 +226,7 @@ const moodColor: Record<string, number> = {
   Affamata: 0xffba39,
   Assetata: 0x5abaff,
   Spaventata: 0xff6774,
+  'In fuga': 0xff9461,
   Beve: 0x54faff,
   'Si nutre': 0xcaff5c,
   'In caccia': 0xff6756,

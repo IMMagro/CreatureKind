@@ -43,7 +43,7 @@ La riapertura di una partita attiva recupera al massimo 120 secondi di simulazio
 
 Il nucleo occupa l’origine di una griglia esagonale. I figli ereditano tipo e coordinate delle cellule. Un motore sul retro fornisce una spinta piena, mentre altrove contribuisce al 78%. Se nessun occhio è davanti, la portata scende al 78%. I colori delle membrane identificano le specie. Durante le pulsazioni il centro del nucleo indica lo stato.
 
-Il cervello trasforma 22 segnali più un bias in sei azioni attraverso 4–24 neuroni ricorrenti. Le connessioni sono ereditabili, lo stato transitorio si azzera alla nascita. La rete propone la divisione e il motore verifica maturità e disponibilità di energia.
+Il cervello trasforma 39 segnali più un bias in sei azioni attraverso 4–24 neuroni ricorrenti. Le connessioni sono ereditabili, lo stato transitorio si azzera alla nascita. La rete propone la divisione e il motore verifica maturità e disponibilità di energia.
 
 I frammenti rosati indicano una carcassa. Ogni cellula vale un’unità di energia oltre alle riserve residue. La divisione paga 16 unità, sufficienti per il corpo più grande. La decomposizione libera il bilancio in 35 secondi simulati. La ricrescita dipende anche dalla luce e dalla disponibilità di spazio per nuove alghe.
 
@@ -63,6 +63,14 @@ I frammenti rosati indicano una carcassa. Ogni cellula vale un’unità di energ
 
 Il genoma può contenere fino a 16 cellule di 11 tipi. La digestione vegetale consente di mangiare alghe, quella carnivora di consumare carcasse. Con la bocca e la digestione carnivora si può mordere una preda. Le corazze attenuano il danno e riducono la velocità. Le riserve accumulano il cibo in eccesso. Le cellule comunicative trasmettono impulsi il cui valore dipende dalla rete. Dolore, paura, sete e stanchezza cambiano lo stato della creatura.
 
-La divisione rimane disponibile. Due individui maturi e compatibili con cellule riproduttive possono deporre due uova. I figli incrociano i pesi dei genitori e i tipi di cellula nelle posizioni condivise. Le uova si schiudono dopo otto secondi simulati. I piccoli crescono da metà taglia e aggiungono cellule adiacenti se hanno abbastanza energia.
+La divisione rimane disponibile. Due individui maturi e compatibili con cellule riproduttive possono deporre due uova. I figli incrociano i pesi dei genitori e i tipi di cellula nelle posizioni condivise. Le uova si schiudono dopo otto secondi simulati. I piccoli nati dalle uova partono dall’80% della taglia e aggiungono cellule adiacenti se hanno abbastanza energia.
 
-Il mondo condiviso e gli account sono previsti per la fase successiva.
+Gli onnivori assimilano il 46% della resa vegetale, il 30% della resa delle carcasse e il 10% della resa dei morsi rispetto agli specialisti. La soglia di distanza tra specie è 8. La probabilità di mutazione dei pesi è 0,09 con sigma 0,11.
+
+## Comportamento e memoria
+
+I cinque raggi distinguono conspecifici, prede potenziali e minacce. La creatura valuta la propria forza, le riserve e la possibilità di allontanarsi. Nella scheda, **Personalità e ricordi** mostra audacia, socialità, curiosità e aggressività. La memoria conserva fino a sei ricordi tra cibo, acqua, pericoli e aggressori. Durante il sonno i ricordi utili si consolidano e gli altri si attenuano. La stanchezza rende le decisioni meno precise.
+
+Mangiare, bere e subire morsi modificano i pesi individuali in uscita. I figli ereditano solo i pesi genetici. Quando si carica un vecchio mondo, i nuovi ingressi della rete hanno pesi inizialmente nulli e la memoria personale parte vuota. Per osservare i nuovi istinti dei fondatori, crea un mondo nuovo.
+
+La prova di sopravvivenza registra un campione ogni cinque minuti. Al minuto 30 verifica la presenza di erbivori puri, una quota di digestione carnivora tra il 10% e il 40% inclusi gli onnivori, almeno il 15% di individui con cellula riproduttiva e una media di 15–40 individui per specie viva. Il rapporto tra il massimo e il minimo delle schiuse dei tre mondi deve essere al più 10.

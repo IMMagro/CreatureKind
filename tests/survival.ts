@@ -12,15 +12,18 @@ const failures: string[] = []
 function sample(seed: number, sim: Simulation) {
   const population = sim.creatures.length
   const species = new Set(sim.creatures.map((c) => c.species)).size
-  let gut=0,herbivores=0,omnivores=0,meat = 0,
+  let gut = 0,
+    herbivores = 0,
+    omnivores = 0,
+    meat = 0,
     repro = 0
   for (const c of sim.creatures) {
-    const m=c.cells.some(cell=>cell.type==='meat')
-    const g=c.cells.some(cell=>cell.type==='gut')
-    if(m)meat++
-    if(g)gut++
-    if(g&&!m)herbivores++
-    if(g&&m)omnivores++
+    const m = c.cells.some((cell) => cell.type === 'meat')
+    const g = c.cells.some((cell) => cell.type === 'gut')
+    if (m) meat++
+    if (g) gut++
+    if (g && !m) herbivores++
+    if (g && m) omnivores++
     if (c.cells.some((cell) => cell.type === 'repro')) repro++
   }
   return {
@@ -29,7 +32,11 @@ function sample(seed: number, sim: Simulation) {
     population,
     species,
     perSpecies: species ? population / species : 0,
-    meat,gut,herbivores,omnivores,eggs:sim.eggs.length,
+    meat,
+    gut,
+    herbivores,
+    omnivores,
+    eggs: sim.eggs.length,
     meatShare: population ? meat / population : 0,
     repro,
     reproShare: population ? repro / population : 0,
@@ -87,7 +94,7 @@ function run(seed: number) {
     final.meatShare >= targets.minMeat && final.meatShare <= targets.maxMeat,
     'Quota carne fuori intervallo',
   )
-  check(final.herbivores>0, 'Erbivori puri estinti')
+  check(final.herbivores > 0, 'Erbivori puri estinti')
   check(final.reproShare >= targets.minRepro, 'Quota riproduttiva insufficiente')
   check(
     final.perSpecies >= targets.minPerSpecies && final.perSpecies <= targets.maxPerSpecies,
