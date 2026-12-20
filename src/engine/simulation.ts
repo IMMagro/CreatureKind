@@ -1054,8 +1054,9 @@ export class Simulation {
       return animal
     }
     sim.creatures = creatures.map(unpack)
-    // Solo le creature nate: le uova vengono valutate alla schiusa, come nel mondo originale.
-    for (const c of sim.creatures) sim.assess(c)
+    // La forza è salvata con la creatura: ricalcolarla ora la cambierebbe rispetto al
+    // mondo originale. Solo i salvataggi molto vecchi, che non l'hanno, la ricalcolano.
+    for (const c of sim.creatures) if (c.power === undefined) sim.assess(c)
     for (const c of young.map(unpack)) sim.young.set(c.id, c)
     const byId = new Map(sim.creatures.map((c) => [c.id, c]))
     for (const id of animalOrder) sim.animalGrid.add(byId.get(id)!)
