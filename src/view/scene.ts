@@ -3,7 +3,7 @@ import { anatomy } from '../engine/body.ts'
 import { Application, RendererType, Sprite, Texture } from 'pixi.js'
 import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/terrain.ts'
 import { light, HZ, ecology } from '../engine/config.ts'
-import type { Creature } from '../engine/simulation.ts'
+import type { Creature, Egg } from '../engine/simulation.ts'
 import type { Snapshot } from '../protocol.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
@@ -103,7 +103,13 @@ export class Scene {
   private hits: { x: number; y: number; id: number }[] = []
   private marker = document.querySelector<HTMLElement>('#marker')!
   private mini = document.querySelector<HTMLCanvasElement>('#mini')!
-  private flashes: { x: number; y: number; color: number; time: number }[] = []
+  private flashes: { x: number; y: number; color: number; time: number; shell?: boolean }[] = []
+  private eggHits: { x: number; y: number; id: number }[] = []
+  private prevEggs = new Map<number, Egg>()
+  // Uova tolte dal retino: spariscono senza frammenti.
+  taken = new Set<number>()
+  egg = 0
+  hoverEgg = 0
   private water: Point[] = []
   private sampleStart = 0
   private sampleFrames = 0
@@ -154,9 +160,27 @@ export class Scene {
       if (!gone.delete(c.id) && this.prev.size) this.flash(c, 0xecff82)
     }
     for (const id of gone) this.flash(this.prev.get(id)!, 0xffab79)
+    // Un uovo che sparisce prima della schiusa è stato mangiato: il guscio va in frantumi.
+    const eggs = new Map<number, Egg>()
+    for (const egg of s.eggs) eggs.set(egg.id, egg)
+    for (const [id, egg] of this.prevEggs)
+      if (!eggs.has(id) && !this.taken.delete(id) && s.tick < egg.hatch) this.flash(egg, egg.color, true)
+    this.prevEggs = eggs
   }
-  flash(p: Point, color: number) {
-    this.flashes.push({ x: p.x, y: p.y, color, time: performance.now() })
+  flash(p: Point, color: number, shell = false) {
+    this.flashes.push({ x: p.x, y: p.y, color, time: performance.now(), shell })
+  }
+  hitEgg(x: number, y: number) {
+    let d = Math.max(9, this.cam.z * 6) ** 2,
+      id = 0
+    for (const p of this.eggHits) {
+      const dist = (x - p.x) ** 2 + (y - p.y) ** 2
+      if (dist < d) {
+        d = dist
+        id = p.id
+      }
+    }
+    return id
   }
   hit(x: number, y: number) {
     let d = Math.max(11, this.cam.z * 10) ** 2,
@@ -294,16 +318,41 @@ export class Scene {
       const lit = Math.sin(a.x + time * 2) > 0.65
       this.draw(lit && z >= 2 ? 'algae' : 'fleck', x, y, Math.max(0.7, z * 0.85), 0xffffff, lit ? 1 : 0.86)
     }
+    this.eggHits.length = 0
+    this.marker.hidden = true
     for (const egg of this.current.eggs) {
       const { x, y } = cam.screen(egg)
       if (x < -6 * z || y < -6 * z || x > w + 6 * z || y > h + 6 * z) continue
-      const progress = (tick - egg.born) / (egg.hatch - egg.born)
-      const shake = progress > 0.77 ? Math.round(Math.sin(time * 16 + egg.id)) * z * 0.55 : 0
+      const progress = Math.min(1, (tick - egg.born) / (egg.hatch - egg.born))
+      const shake = progress > 0.8 ? Math.round(Math.sin(time * 16 + egg.id)) * z * 0.55 : 0
       const size = Math.max(0.55, z)
       this.draw('far', x, y + size * 3, size * 1.2, 0x0e1420, 0.48)
-      this.draw(progress > 0.84 ? 'shell' : 'egg', x + shake, y, size)
+      // Il guscio si incrina a metà dell'attesa e si spacca poco prima della schiusa.
+      this.draw(progress > 0.8 ? 'shell' : progress > 0.5 ? 'crack' : 'egg', x + shake, y, size)
       this.draw('pixel', x + shake - size, y + size, size * 2, egg.color)
       this.draw('pixel', x + shake + size, y - size, size, egg.color)
+      if (z < 2) continue
+      this.eggHits.push({ x, y, id: egg.id })
+      const chosen = egg.id === (this.egg || this.hoverEgg)
+      // Cinque tacche sotto l'uovo: si accendono con l'avanzare della schiusa.
+      if (z >= 3 || chosen)
+        for (let i = 0; i < 5; i++) {
+          const lit = progress * 5 > i
+          const blink = lit && progress * 5 < i + 1 && Math.sin(time * 6) > 0
+          this.draw('pixel', x + (i - 2) * 2 * z, y + 8 * z, 2 * z, 0x0c1320)
+          this.draw(
+            'pixel',
+            x + (i - 2) * 2 * z,
+            y + 8 * z,
+            z,
+            lit ? (blink ? 0xffffff : 0x76edbd) : 0x405465,
+          )
+        }
+      if (chosen) {
+        this.marker.hidden = false
+        this.marker.style.width = Math.max(22, z * 16) + 'px'
+        this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
+      }
     }
     // Stesso ventaglio di cinque direzioni e stessa portata del cervello.
     if (this.rays && target) {
@@ -324,22 +373,38 @@ export class Scene {
       }
     }
     this.hits.length = 0
-    this.marker.hidden = true
     for (const c of creatures) {
       const { x, y } = cam.screen(lerp(c))
       if (x < -16 * z || y < -16 * z || x > w + 16 * z || y > h + 16 * z) continue
       this.hits.push({ x, y, id: c.id })
       drawCreature(this.draw, c, x, y, z, time)
-      if (c.id === (cam.selected || this.hover)) {
+      if (!this.egg && c.id === (cam.selected || this.hover)) {
         this.marker.hidden = false
         const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x + 3 * p.y, 5 * p.y)), 6)
         this.marker.style.width = Math.max(22, z * (2 * span + 15) * c.growth) + 'px'
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
     }
-    this.flashes = this.flashes.filter((f) => now - f.time < 550)
+    this.flashes = this.flashes.filter((f) => now - f.time < (f.shell ? 800 : 550))
     for (const f of this.flashes) {
       const { x, y } = cam.screen(f)
+      if (f.shell) {
+        // Frammenti di guscio che schizzano via e ricadono, più qualche goccia del colore della specie.
+        const u = (now - f.time) / 800
+        for (let i = 0; i < 12; i++) {
+          const angle = i * 2.4 + f.x
+          const reach = (9 + (i % 4) * 6) * z * (1 - (1 - u) ** 2)
+          this.draw(
+            'pixel',
+            x + Math.cos(angle) * reach,
+            y + Math.sin(angle) * reach * 0.8 + u * u * 6 * z,
+            (i % 3 ? 2 : 3) * z,
+            i % 4 === 3 ? f.color : i % 2 ? 0xfffce5 : 0xbee9ec,
+            Math.min(1, 2 * (1 - u)),
+          )
+        }
+        continue
+      }
       const u = (now - f.time) / 550
       for (let i = 0; i < 9; i++)
         this.draw(

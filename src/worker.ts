@@ -22,7 +22,7 @@ let changed = true,
   saving = false,
   pending = false,
   manualPending = false
-let previous = { births: 0, bites: 0, hatches: 0, eggs: 0 }
+let previous = { births: 0, bites: 0, hatches: 0, eggs: 0, eggsEaten: 0, hybrids: 0, speciations: 0 }
 
 function note(text: string) {
   journal.unshift({ tick: sim.tick, text })
@@ -30,7 +30,7 @@ function note(text: string) {
   logged = true
 }
 function census(first = false) {
-  const { tick, creatures, births, bites, hatches, eggs } = sim
+  const { tick, creatures, births, bites, hatches, eggs, eggsEaten, hybrids, speciations } = sim
   const names = new Set(creatures.map((c) => c.species))
   updateCatalog(catalog, creatures, tick)
   changed = true
@@ -44,15 +44,21 @@ function census(first = false) {
     if (!previous.eggs && eggs.length && !hatches) note('Ho trovato le prime uova.')
     if (!previous.hatches && hatches) note('Si è schiuso il primo uovo.')
     if (!previous.births && births) note('Ho visto nascere la seconda generazione.')
+    if (!previous.eggsEaten && eggsEaten)
+      note('Un predatore ha mangiato un uovo di un’altra specie. Del guscio restano solo frammenti.')
+    if (!previous.hybrids && hybrids) note('Due specie affini si sono incrociate: è nato il primo ibrido.')
+    if (!previous.speciations && speciations)
+      note('Una varietà è durata abbastanza da diventare una specie a sé: la prima confermata.')
     if (Math.floor(births / 500) > Math.floor(previous.births / 500)) note(`Ho registrato ${births} nascite.`)
     for (const name of names) if (!known.has(name)) note('È comparsa la specie ' + name + '.')
     for (const name of known) if (!names.has(name)) note('Non vedo più esemplari di ' + name + '.')
   }
   known = names
-  previous = { births, bites, hatches, eggs: eggs.length }
+  previous = { births, bites, hatches, eggs: eggs.length, eggsEaten, hybrids, speciations }
 }
 function send(extra: Partial<Snapshot> = {}) {
   const { tick, creatures, food, remains, eggs, signals, climate, births, deaths, bites, hatches } = sim
+  const { eggsEaten, hybrids, speciations } = sim
   const frame: Snapshot = {
     tick,
     creatures,
@@ -65,6 +71,9 @@ function send(extra: Partial<Snapshot> = {}) {
     deaths,
     bites,
     hatches,
+    eggsEaten,
+    hybrids,
+    speciations,
     ...extra,
   }
   if (focus) frame.activity = sim.activity(focus)

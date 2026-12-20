@@ -98,6 +98,17 @@ kwsssssk
 kswwssik
  ksiidk
   kkkk`,
+  crack: `
+   kk
+  kwwk
+ kwwwwk
+ kwwkwk
+kwwwkwsk
+kwsskssk
+kwsssssk
+kswwssik
+ ksiidk
+  kkkk`,
   shell: `
    kk
   kwwk

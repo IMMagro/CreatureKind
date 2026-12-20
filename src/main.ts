@@ -7,6 +7,7 @@ import type { Creature } from './engine/simulation.ts'
 import type { Command, Snapshot, Speed, Tool } from './protocol.ts'
 import { Scene } from './view/scene.ts'
 import { inspect } from './view/inspector.ts'
+import { inspectEgg } from './view/eggcard.ts'
 import { codex } from './view/codex.ts'
 import type { Catalog } from './catalog.ts'
 import { recentSeeds } from './storage.ts'
@@ -64,6 +65,9 @@ $('#study').onclick = () => {
   if (known(c)) openBook(c.species)
   else send({ study: c.species, observer: observer.value.trim() || 'Naturalista locale' })
 }
+// Con ?dev la pagina espone scena e ultimo fotogramma, per prove e catture di schermo.
+const dev = new URLSearchParams(location.search).has('dev')
+if (dev) Object.assign(window, { ck: { scene, frame: () => frame } })
 const home = { x: 0, y: 0 }
 let frame: Snapshot,
   speed: Speed = 1,
@@ -86,6 +90,7 @@ function show(next = '') {
   $('aside').scrollTop = 0
   all('aside section').forEach((el) => (el.hidden = el.id !== next))
   if (next === 'settings') void listWorlds()
+  if (next !== 'eggCard') scene.egg = 0
   if (next !== 'inspect') {
     if (cam.selected) send({ focus: 0 })
     cam.selected = 0
@@ -106,23 +111,31 @@ function click(x: number, y: number) {
   if (tool === 'observe') {
     const id = scene.hit(x, y)
     if (!id) {
-      show()
+      const egg = frame.eggs.find((e) => e.id === scene.hitEgg(x, y))
+      if (egg) {
+        show('eggCard')
+        scene.egg = egg.id
+        inspectEgg(egg, frame.tick)
+        audio.ping()
+      } else show()
       return
     }
     const c = frame.creatures.find((c) => c.id === id)
-    if (!c) return
-    cam.selected = id
-    cam.follow = false
-    show('inspect')
-    send({ focus: id })
-    inspect(c, frame, known(c), false, scene.rays)
-    audio.ping()
+    if (c) select(c)
   } else {
     if (until[tool] > performance.now()) return toast('Strumento in ricarica')
     show()
     actionPoint = cam.world(x, y)
     send({ tool, ...actionPoint })
   }
+}
+function select(c: Creature) {
+  cam.selected = c.id
+  cam.follow = false
+  show('inspect')
+  send({ focus: c.id })
+  inspect(c, frame, known(c), false, scene.rays)
+  audio.ping()
 }
 function setSpeed(next: Speed, notify = true) {
   speed = next
@@ -208,6 +221,22 @@ function update(s: Snapshot) {
   write('#eggs', s.eggs.length)
   write('#hatches', s.hatches)
   write('#bites', s.bites)
+  write('#eggsEaten', s.eggsEaten)
+  write('#hybrids', s.hybrids)
+  write('#speciations', s.speciations)
+  if (scene.egg) {
+    const id = scene.egg
+    const egg = s.eggs.find((e) => e.id === id)
+    const born = egg ? undefined : s.creatures.find((c) => c.id === id)
+    if (egg) inspectEgg(egg, s.tick)
+    else if (born) {
+      select(born)
+      toast('L’uovo si è schiuso.')
+    } else {
+      show()
+      toast('L’uovo è stato mangiato.')
+    }
+  }
   const species = new Set(s.creatures.map((c) => c.species))
   const night = light(s.tick) < 0.32
   if (night !== !!$('#dayIcon').querySelector('.moon')) $('#dayIcon').innerHTML = icon(night ? 'moon' : 'sun')

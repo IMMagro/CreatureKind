@@ -908,3 +908,16 @@ output {
   background: #43346a;
   color: #dcc4ff;
 }
+
+#eggPortrait {
+  width: 96px;
+  image-rendering: pixelated;
+  margin: 8px 0;
+}
+#eggBar {
+  background: var(--mint);
+}
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+}

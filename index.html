@@ -128,6 +128,20 @@
           <div class="pair">Stanchezza <b id="fatigue"></b></div>
         </details>
       </section>
+      <section id="eggCard" hidden>
+        <h2>Uovo <span id="eggNumber"></span></h2>
+        <h3 id="eggLatin"></h3>
+        <div class="portrait">
+          <canvas id="eggPortrait" width="16" height="16"></canvas><b id="eggState"></b>
+        </div>
+        <div class="pair">Genitori <b id="eggParents"></b></div>
+        <label>Schiusa <b id="eggLeft"></b></label>
+        <div class="bar"><div id="eggBar"></div></div>
+        <p class="hint">
+          I carnivori di altre specie, quando hanno fame, mangiano le uova. Se il guscio resiste, alla schiusa
+          la scheda passa al piccolo.
+        </p>
+      </section>
       <section id="settings" hidden>
         <h2>Impostazioni</h2>
         <label>Musica <input type="range" min="0" max="100" value="0" id="music" /></label>
@@ -161,7 +175,12 @@
         <div class="pair">
           <span>Uova <b id="eggs"></b></span><span>Schiuse <b id="hatches"></b></span>
         </div>
-        <div class="pair">Morsi <b id="bites"></b></div>
+        <div class="pair">
+          <span>Morsi <b id="bites"></b></span><span>Uova mangiate <b id="eggsEaten"></b></span>
+        </div>
+        <div class="pair">
+          <span>Specie confermate <b id="speciations"></b></span><span>Ibridi <b id="hybrids"></b></span>
+        </div>
         <div id="entries"></div>
       </section>
       <section id="help" hidden>

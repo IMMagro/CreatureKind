@@ -25,9 +25,10 @@ export function navigation(scene: Scene, click: (x: number, y: number) => void, 
       y = e.clientY
     const old = fingers.get(e.pointerId)
     scene.hover = old ? 0 : scene.hit(x, y)
+    scene.hoverEgg = old || scene.hover ? 0 : scene.hitEgg(x, y)
     canvas.style.cursor = old
       ? 'grabbing'
-      : scene.hover
+      : scene.hover || scene.hoverEgg
         ? 'pointer'
         : canvas.dataset.tool === 'observe'
           ? 'grab'
@@ -56,7 +57,7 @@ export function navigation(scene: Scene, click: (x: number, y: number) => void, 
     fingers.delete(e.pointerId)
     drag = true
   }
-  canvas.onpointerleave = () => (scene.hover = 0)
+  canvas.onpointerleave = () => (scene.hover = scene.hoverEgg = 0)
   canvas.onwheel = (e) => {
     e.preventDefault()
     cam.zoom(-Math.sign(e.deltaY), e.clientX, e.clientY)
