@@ -225,7 +225,7 @@ export class Simulation {
     input[19] = this.tick < s.fleeUntil ? 1 : 0
     brain.decide()
     if (s.guts && brain.eat && this.tick >= s.digestUntil) this.eat(c)
-    if (brain.divide && c.energy >= E.divisionReserve && c.age >= s.matureAt && this.creatures.length < E.maxPopulation) {
+    if (brain.divide && c.energy >= E.divisionReserve && c.age >= s.matureAt && this.creatures.length < E.safetyLimit) {
       c.energy = (c.energy - E.birthCost) / 2
       s.matureAt = c.age + E.recovery
       this.spawn(this.scatter(c, E.divisionRadius), c.energy, c)
@@ -355,7 +355,7 @@ export class Simulation {
   }
 
   seedAt(x: number, y: number) {
-    if (this.creatures.length >= E.maxPopulation || this.capacity(E.seedEnergy) < this.food.length)
+    if (this.creatures.length >= E.safetyLimit || this.capacity(E.seedEnergy) < this.food.length)
       return false
     this.spawn({ x: wrap(x, W), y: wrap(y, H) }, E.seedEnergy)
     return true
