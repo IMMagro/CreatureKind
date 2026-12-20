@@ -74,7 +74,7 @@ function encounter(energy: number, separation: number) {
     id: 3,
     x: 500 + separation,
     y: 500,
-    energy: 65,
+    energy: 50,
     angle: Math.PI,
     hydration: 100,
   })

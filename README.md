@@ -47,10 +47,20 @@ Il cervello trasforma 39 segnali più un bias in sei azioni attraverso 4–24 ne
 
 I frammenti rosati indicano una carcassa. Ogni cellula vale un’unità di energia oltre alle riserve residue. La divisione paga 16 unità, sufficienti per il corpo più grande. La decomposizione libera il bilancio in 35 secondi simulati. La ricrescita dipende anche dalla luce e dalla disponibilità di spazio per nuove alghe.
 
+## Vita, invecchiamento e uova
+
+Ogni creatura ha un gene della longevità (da 0,5 a 2) che moltiplica la vita massima. Si eredita come media dei genitori con una piccola mutazione. Vivere di più costa: metabolismo di base più alto e maturità più tarda. La forza (`vigor`) dipende dalla frazione di vita: i giovani (primo 10%) partono da 0,7, gli adulti sono a 1, gli anziani (ultimo 30%) scendono fino a 0,55. La forza riduce velocità e danno del morso, e chi ne ha poca subisce più danno. Per la grafica ogni creatura espone `stage` (Giovane, Adulta, Anziana), `vigor`, `age`, `maxAge` e `longevity`.
+
+L'uovo si schiude dopo circa il 5% della vita del nascituro. I carnivori di altre specie, quando hanno fame, vedono le uova come cibo e possono mangiarle: l'uovo vale l'energia e le cellule investite dal genitore, il resto diventa carcassa. Il contatore è `eggsEaten`.
+
+## Ritmo della vita
+
+`WORLD_PACE` (3) rallenta la biologia rispetto alla Fase 2: metabolismo, sete, crescita del cibo, maturità, vecchiaia, digestione e decomposizione. Movimento, sensi, paura, segnali e ciclo giorno/notte restano in tempo reale. Con 3 la vita media è di circa 6 minuti reali. Un ritmo molto più lento nel mondo aperto fa dilagare i predatori, che si muovono in tempo reale mentre le prede si riproducono piano: le vite di ore restano per il terrario (`TERRARIUM_PACE`, non ancora usato). `applyPace(1)` riporta i valori della Fase 2, e le prove dei meccanismi lo usano.
+
 ## Verifiche
 
 - `npm test` controlla bordi, sensi, idratazione, alimentazione, ereditarietà e riproducibilità.
-- `npm run survival:long` esegue tre prove di 3 ore simulate (circa 8 minuti in tutto) con un campione ogni 15 minuti. Verifica che erbivori e carnivori non si estinguano, che le creature con cellula riproduttiva restino almeno il 15%, che dopo il minuto 30 la media sia tra 15 e 60 individui per specie, che nascano al massimo 60 nuove specie all'ora e che gli ibridi restino sotto il 10% delle schiuse.
+- `npm run survival:long` esegue tre prove di 3 ore simulate (circa 9 minuti in tutto) con un campione ogni 15 minuti. Verifica che erbivori e carnivori non si estinguano, che le creature con cellula riproduttiva restino almeno il 15%, che dopo il minuto 30 la media sia tra 15 e 60 individui per specie, che nascano al massimo 60 nuove specie all'ora che gli ibridi restino sotto il 10% delle schiuse e che, dopo il minuto 30, la vita media alla morte sia tra 4 e 9 minuti reali. Stampa anche quante uova sono state mangiate.
 - `npm run survival` esegue tre prove indipendenti di 36.000 tick l'una, senza strumenti del giocatore. Controlla a ogni passo che la popolazione sia viva, a ogni secondo che il bilancio energetico sia rispettato e alla fine che ci sia ricambio generazionale.
 - `npm run build` controlla i tipi e compila in `dist/`. Con `npm run preview` puoi provare questa build.
 

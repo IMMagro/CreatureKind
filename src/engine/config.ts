@@ -96,7 +96,7 @@ export const ecology = {
   mixedPlantEfficiency: 0.46,
   mixedMeatEfficiency: 0.3,
   mixedBiteEfficiency: 0.1,
-  huntBelow: 78,
+  huntBelow: 55,
   biteCost: 1,
   huntMetabolism: 0.17,
   meatMeal: 29,
@@ -176,6 +176,56 @@ export const ecology = {
   fearSeconds: 3,
 } as const
 
+/** Ritmo della vita: quante volte più lenta della Fase 2 scorre la biologia
+ * (metabolismo, sete, cibo, crescita, maturità, vecchiaia, decomposizione).
+ * Movimento, sensi, paura, segnali e giorno/notte restano in tempo reale,
+ * per questo un ritmo troppo lento sbilancia prede e predatori: con 3 il
+ * mondo resta stabile e una creatura vive in media alcuni minuti.
+ * Il terrario, con una sola creatura e senza predatori, può andare molto più piano
+ * (non ancora provato: arriverà con i terrari). */
+export const WORLD_PACE = 3
+// In cattività (documento di design) una creatura vive 1-2 settimane reali.
+export const TERRARIUM_PACE = 3600
+const slowKeys = [
+  'decaySeconds',
+  'lifespan',
+  'digestionSeconds',
+  'maturity',
+  'maturitySpread',
+  'recovery',
+  'biteInterval',
+  'mateRecovery',
+  'growSeconds',
+] as const
+// La conferma di una specie (speciesConfirmSeconds) resta in tempo reale: è già
+// una frazione di vita, e rallentarla lascerebbe poche specie sovraffollate.
+// La fatica della caccia (huntMetabolism) resta in tempo reale come il movimento:
+// se rallentasse, i predatori vivrebbero di rendita e dilagherebbero.
+const rateKeys = [
+  'algaePerSecond',
+  'basalCost',
+  'movementCost',
+  'thirstPerSecond',
+  'fatigueRate',
+  'sleepRecovery',
+  'healRate',
+  // Probabilità per incontro: gli incontri sono più frequenti nell'arco di una vita.
+  'hybridChance',
+] as const
+const base = structuredClone(ecology)
+export let pace = 1
+/** Riscala l'ecologia (una per worker) al ritmo dato; 1 = valori della Fase 2. */
+export function applyPace(value: number) {
+  const e = ecology as unknown as Record<string, number> & {
+    cellCost: Record<string, number>
+  }
+  for (const key of slowKeys) e[key] = base[key] * value
+  for (const key of rateKeys) e[key] = base[key] / value
+  for (const [kind, cost] of Object.entries(base.cellCost)) e.cellCost[kind] = cost / value
+  pace = value
+}
+applyPace(WORLD_PACE)
+
 // Memoria episodica individuale. Le distanze sono in unità del mondo.
 export const cognition = {
   learningRate: 0.013,
@@ -218,4 +268,7 @@ export const longTargets = {
   maxSpeciationsPerHour: 60,
   // Le specie restano distinte: gli ibridi sono una piccola parte delle uova.
   maxHybridShare: 0.1,
+  // Vita media alla morte, in minuti reali, nel mondo condiviso (ritmo WORLD_PACE).
+  minLifeMinutes: 4,
+  maxLifeMinutes: 9,
 } as const

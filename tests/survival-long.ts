@@ -15,6 +15,8 @@ const failures: string[] = []
 for (const seed of seeds) {
   const sim = new Simulation(new Terrain(seed))
   const rows = []
+  let deaths = 0,
+    lifetimes = 0
   for (let t = 1; t <= total * minute; t++) {
     sim.step()
     assert.ok(sim.creatures.length > 0, `Seme ${seed}: estinzione al minuto ${t / minute}`)
@@ -41,7 +43,12 @@ for (const seed of seeds) {
       'individui/specie': +(n / species).toFixed(1),
       'nuove specie': sim.speciations,
       ibridi: sim.hybrids,
+      'vita media (min)': +((sim.lifetimes - lifetimes) / Math.max(1, sim.deaths - deaths) / 60).toFixed(1),
     })
+    if (t === 30 * minute) {
+      deaths = sim.deaths
+      lifetimes = sim.lifetimes
+    }
     const at = `Seme ${seed}, minuto ${t / minute}`
     if (!herbivores) failures.push(`${at}: erbivori puri estinti`)
     if (!carnivores) failures.push(`${at}: carnivori estinti`)
@@ -54,6 +61,10 @@ for (const seed of seeds) {
   const mean = later.reduce((s, r) => s + r['individui/specie'], 0) / later.length
   if (mean < T.minPerSpecies || mean > T.maxPerSpecies)
     failures.push(`Seme ${seed}: in media ${mean.toFixed(1)} individui per specie dopo il minuto 30`)
+  const life = (sim.lifetimes - lifetimes) / Math.max(1, sim.deaths - deaths) / 60
+  console.log(`Vita media dopo il minuto 30: ${life.toFixed(1)} minuti`)
+  if (life < T.minLifeMinutes || life > T.maxLifeMinutes)
+    failures.push(`Seme ${seed}: vita media ${life.toFixed(1)} minuti dopo il minuto 30`)
   const hybridShare = sim.hatches ? sim.hybrids / sim.hatches : 0
   if (hybridShare > T.maxHybridShare)
     failures.push(`Seme ${seed}: ibridi al ${(100 * hybridShare).toFixed(1)}% delle uova`)

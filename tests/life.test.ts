@@ -4,6 +4,10 @@ import { Simulation } from '../src/engine/simulation.ts'
 import { Terrain, W, delta } from '../src/engine/terrain.ts'
 import { ecology as E, HZ } from '../src/engine/config.ts'
 import { connected } from '../src/engine/body.ts'
+import { applyPace } from '../src/engine/config.ts'
+
+// Le prove dei meccanismi girano al ritmo della Fase 2 per restare brevi.
+applyPace(1)
 
 const terrain = new Terrain(42)
 
@@ -99,4 +103,18 @@ test('Un carnivoro di un’altra specie mangia un uovo e ne libera l’energia',
   assert.ok(!sim.eggs.includes(egg))
   assert.ok(hunter.energy > 20)
   assert.ok(sim.storedEnergy() + sim.food.length * E.algaeEnergy <= before + 1e-6)
+})
+
+test('Il ritmo rallenta la biologia ma non il movimento', async () => {
+  const config = await import('../src/engine/config.ts')
+  const { ecology: E2, applyPace: set } = config
+  const life = E2.lifespan,
+    cost = E2.basalCost,
+    speed = E2.speed
+  set(config.TERRARIUM_PACE)
+  assert.equal(E2.lifespan, life * config.TERRARIUM_PACE)
+  assert.ok(Math.abs(E2.basalCost - cost / config.TERRARIUM_PACE) < 1e-12)
+  assert.equal(E2.speed, speed)
+  set(1)
+  assert.equal(E2.lifespan, life)
 })

@@ -1,6 +1,6 @@
 import { Brain, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
-import { ecology as E, HZ, light, cognition as C } from './config.ts'
+import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
@@ -33,6 +33,8 @@ export type Creature = Point & {
   // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
   stage: string
   vigor: number
+  // Vita massima di questo individuo in secondi (gene della longevità compreso).
+  maxAge: number
   mood: string
 }
 
@@ -191,6 +193,8 @@ export class Simulation {
   // Le uova sono cibo per chi ha cellule carnivore (non della stessa specie).
   eggGrid = new Grid<Egg>()
   eggsEaten = 0
+  // Somma delle età alla morte, per misurare la durata media della vita.
+  lifetimes = 0
   peakGeneration = 1
   peakPopulation = 0
   /** Varietà diventate specie durante la simulazione (i fondatori esclusi). */
@@ -348,6 +352,7 @@ export class Simulation {
       longevity,
       stage: 'Giovane',
       vigor: E.youthVigor,
+      maxAge: 0,
       mood: 'Calma',
       [state]: {
         pushX: 0,
@@ -378,6 +383,7 @@ export class Simulation {
         fleeUntil: 0,
       },
     }
+    animal.maxAge = animal[state].life
     if (mate) {
       // Il costo di una covata copre le cellule effettive e l’involucro.
       animal.energy -= E.cellEnergy * cells.length
@@ -456,7 +462,7 @@ export class Simulation {
   private scavenge(c: Animal) {
     for (const bucket of this.eggGrid.nearby[sector(c)])
       for (const egg of bucket) {
-        if (egg.species === c.species || d2(c, egg) > E.meatRange ** 2) continue
+        if (egg.species === c.species || c.energy >= E.huntBelow || d2(c, egg) > E.meatRange ** 2) continue
         // L'uovo vale ciò che il genitore ha investito: energia e cellule del nascituro.
         const young = this.young.get(egg.id)!
         const energy = Math.max(0, young.energy) + E.cellEnergy * young.genome.length
@@ -800,6 +806,7 @@ export class Simulation {
         const last = this.creatures.pop()!
         if (last !== c) this.creatures[i] = last
         this.deaths++
+        this.lifetimes += c.age
       }
     }
     this.growth += (E.algaePerSecond * (E.minGrowth + light(this.tick) * E.sunBonus)) / HZ
@@ -850,6 +857,7 @@ export class Simulation {
       hatches,
       hybrids,
       eggsEaten,
+      lifetimes,
       bites,
       peakPopulation,
       peakGeneration,
@@ -867,6 +875,7 @@ export class Simulation {
       hatches,
       hybrids,
       eggsEaten,
+      lifetimes,
       bites,
       peakPopulation,
       peakGeneration,
@@ -888,12 +897,25 @@ export class Simulation {
       eggOrder: this.eggGrid.ordered().map((e) => e.id),
       signalOrder: this.signalGrid.ordered(),
       randomState: this.random.getState(),
+      // Ritmo della biologia con cui è stato creato il mondo (terrario o mondo aperto).
+      pace,
     }
   }
   static restore(map: Terrain, data: SavedWorld) {
+    if (data.pace && data.pace !== pace) applyPace(data.pace)
     const sim = new Simulation(map, true)
-    const { creatures, young, foodOrder, animalOrder, remainsOrder, signalOrder, eggOrder, randomState, ...rest } =
-      data
+    const {
+      creatures,
+      young,
+      foodOrder,
+      animalOrder,
+      remainsOrder,
+      signalOrder,
+      eggOrder,
+      randomState,
+      pace: _,
+      ...rest
+    } = data
     Object.assign(sim, rest)
     sim.random.setState(randomState)
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
@@ -906,6 +928,7 @@ export class Simulation {
       animal.longevity ??= 1
       animal.vigor ??= 1
       animal.stage ??= 'Adulta'
+      animal.maxAge ??= internal.life
       internal.upkeep ??= 0
       animal[state] = internal
       sim.assess(animal)
@@ -921,6 +944,7 @@ export class Simulation {
     const eggs = new Map(sim.eggs.map((e) => [e.id, e]))
     for (const id of eggOrder ?? sim.eggs.map((e) => e.id)) sim.eggGrid.add(eggs.get(id)!)
     sim.eggsEaten ??= 0
+    sim.lifetimes ??= 0
     for (const wave of signalOrder) sim.signalGrid.add(wave)
     return sim
   }

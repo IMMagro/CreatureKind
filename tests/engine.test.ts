@@ -5,6 +5,10 @@ import { Terrain, W, H, wrap, delta } from '../src/engine/terrain.ts'
 import { DAY, ecology as E, HZ, light } from '../src/engine/config.ts'
 import { Grid } from '../src/engine/grid.ts'
 import { look } from '../src/engine/brain.ts'
+import { applyPace } from '../src/engine/config.ts'
+
+// Le prove dei meccanismi girano al ritmo della Fase 2 per restare brevi.
+applyPace(1)
 
 const map = new Terrain(85)
 
