@@ -53,6 +53,16 @@ Ogni creatura ha un gene della longevità (da 0,5 a 2) che moltiplica la vita ma
 
 L'uovo si schiude dopo circa il 5% della vita del nascituro. I carnivori di altre specie, quando hanno fame, vedono le uova come cibo e possono mangiarle: l'uovo vale l'energia e le cellule investite dal genitore, il resto diventa carcassa. Il contatore è `eggsEaten`.
 
+## Acqua e terra
+
+Il gene `aquatic` (da 0 a 1) decide come respira e come si muove una creatura. Sotto 0,4 è terrestre: cammina veloce, beve fermandosi in acqua bassa e in acqua profonda annega. Sopra 0,6 è acquatica: nuota veloce, si idrata stando in acqua e sulla terra si secca in fretta. In mezzo è anfibia, discreta ovunque. Il gene si eredita con una piccola mutazione; le stirpi fondatrici sono terrestri, anfibie o acquatiche e nascono nel loro ambiente.
+
+## Vegetazione e clima
+
+Le alghe nascono dai semi dei cespugli vicini (un'alga diventa germoglio dopo 10 secondi biologici e cespuglio dopo 40), dove il terreno è fertile e non troppo affollato; le spore lungo le rive ripopolano le zone vuote e gli erbivori lasciano semi dove passano. Il pascolo impoverisce il terreno (`soil.ts`, caselle di 40 unità), che torna piano alla fertilità naturale del bioma; le carcasse lo concimano. La quantità totale di cibo resta quella del bilancio energetico: la vegetazione decide dove cresce.
+
+Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidità che dipendono da latitudine, acqua vicina, stagione (6 giorni ciascuna), giorno e notte e perturbazioni di passaggio, che portano pioggia o neve. Sotto zero l'acqua bassa ghiaccia: le terrestri la attraversano ma non possono bere, le acquatiche nuotano sotto. Le piante non crescono dove gela e crescono meglio tra 15 e 28 °C con umidità alta. Il freddo costa energia (meno a chi ha riserve e un corpo grande), il caldo fa venire sete. Per la grafica `sim.environment()` restituisce `{ cols, rows, zones, plants }`.
+
 ## Ritmo della vita
 
 `WORLD_PACE` (3) rallenta la biologia rispetto alla Fase 2: metabolismo, sete, crescita del cibo, maturità, vecchiaia, digestione e decomposizione. Movimento, sensi, paura, segnali e ciclo giorno/notte restano in tempo reale. Con 3 la vita media è di circa 6 minuti reali. Un ritmo molto più lento nel mondo aperto fa dilagare i predatori, che si muovono in tempo reale mentre le prede si riproducono piano: le vite di ore restano per il terrario (`TERRARIUM_PACE`, non ancora usato). `applyPace(1)` riporta i valori della Fase 2, e le prove dei meccanismi lo usano.

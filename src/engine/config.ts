@@ -61,6 +61,27 @@ export const ecology = {
   seedDelay: 6,
   maxDropped: 300,
   // Un'alga diventa germoglio e poi cespuglio; solo i cespugli fanno semi.
+  // Clima: temperatura media del mondo, differenza tra fasce calde e fredde,
+  // escursione stagionale e tra giorno e notte (°C). Una stagione dura seasonDays giorni.
+  meanTemperature: 14,
+  latitudeSpread: 9,
+  seasonSpread: 9,
+  daySpread: 3,
+  seasonDays: 6,
+  // Perturbazioni: al massimo maxStorms, ne nasce una con stormChance al secondo.
+  maxStorms: 6,
+  stormChance: 0.05,
+  stormSpeed: 6,
+  stormRadius: 500,
+  stormSeconds: 150,
+  // Sotto freezeAt °C l'acqua bassa ghiaccia: si cammina, non si beve.
+  freezeAt: 0,
+  // Freddo: sotto coldBelow °C si spende energia per scaldarsi (meno con riserve e taglia).
+  coldBelow: 6,
+  coldCost: 0.02,
+  // Caldo: sopra heatAbove °C la sete cresce.
+  heatAbove: 28,
+  heatThirst: 0.05,
   sproutSeconds: 10,
   bushSeconds: 40,
   // Acqua e terra: gene aquatic da 0 (solo terra) a 1 (solo acqua).
@@ -243,6 +264,8 @@ const rateKeys = [
   // Probabilità per incontro: gli incontri sono più frequenti nell'arco di una vita.
   'hybridChance',
   'soilRecovery',
+  'coldCost',
+  'heatThirst',
 ] as const
 const base = structuredClone(ecology)
 export let pace = 1

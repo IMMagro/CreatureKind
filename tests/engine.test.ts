@@ -153,3 +153,34 @@ test('Le alghe nascono soprattutto da cespugli adulti e il mondo resta nel bilan
   assert.ok(sim.storedEnergy() + sim.food.length * E.algaeEnergy <= E.energyBudget)
   assert.ok(before > 0)
 })
+
+test('Il clima cambia con le stagioni, il gelo ferma le piante e ghiaccia l’acqua bassa', async () => {
+  const { Climate, season } = await import('../src/engine/climate.ts')
+  const map = new Terrain(42)
+  const climate = new Climate(map)
+  const random = () => 0.99
+  const summer = (HZ * DAY * E.seasonDays * 4) / 4
+  climate.update(summer, random, () => 0.5)
+  const warm = climate.zones.reduce((a, z) => a + z.temperature, 0)
+  climate.update(3 * summer, random, () => 0.5)
+  const cold = climate.zones.reduce((a, z) => a + z.temperature, 0)
+  assert.ok(season(summer) > 0.99 && season(3 * summer) < -0.99)
+  assert.ok(warm > cold)
+  const frozen = climate.zones.find((z) => z.temperature < 0)!
+  assert.ok(frozen.ice && climate.growth(frozen) === 0)
+  assert.ok(climate.growth({ ...frozen, temperature: 20, humidity: 1 }) === 1)
+})
+
+test('Una terrestre cammina sull’acqua bassa ghiacciata e non può bere', () => {
+  const terrain = new Terrain(2)
+  const sim = new Simulation(terrain)
+  const c = sim.creatures[0]
+  c.aquatic = 0.1
+  c.hydration = 50
+  terrain.tiles.fill(1)
+  for (const z of sim.weather.zones) Object.assign(z, { temperature: -5, ice: true })
+  // L'aggiornamento del clima avviene al secondo: qui si controlla un solo passo.
+  sim.step()
+  assert.ok(c.hydration < 50)
+  assert.notEqual(c.mood, 'Beve')
+})
