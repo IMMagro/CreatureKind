@@ -2,6 +2,7 @@ import { Brain, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
+import { Soil } from './soil.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growthOrder, anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
@@ -54,7 +55,7 @@ type Lineage = {
   aquatic?: number
 }
 export type Remains = Point & { energy: number; initial: number; born: number }
-type Alga = Point & { index: number }
+type Alga = Point & { index: number; born?: number }
 type State = {
   experience: Experience
   escaping: boolean
@@ -79,6 +80,8 @@ type State = {
   matureAt: number
   digestUntil: number
   fleeUntil: number
+  // Tick in cui lascerà il seme di un'alga mangiata (0 = nessuno).
+  seedAt?: number
 }
 // I Symbol non entrano nello structured clone del messaggio dal worker.
 const state = Symbol('metabolism')
@@ -193,6 +196,9 @@ export class Simulation {
   /** Uova nate da due specie diverse (ibridi). */
   hybrids = 0
   climate: Point | null = null
+  soil: Soil
+  // Semi trasportati dagli erbivori: germogliano dove vengono lasciati.
+  dropped: Point[] = []
   private destination: Point | null = null
   tick = 0
   births = 0
@@ -222,6 +228,7 @@ export class Simulation {
 
   constructor(map: Terrain, empty = false) {
     this.map = map
+    this.soil = new Soil(map)
     this.random = rng(map.seed ^ 0x99acdd)
     if (empty) return
     for (let i = 0; i < E.lineages; i++) {
@@ -252,6 +259,8 @@ export class Simulation {
       )
     }
     while (this.food.length < E.maxAlgae) this.grow()
+    // La vegetazione iniziale è già adulta.
+    for (const f of this.food) f.born = -E.bushSeconds * HZ
   }
 
   private suits(p: Point, aquatic: number) {
@@ -444,17 +453,42 @@ export class Simulation {
   }
 
   private addAlga(position: Point) {
-    const alga = { ...position, index: this.food.length }
+    const alga = { ...position, index: this.food.length, born: this.tick }
     this.food.push(alga)
     this.foodGrid.add(alga)
   }
 
+  // Un seme da un cespuglio a caso; un'alga ancora giovane non ne produce.
+  private seed() {
+    const parent = this.pick(this.food)
+    if (this.tick - (parent.born ?? 0) < E.bushSeconds * HZ) return
+    return this.scatter(parent, E.seedRadius)
+  }
+
+  // Ogni unità di crescita prova qualche volta a mettere radici: la quantità di
+  // cibo resta quella del bilancio, la vegetazione decide solo dove nasce.
   private grow() {
-    let p = this.scatter(this.pick(this.map.shore), E.spreadAlgae)
-    // L'acqua profonda riceve meno nutrienti.
-    if (this.map.at(p.x, p.y) === 0) p = this.pick(this.map.shore)
-    if (this.climate && this.random() < E.climateFraction) p = this.scatter(this.climate, E.climateRadius)
-    this.addAlga(p)
+    for (let attempt = 0; attempt < E.seedAttempts; attempt++) {
+      // Spore portate dal vento lungo le rive: riportano la vita dove si è spenta.
+      if (!this.food.length || this.random() < E.sporeChance || attempt === E.seedAttempts - 1) {
+        let p = this.scatter(this.pick(this.map.shore), E.spreadAlgae)
+        if (this.map.at(p.x, p.y) === 0) p = this.pick(this.map.shore)
+        this.addAlga(p)
+        return
+      }
+      // Semi: da un seme lasciato da un erbivoro, dalla zona fertile o da un cespuglio vicino.
+      const p = this.dropped.length
+        ? this.dropped.pop()!
+        : this.climate && this.random() < E.climateFraction
+          ? this.scatter(this.climate, E.climateRadius)
+          : this.seed()
+      if (!p) continue
+      const crowd = this.foodGrid.nearby[sector(p)][4].length
+      if (this.random() < this.soil.at(p.x, p.y) && crowd < E.crowding) {
+        this.addAlga(p)
+        return
+      }
+    }
   }
 
   private eat(c: Animal) {
@@ -471,6 +505,8 @@ export class Simulation {
         }
         this.absorb(c, E.algaeEnergy * (c[state].counts.meat ? E.mixedPlantEfficiency : 1))
         c[state].digestUntil = this.tick + (E.digestionSeconds * HZ) / c[state].guts
+        this.soil.change(f.x, f.y, -E.grazeDepletion)
+        if (this.random() < E.seedDrop) c[state].seedAt = this.tick + Math.round(E.seedDelay * HZ)
         return
       }
     }
@@ -729,6 +765,10 @@ export class Simulation {
       c.pain = Math.min(100, c.pain + damage)
     }
     c.age += 1 / HZ
+    if (s.seedAt && this.tick >= s.seedAt) {
+      s.seedAt = 0
+      if (this.dropped.length < E.maxDropped) this.dropped.push({ x: c.x, y: c.y })
+    }
     const fraction = c.age / s.life
     c.vigor = vigor(fraction)
     c.stage = stage(fraction)
@@ -827,6 +867,8 @@ export class Simulation {
       const fraction = 1 - (this.tick - r.born) / (E.decaySeconds * HZ)
       r.energy = r.initial * Math.max(0, fraction)
       if (fraction <= 0 || r.energy <= 0) {
+        // La carcassa decomposta concima il terreno in proporzione alla sua massa.
+        this.soil.change(r.x, r.y, E.manure * r.initial)
         this.remainsGrid.remove(r)
         this.remains.splice(i, 1)
       }
@@ -845,6 +887,7 @@ export class Simulation {
         this.lifetimes += c.age
       }
     }
+    if (this.tick % HZ === 0) this.soil.recover(E.soilRecovery)
     this.growth += (E.algaePerSecond * (E.minGrowth + light(this.tick) * E.sunBonus)) / HZ
     const limit = this.capacity()
     while (this.growth >= 1) {
@@ -937,6 +980,8 @@ export class Simulation {
       eggOrder: this.eggGrid.ordered().map((e) => e.id),
       signalOrder: this.signalGrid.ordered(),
       randomState: this.random.getState(),
+      soil: this.soil.fertility,
+      dropped: this.dropped,
       // Ritmo della biologia con cui è stato creato il mondo (terrario o mondo aperto).
       pace,
     }
@@ -954,10 +999,13 @@ export class Simulation {
       eggOrder,
       randomState,
       pace: _,
+      soil,
       ...rest
     } = data
     Object.assign(sim, rest)
     sim.random.setState(randomState)
+    if (soil) sim.soil.fertility.set(soil)
+    sim.dropped ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
       Brain.restore(internal.brain)
       if (!internal.experience) {
