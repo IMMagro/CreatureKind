@@ -103,7 +103,8 @@ export const ecology = {
   meatRange: 34,
   reserveCapacity: 22,
   reserveAt: 25,
-  incubation: 8,
+  // La schiusa dura una frazione della vita del nascituro (circa 5%).
+  incubationShare: 0.05,
   matingRange: 149,
   mateReserve: 68,
   mateCost: 30,

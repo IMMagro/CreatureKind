@@ -379,7 +379,11 @@ export class Simulation {
       // Il costo di una covata copre le cellule effettive e l’involucro.
       animal.energy -= E.cellEnergy * cells.length
       const { id, x, y, species, color, parent, father } = animal
-      this.eggs.push({
+      // Le incubazioni hanno durate diverse: la coda resta ordinata per schiusa.
+      const hatch = this.tick + Math.round(HZ * animal[state].life * E.incubationShare)
+      let at = this.eggs.length
+      while (at > 0 && this.eggs[at - 1].hatch > hatch) at--
+      this.eggs.splice(at, 0, {
         id,
         x,
         y,
@@ -388,7 +392,7 @@ export class Simulation {
         parent,
         father,
         born: this.tick,
-        hatch: this.tick + HZ * E.incubation,
+        hatch,
       })
       this.young.set(id, animal)
     } else this.enter(animal)

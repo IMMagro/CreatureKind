@@ -52,7 +52,9 @@ test('Il ripristino durante la cova preserva embrioni, crescita, griglie, cervel
   assert.ok(sim.eggs.length >= 2)
   const egg = sim.eggs[0]
   assert.notEqual(egg.parent, egg.father)
-  assert.equal(egg.hatch - egg.born, HZ * E.incubation)
+  const share = (egg.hatch - egg.born) / HZ / (E.lifespan * E.longevityMax * (1 + E.lifespanVariation))
+  assert.ok(share > 0 && share <= E.incubationShare + 0.01)
+  assert.ok(sim.eggs.every((e, i) => i === 0 || sim.eggs[i - 1].hatch <= e.hatch))
   assert.ok(!sim.creatures.some((c) => c.id === egg.id))
   sim.climateAt(0, 0)
   sim.climateAt(W / 2, 200)
