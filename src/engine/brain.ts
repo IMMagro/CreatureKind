@@ -9,18 +9,28 @@ const rays = [-2, -1, 0, 1, 2].map((i) => ({
   y: Math.sin((i * Math.PI) / 5),
 }))
 
+// La forza dipende dalla morfologia attuale e dalle risorse residue.
+export type Visible = Point & {id?:number,species?:string,power?:number,armed?:boolean}
+export function strength(size:number,jaws:number,shells:number,health:number,energy:number){
+ return (size+E.jawPower*jaws+E.shellPower*shells)*
+ (1-E.strengthWeight*(1-health/100)-E.energyWeight*(1-energy/100))
+}
 export function look(
-  p: Point,
+  p: Visible,
   angle: number,
   range: number,
   map: Terrain,
   food: Grid<Point>,
-  others: Grid<Point>,
+  others: Grid<Visible>,
   inputs: Float32Array,
+  recognize?: (id:number)=>number,
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
   inputs.fill(0, 0, 15)
+  inputs.fill(0,23,33)
+  inputs[39]=0
+  let threat:Visible|undefined,nearest=range*range
   const area = sector(p)
   for (let channel = 0; channel <= 5; channel += 5) {
     for (const bucket of (channel ? others : food).nearby[area]) {
@@ -33,7 +43,19 @@ export function look(
         if (d2 > range * range || forward <= 0) continue
         const lateral = cos * y - sin * x
         const index = Math.abs(lateral) < forward * 0.325 ? 0 : Math.abs(lateral) < forward * 1.376 ? 1 : 2
-        const i = channel + 2 + (lateral < 0 ? -index : index)
+        let base=channel
+        if(channel){
+          const animal:Visible=target
+          if(animal.id&&recognize)inputs[39]=Math.max(inputs[39],recognize(animal.id))
+          if(animal.species!==p.species){
+            if((animal.power??0)<(p.power??0))base=23
+            else if(animal.armed&&(animal.power??0)>(p.power??0)){
+              base=28
+              if(d2<nearest){nearest=d2;threat=animal}
+            }else continue
+          }
+        }
+        const i = base + 2 + (lateral < 0 ? -index : index)
         inputs[i] = Math.max(inputs[i], 1 - Math.sqrt(d2) / range)
       }
     }
@@ -49,17 +71,19 @@ export function look(
       }
     }
   }
+  return threat
 }
 
 // Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
 // verso le uscite. Aggiungere nuove azioni in coda conserva le altre.
 const actions = ['turn', 'speed', 'eat', 'divide', 'bite', 'signal'] as const
-const stride = 24 + actions.length
+const legacyStride=24+actions.length
+const stride=legacyStride+17
 function gaussian(random: () => number) {
   return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
 }
 export class Brain {
-  senses = new Float32Array(23)
+  senses = new Float32Array(40)
   genome: Float32Array
   memory: Float32Array
   outputs = new Float32Array(actions.length)
@@ -76,7 +100,7 @@ export class Brain {
       // l'idratazione è alta, attenuando lo stimolo delle rive.
       E.founderNetwork.forEach((row, n) => {
         if (n >= this.memory.length) return
-        for (const [index, value] of Object.entries(hunter && n === 6 ? E.pursuit : row))
+        for (const [index, value] of Object.entries(n===6 ? (hunter?E.pursuit:E.evade) : row))
           g[n * stride + Number(index)] = value
       })
     }
@@ -87,6 +111,17 @@ export class Brain {
       } else g[j] += gaussian(random) * E.initialSigma
     }
   }
+  static restore(brain:Brain){
+    Object.setPrototypeOf(brain,Brain.prototype)
+    if(brain.senses.length===23){
+      const g=new Float32Array(brain.memory.length*stride)
+      for(let n=0;n<brain.memory.length;n++)g.set(brain.genome.subarray(n*legacyStride,(n+1)*legacyStride),n*stride)
+      const senses=new Float32Array(40)
+      senses.set(brain.senses)
+      brain.senses=senses
+      brain.genome=g
+    }
+  }
   decide() {
     const out = this.outputs,
       g = this.genome
@@ -95,6 +130,7 @@ export class Brain {
       const offset = n * stride
       let sum = g[offset + 23] * this.memory[n]
       for (let i = 0; i < 23; i++) sum += this.senses[i] * g[offset + i]
+      for(let i=23;i<40;i++)sum+=this.senses[i]*g[offset+i+7]
       const h = (this.memory[n] = Math.tanh(sum))
       for (let k = 0; k < out.length; k++) out[k] += h * g[offset + 24 + k]
     }

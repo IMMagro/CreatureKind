@@ -1,10 +1,12 @@
-import { Brain, look } from './brain.ts'
+import { Brain, look, strength } from './brain.ts'
 import { ecology as E, HZ, light } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growthOrder, anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
 export type Creature = Point & {
+  power:number
+  armed:boolean
   id: number
   species: string
   color: number
@@ -224,6 +226,7 @@ export class Simulation {
     const visible = parent ? cells.slice(0, Math.ceil(cells.length * (mate ? E.eggGrowth : 0.5))) : cells
     const animal: Animal = {
       ...position,
+      power:0,armed:false,
       id: this.nextId++,
       angle: this.random() * 2 * Math.PI,
       energy,
@@ -288,6 +291,7 @@ export class Simulation {
   }
 
   private enter(animal: Animal) {
+    this.assess(animal)
     this.creatures.push(animal)
     this.peakGeneration = Math.max(this.peakGeneration, animal.generation)
     this.peakPopulation = Math.max(this.peakPopulation, this.creatures.length)
@@ -416,6 +420,11 @@ export class Simulation {
       }
     return false
   }
+  private assess(c:Animal){
+    const {mouth=0,armor=0}=c[state].counts
+    c.armed=mouth>0
+    c.power=strength(c.cells.length,mouth,armor,c.health,c.energy)
+  }
   private think(c: Animal) {
     const s = c[state],
       brain = s.brain
@@ -509,6 +518,7 @@ export class Simulation {
     const speed = drink || s.sleeping ? 0 : s.speed * (fear ? E.flightSpeed : brain.speed)
     c.energy -= (s.cost + (s.counts.meat && !s.guts ? E.huntMetabolism:0) + (E.movementCost * speed) / E.speed) / HZ
     if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
+    this.assess(c)
     // Sfalsare il pensiero riduce il carico per tick senza alterare la fisica.
     if (!s.sleeping && (this.tick + c.id) % E.thinkEvery === 0) this.think(c)
     c.mood = fear
@@ -671,8 +681,9 @@ export class Simulation {
     Object.assign(sim, rest)
     sim.random.setState(randomState)
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
-      Object.setPrototypeOf(internal.brain, Brain.prototype)
+      Brain.restore(internal.brain)
       animal[state] = internal
+      sim.assess(animal)
       return animal
     }
     sim.creatures = creatures.map(unpack)

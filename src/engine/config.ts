@@ -111,7 +111,11 @@ export const ecology = {
   neuronsPerCell: 4,
   maxNeurons: 24,
   // Indici 0–22 ingressi, 23 ricorrenza, 24–29 sterzo, moto, pasto, divisione, morso e segnale.
-  pursuit: { 5: -1.6, 6: -1, 8: 1, 9: 1.6, 24: 0.85 },
+  jawPower:4, shellPower:2, strengthWeight:.32, energyWeight:.22,
+  minEscapeEnergy:10, escapeMargin:.56, dangerThreshold:.26,
+  // Le colonne da 30 a 46 estendono i vecchi pesi senza riordinare gli assi.
+  pursuit: {30:-1.6,31:-1,33:1,34:1.6,24:.96,25:.18},
+  evade: {35:1,36:1.3,37:.9,38:-1.3,39:-1,24:.46,25:.18},
   founderNetwork: [
     { 0: -1.6, 1: -1, 3: 1, 4: 1.6, 23: 0.14, 24: 1.4 },
     { 10: -1.5, 11: -1, 13: 1, 14: 1.5, 24: 0.18 },
@@ -137,6 +141,18 @@ export const ecology = {
   feedRadius: 65,
   touchRadius: 147,
   fearSeconds: 3,
+} as const
+
+// Memoria episodica individuale. Le distanze sono in unità del mondo.
+export const cognition = {
+  capacity: 6,
+  mergeRadius: 62,
+  recallRadius: 540,
+  initial: { food: 0.48, water: 0.6, danger: 0.65, attacker: 0.7 },
+  reinforcement: 0.11,
+  consolidation: 0.16,
+  retention: 0.65,
+  forgetBelow: 0.12,
 } as const
 
 export const targets={minMeat:.1,maxMeat:.4,minRepro:.15,minPerSpecies:15,maxPerSpecies:40,maxHatchRatio:10} as const
