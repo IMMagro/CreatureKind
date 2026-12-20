@@ -14,12 +14,18 @@ export function delta(x: number, size: number) {
 
 // Mulberry32. Ogni sottosistema ha una sequenza indipendente dal rendering.
 export function rng(seed: number) {
-  return () => {
+  const random = () => {
     seed = (seed + 0x6d2b79f5) | 0
     let x = Math.imul(seed ^ (seed >>> 15), 1 | seed)
     x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x
     return ((x ^ (x >>> 14)) >>> 0) / 4294967296
   }
+  // Lo stato è un intero, indipendente dal numero di fotogrammi renderizzati.
+  random.getState = () => seed
+  random.setState = (value: number) => {
+    seed = value
+  }
+  return random
 }
 
 // Rumore periodico su reticoli sempre più fitti. Il bordo è una normale riva.

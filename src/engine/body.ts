@@ -2,7 +2,18 @@ import { ecology as E } from './config.ts'
 import type { Point } from './terrain.ts'
 export type Kind = keyof typeof E.cellCost
 export type Cell = Point & { type: Kind }
-const organs: Kind[] = ['eye', 'gut', 'brain', 'motor']
+const organs: Kind[] = [
+  'eye',
+  'gut',
+  'brain',
+  'motor',
+  'mouth',
+  'meat',
+  'repro',
+  'armor',
+  'signal',
+  'reserve',
+]
 const directions = [
   [1, 0],
   [0, 1],
@@ -37,7 +48,28 @@ export function founder(random: () => number) {
   ]
   const extras = Math.floor(random() * (E.maxExtras + 1))
   for (let i = 0; i < extras; i++) mutate(cells, random, 0)
+  const add = (type: Kind) => {
+    mutate(cells, random, 0)
+    cells[cells.length - 1].type = type
+  }
+  if (random() < E.predatorChance) {
+    cells[3].type = 'meat'
+    add('mouth')
+  }
+  if (random() < E.eggChance) add('repro')
+  for (const organ of ['armor', 'reserve', 'signal'] as const) if (random() < E.organChance) add(organ)
   return cells
+}
+
+// Una visita per adiacenza consente di esprimere qualunque prefisso
+// del genoma senza lasciare cellule isolate durante la crescita.
+export function growthOrder(body: Cell[]) {
+  const reached = new Set([body[0]])
+  for (const c of reached)
+    for (const d of body) {
+      if (!reached.has(d) && directions.some(([x, y]) => d.x === c.x + x && d.y === c.y + y)) reached.add(d)
+    }
+  return [...reached]
 }
 export function mutate(cells: Cell[], random: () => number, kind = random()) {
   const pick = <T>(a: T[]) => a[Math.floor(random() * a.length)]

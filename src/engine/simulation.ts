@@ -3,12 +3,22 @@ import { ecology as E, HZ, light } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
-import { anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
+import { growthOrder, anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
 export type Creature = Point & {
   id: number
   species: string
   color: number
   cells: Cell[]
+  genome: Cell[]
+  growth: number
+  father: number
+  health: number
+  fatigue: number
+  pain: number
+  fear: number
+  reserve: number
+  biting: boolean
+  origin: string
   parent: number
   generation: number
   energy: number
@@ -22,6 +32,10 @@ type Lineage = { species: string; cells: Cell[]; color: number }
 export type Remains = Point & { energy: number; initial: number; born: number }
 type Alga = Point & { index: number }
 type State = {
+  sleeping: boolean
+  counts: Partial<Record<Kind, number>>
+  biteAt: number
+  signalAt: number
   pushX: number
   pushY: number
   brain: Brain
@@ -39,6 +53,33 @@ type State = {
 const state = Symbol('metabolism')
 type Animal = Creature & { [state]: State }
 
+export type Egg = Point & {
+  id: number
+  born: number
+  hatch: number
+  color: number
+  species: string
+  parent: number
+  father: number
+}
+export type Signal = Point & { id: number; born: number; color: number; strength: number }
+function d2(a: Point, b: Point) {
+  return delta(a.x - b.x, W) ** 2 + delta(a.y - b.y, H) ** 2
+}
+function traits(cells: Cell[]) {
+  const counts: State['counts'] = {}
+  for (const { type } of cells) counts[type] = (counts[type] ?? 0) + 1
+  const { range, thrust } = anatomy(cells)
+  return {
+    counts,
+    sight: range,
+    guts: counts.gut ?? 0,
+    speed:
+      (E.speed * Math.sqrt((thrust * 6) / cells.length) * (counts.meat ? E.huntingSpeed : 1)) /
+      (1 + (counts.armor ?? 0) * E.armorDrag),
+    cost: E.basalCost + cells.reduce((s, c) => s + E.cellCost[c.type], 0),
+  }
+}
 const colors = [0xff72ab, 0x67ffb1, 0xff9a47, 0xa28aff, 0x46d5ff, 0xff6d56, 0xffda49, 0xf58aff]
 const roots = ['Velo', 'Auri', 'Rivi', 'Calo', 'Lumi', 'Melo', 'Ocu', 'Viri', 'Sola', 'Pico', 'Sile', 'Filo']
 const endings = ['poda', 'phora', 'nella', 'mora', 'phyta', 'vora', 'spira', 'forma']
@@ -97,6 +138,14 @@ function nextColor(families: Lineage[], animals: Creature[]) {
 }
 
 export class Simulation {
+  eggs: Egg[] = []
+  private young = new Map<number, Animal>()
+  signals: Signal[] = []
+  private signalGrid = new Grid<Signal>()
+  bites = 0
+  hatches = 0
+  climate: Point | null = null
+  private destination: Point | null = null
   tick = 0
   births = 0
   deaths = 0
@@ -107,16 +156,17 @@ export class Simulation {
   peakGeneration = 1
   peakPopulation = 0
   private map: Terrain
-  private random: () => number
+  private random: ReturnType<typeof rng>
   private foodGrid = new Grid<Alga>()
   private animalGrid = new Grid<Animal>()
   private families: Lineage[] = []
   private nextId = 1
   private growth = 0
 
-  constructor(map: Terrain) {
+  constructor(map: Terrain, empty = false) {
     this.map = map
     this.random = rng(map.seed ^ 0x99acdd)
+    if (empty) return
     for (let i = 0; i < E.lineages; i++) {
       const cells = founder(this.random)
       if (this.families.some((f) => distance(f.cells, cells) === 0)) {
@@ -152,21 +202,25 @@ export class Simulation {
     return lineage
   }
 
-  private mutate(parent: Creature) {
-    const cells = [...parent.cells]
+  private mutate(parent: Creature, mate?: Creature) {
+    // Conserva la struttura materna e incrocia i tipi nei loci omologhi.
+    const cells = parent.genome.map((c) => {
+      const other = mate?.genome.find((d) => c.x === d.x && c.y === d.y)
+      return other && this.random() < 0.5 ? other : c
+    })
     if (this.random() < E.bodyMutation) mutate(cells, this.random)
     return cells
   }
 
-  private spawn(position: Point, energy: number, parent?: Animal) {
+  private spawn(position: Point, energy: number, parent?: Animal, mate?: Animal) {
     let lineage = parent ? parent[state].lineage : this.families[Math.floor(this.random() * E.lineages)]
-    const cells = parent ? this.mutate(parent) : [...lineage.cells]
+    const cells = growthOrder(parent ? this.mutate(parent, mate) : [...lineage.cells])
     if (distance(cells, lineage.cells) >= E.speciesDistance) {
       lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.family(cells)
     }
     const color = lineage.color
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
-    const { range, thrust } = anatomy(cells)
+    const visible = parent ? cells.slice(0, Math.ceil(cells.length / 2)) : cells
     const animal: Animal = {
       ...position,
       id: this.nextId++,
@@ -175,28 +229,62 @@ export class Simulation {
       hydration: parent
         ? parent.hydration
         : E.founderMinHydration + this.random() * (100 - E.founderMinHydration),
-      generation: parent ? parent.generation + 1 : 1,
+      generation: parent ? Math.max(parent.generation, mate?.generation ?? 0) + 1 : 1,
       parent: parent?.id ?? 0,
       species: lineage.species,
       color,
-      cells,
+      cells: visible,
+      genome: cells,
+      growth: parent ? 0.5 : 1,
+      father: mate?.id ?? 0,
+      health: 100,
+      fatigue: 0,
+      pain: 0,
+      fear: 0,
+      reserve: 0,
+      biting: false,
+      origin: parent?.species ?? '',
       age: 0,
       mood: 'Calma',
       [state]: {
         pushX: 0,
         pushY: 0,
-        brain: new Brain(count('brain'), this.random, parent?.[state].brain),
+        brain: new Brain(
+          count('brain'),
+          this.random,
+          parent?.[state].brain,
+          mate?.[state].brain,
+          !!count('meat'),
+        ),
         lineage,
         life: E.lifespan * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
-        cost: E.basalCost + cells.reduce((sum, cell) => sum + E.cellCost[cell.type], 0),
-        speed: E.speed * Math.sqrt(thrust) * Math.sqrt(6 / cells.length),
-        sight: range,
-        guts: count('gut'),
+        ...traits(visible),
+        sleeping: false,
+        biteAt: 0,
+        signalAt: 0,
         matureAt: E.maturity + this.random() * E.maturitySpread,
         digestUntil: 0,
         fleeUntil: 0,
       },
     }
+    if (mate) {
+      const { id, x, y, species, color, parent, father } = animal
+      this.eggs.push({
+        id,
+        x,
+        y,
+        species,
+        color,
+        parent,
+        father,
+        born: this.tick,
+        hatch: this.tick + HZ * E.incubation,
+      })
+      this.young.set(id, animal)
+    } else this.enter(animal)
+  }
+
+  private enter(animal: Animal) {
     this.creatures.push(animal)
     this.peakGeneration = Math.max(this.peakGeneration, animal.generation)
     this.peakPopulation = Math.max(this.peakPopulation, this.creatures.length)
@@ -213,6 +301,7 @@ export class Simulation {
     let p = this.scatter(this.pick(this.map.shore), E.spreadAlgae)
     // L'acqua profonda riceve meno nutrienti.
     if (this.map.at(p.x, p.y) === 0) p = this.pick(this.map.shore)
+    if (this.climate && this.random() < E.climateFraction) p = this.scatter(this.climate, E.climateRadius)
     this.addAlga(p)
   }
 
@@ -228,31 +317,128 @@ export class Simulation {
           last.index = f.index
           this.food[f.index] = last
         }
-        c.energy = Math.min(100, c.energy + E.algaeEnergy)
+        this.absorb(c, E.algaeEnergy)
         c[state].digestUntil = this.tick + (E.digestionSeconds * HZ) / c[state].guts
         return
       }
     }
   }
 
+  private absorb(c: Animal, amount: number) {
+    const available = c.energy + amount
+    c.reserve = Math.min(
+      (c[state].counts.reserve ?? 0) * E.reserveCapacity,
+      c.reserve + Math.max(0, available - 100),
+    )
+    c.energy = Math.min(100, available)
+  }
+  private scavenge(c: Animal) {
+    for (const bucket of this.remainsGrid.nearby[sector(c)])
+      for (const r of bucket) {
+        if (!r.energy || d2(c, r) > E.meatRange ** 2) continue
+        const amount = Math.min(r.energy, E.meatMeal)
+        // Riduci anche la massa di riferimento per evitare che ricompaia al tick successivo.
+        r.initial *= 1 - amount / r.energy
+        r.energy -= amount
+        this.absorb(c, amount)
+        c[state].digestUntil = this.tick + E.digestionSeconds * HZ
+        return
+      }
+  }
+  private bite(c: Animal) {
+    const s = c[state]
+    for (const bucket of this.animalGrid.nearby[sector(c)])
+      for (const prey of bucket) {
+        if (prey.species === c.species || prey.health <= 0 || d2(c, prey) > E.biteReach ** 2) continue
+        const damage = E.biteDamage / (1 + E.armorShield * (prey[state].counts.armor ?? 0))
+        prey.health = Math.max(0, prey.health - damage)
+        prey.pain = Math.min(100, prey.pain + damage)
+        prey[state].fleeUntil = this.tick + E.fearSeconds * HZ
+        prey.angle = Math.atan2(delta(prey.y - c.y, H), delta(prey.x - c.x, W))
+        const meal = Math.min(prey.energy, (damage * E.biteEnergy) / E.biteDamage)
+        prey.energy -= meal
+        this.absorb(c, meal)
+        this.bites++
+        s.biteAt = this.tick + E.biteInterval * HZ
+        c.biting = true
+        return
+      }
+  }
+  private communicate(c: Animal) {
+    const s = c[state],
+      strength = s.brain.outputs[5]
+    let heard = 0
+    for (const bucket of this.signalGrid.nearby[sector(c)])
+      for (const wave of bucket) {
+        if (wave.id === c.id) continue
+        const factor = 1 - Math.sqrt(d2(c, wave)) / E.signalRange
+        if (factor > 0) heard += factor * wave.strength
+      }
+    if (this.tick >= s.signalAt && Math.abs(strength) > E.signalThreshold && c.energy > E.signalCost) {
+      const wave = { id: c.id, x: c.x, y: c.y, color: c.color, strength, born: this.tick }
+      this.signals.push(wave)
+      this.signalGrid.add(wave)
+      s.signalAt = this.tick + E.signalPeriod * HZ
+      c.energy -= E.signalCost
+    }
+    return Math.tanh(heard)
+  }
+  private pair(c: Animal) {
+    if (
+      !c[state].counts.repro ||
+      c.energy < E.mateReserve ||
+      this.creatures.length + this.eggs.length + 2 > E.safetyLimit
+    )
+      return false
+    for (const bucket of this.animalGrid.nearby[sector(c)])
+      for (const other of bucket) {
+        if (
+          c === other ||
+          !other[state].counts.repro ||
+          other.age < other[state].matureAt ||
+          other.energy < E.mateReserve ||
+          other.health <= 0 ||
+          other[state].sleeping
+        )
+          continue
+        if (d2(c, other) > E.matingRange ** 2 || distance(c.genome, other.genome) > E.compatibility) continue
+        for (const p of [c, other]) {
+          p.energy -= E.mateCost
+          p[state].matureAt = p.age + E.recovery
+        }
+        this.spawn(this.scatter(c, E.divisionRadius), E.mateCost - E.birthCost, c, other)
+        this.spawn(this.scatter(other, E.divisionRadius), E.mateCost - E.birthCost, other, c)
+        return true
+      }
+    return false
+  }
   private think(c: Animal) {
     const s = c[state],
       brain = s.brain
     const input = brain.senses
-    if (s.sight) look(c, c.angle, s.sight, this.map, this.foodGrid, this.animalGrid, input)
+    if (s.sight)
+      look(c, c.angle, s.sight, this.map, s.guts ? this.foodGrid : this.remainsGrid, this.animalGrid, input)
     input[15] = c.energy / 100
     input[16] = 1 - c.hydration / 100
-    input[17] = 1 - c.age / s.life
+    input[17] = ((1 - c.age / s.life) * c.health) / 100
     input[18] = brain.speed
     input[19] = this.tick < s.fleeUntil ? 1 : 0
+    input[20] = c.pain / 100
+    input[21] = s.counts.signal ? this.communicate(c) : 0
     brain.decide()
+    if (s.counts.meat && brain.eat && this.tick >= s.digestUntil) {
+      this.scavenge(c)
+      if (s.counts.mouth && brain.outputs[4] > 0 && this.tick >= s.biteAt && this.tick >= s.digestUntil)
+        this.bite(c)
+    }
     if (s.guts && brain.eat && this.tick >= s.digestUntil) this.eat(c)
     if (
       brain.divide &&
       c.energy >= E.divisionReserve &&
       c.age >= s.matureAt &&
-      this.creatures.length < E.safetyLimit
+      this.creatures.length + this.eggs.length < E.safetyLimit
     ) {
+      if (this.pair(c)) return
       c.energy = (c.energy - E.birthCost) / 2
       s.matureAt = c.age + E.recovery
       this.spawn(this.scatter(c, E.divisionRadius), c.energy, c)
@@ -294,27 +480,57 @@ export class Simulation {
     c.age += 1 / HZ
     c.hydration =
       biome === 1 ? Math.min(100, c.hydration + E.drinkPerSecond / HZ) : c.hydration - E.thirstPerSecond / HZ
-    const speed = drink ? 0 : s.speed * (fear ? E.flightSpeed : brain.speed)
+    if (c.growth < 1 && c.energy > E.growthReserve) {
+      c.growth = Math.min(1, c.growth + 0.5 / (HZ * E.growSeconds))
+      const size = Math.ceil(c.genome.length * c.growth)
+      if (size !== c.cells.length) {
+        c.cells = c.genome.slice(0, size)
+        Object.assign(s, traits(c.cells))
+      }
+    }
+    c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
+    c.pain = Math.max(0, c.pain - E.painRecovery / HZ)
+    if (c.health > 0 && !fear) c.health = Math.min(100, c.health + E.healRate / HZ)
+    c.biting = s.biteAt - this.tick > (E.biteInterval - E.biteDuration) * HZ
+    c.fatigue = Math.max(
+      0,
+      Math.min(100, c.fatigue + (s.sleeping ? -E.sleepRecovery : E.fatigueRate * brain.speed) / HZ),
+    )
+    s.sleeping = !fear && (s.sleeping ? c.fatigue > E.wakeAt : c.fatigue >= E.sleepAt)
+    if (c.energy < E.reserveAt && c.reserve > 0) {
+      const amount = Math.min(c.reserve, 100 - c.energy)
+      c.reserve -= amount
+      c.energy += amount
+    }
+    const speed = drink || s.sleeping ? 0 : s.speed * (fear ? E.flightSpeed : brain.speed)
     c.energy -= (s.cost + (E.movementCost * speed) / E.speed) / HZ
-    if (c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
+    if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
     // Sfalsare il pensiero riduce il carico per tick senza alterare la fisica.
-    if ((this.tick + c.id) % E.thinkEvery === 0) this.think(c)
+    if (!s.sleeping && (this.tick + c.id) % E.thinkEvery === 0) this.think(c)
     c.mood = fear
       ? 'Spaventata'
       : drink
         ? 'Beve'
-        : this.tick < s.digestUntil
-          ? 'Si nutre'
-          : c.hydration < E.thirstyAt
-            ? 'Assetata'
-            : c.energy < E.hungryAt
-              ? 'Affamata'
-              : speed < 1
-                ? 'Riposa'
-                : 'Calma'
+        : s.sleeping
+          ? 'Dorme'
+          : c.biting
+            ? 'Morde'
+            : this.tick < s.digestUntil
+              ? 'Si nutre'
+              : c.hydration < E.thirstyAt
+                ? 'Assetata'
+                : c.energy < E.hungryAt
+                  ? 'Affamata'
+                  : s.counts.meat && brain.eat
+                    ? 'In caccia'
+                    : s.counts.repro && c.age >= s.matureAt && c.energy >= E.mateReserve
+                      ? 'In cerca di partner'
+                      : speed < 1
+                        ? 'Riposa'
+                        : 'Calma'
     const before = sector(c)
     if ((this.tick + c.id) % E.thinkEvery === 0) this.separate(c, before)
-    c.angle += (brain.turn * E.turnSpeed) / HZ
+    if (!fear && !s.sleeping) c.angle += (brain.turn * E.turnSpeed) / HZ
     const step = (speed * E.terrainSpeed[biome]) / HZ
     c.x = wrap(c.x + s.pushX + step * Math.cos(c.angle), W)
     c.y = wrap(c.y + s.pushY + step * Math.sin(c.angle), H)
@@ -327,11 +543,27 @@ export class Simulation {
 
   step() {
     this.tick++
+    if (this.destination && this.climate) {
+      const x = delta(this.destination.x - this.climate.x, W),
+        y = delta(this.destination.y - this.climate.y, H)
+      const scale = Math.min(1, E.climateSpeed / (HZ * Math.hypot(x, y)))
+      this.climate.x = wrap(this.climate.x + x * scale, W)
+      this.climate.y = wrap(this.climate.y + y * scale, H)
+    }
+    while (this.signals.length && this.tick - this.signals[0].born >= E.signalLife * HZ)
+      this.signalGrid.remove(this.signals.shift()!)
+    while (this.eggs.length && this.eggs[0].hatch <= this.tick) {
+      const egg = this.eggs.shift()!
+      this.enter(this.young.get(egg.id)!)
+      this.young.delete(egg.id)
+      this.births++
+      this.hatches++
+    }
     for (let i = this.remains.length - 1; i >= 0; i--) {
       const r = this.remains[i]
       const fraction = 1 - (this.tick - r.born) / (E.decaySeconds * HZ)
       r.energy = r.initial * Math.max(0, fraction)
-      if (fraction <= 0) {
+      if (fraction <= 0 || r.energy <= 0) {
         this.remainsGrid.remove(r)
         this.remains.splice(i, 1)
       }
@@ -339,7 +571,7 @@ export class Simulation {
     for (let i = this.creatures.length - 1; i >= 0; i--) {
       const c = this.creatures[i]
       if (!this.advance(c)) {
-        const energy = Math.max(0, c.energy) + E.cellEnergy * c.cells.length
+        const energy = Math.max(0, c.energy) + c.reserve + E.cellEnergy * c.genome.length
         const r = { x: c.x, y: c.y, energy, initial: energy, born: this.tick }
         this.remains.push(r)
         this.remainsGrid.add(r)
@@ -361,7 +593,11 @@ export class Simulation {
   // gradualmente spazio per la ricrescita senza creare nuova energia.
   storedEnergy() {
     return (
-      this.creatures.reduce((sum, c) => sum + c.energy + E.cellEnergy * c.cells.length, 0) +
+      this.creatures.reduce((sum, c) => sum + c.energy + c.reserve + E.cellEnergy * c.genome.length, 0) +
+      this.eggs.reduce((sum, egg) => {
+        const c = this.young.get(egg.id)!
+        return sum + c.energy + E.cellEnergy * c.genome.length
+      }, 0) +
       this.remains.reduce((sum, r) => sum + r.energy, 0)
     )
   }
@@ -370,6 +606,80 @@ export class Simulation {
     return Math.min(E.maxAlgae, Math.floor((E.energyBudget - reserves) / E.algaeEnergy))
   }
 
+  climateAt(x: number, y: number) {
+    this.climate ??= { x, y }
+    this.destination = { x, y }
+    return true
+  }
+  activity(id: number) {
+    const c = this.creatures.find((c) => c.id === id)
+    if (!c) return
+    const { senses, memory, outputs } = c[state].brain
+    return { senses, memory, outputs }
+  }
+  // Salva lo stato privato esplicitamente. Le griglie vanno ricostruite
+  // nello stesso ordine per preservare la scelta del primo vicino.
+  exportState() {
+    const pack = (c: Animal) => ({ animal: c, internal: c[state] })
+    const {
+      tick,
+      births,
+      deaths,
+      hatches,
+      bites,
+      peakPopulation,
+      peakGeneration,
+      food,
+      remains,
+      eggs,
+      signals,
+      climate,
+    } = this
+    return {
+      tick,
+      births,
+      deaths,
+      hatches,
+      bites,
+      peakPopulation,
+      peakGeneration,
+      food,
+      remains,
+      eggs,
+      signals,
+      climate,
+      creatures: this.creatures.map(pack),
+      young: [...this.young.values()].map(pack),
+      families: this.families,
+      nextId: this.nextId,
+      growth: this.growth,
+      destination: this.destination,
+      foodOrder: this.foodGrid.ordered(),
+      animalOrder: this.animalGrid.ordered().map((c) => c.id),
+      remainsOrder: this.remainsGrid.ordered(),
+      signalOrder: this.signalGrid.ordered(),
+      randomState: this.random.getState(),
+    }
+  }
+  static restore(map: Terrain, data: SavedWorld) {
+    const sim = new Simulation(map, true)
+    const { creatures, young, foodOrder, animalOrder, remainsOrder, signalOrder, randomState, ...rest } = data
+    Object.assign(sim, rest)
+    sim.random.setState(randomState)
+    const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
+      Object.setPrototypeOf(internal.brain, Brain.prototype)
+      animal[state] = internal
+      return animal
+    }
+    sim.creatures = creatures.map(unpack)
+    for (const c of young.map(unpack)) sim.young.set(c.id, c)
+    const byId = new Map(sim.creatures.map((c) => [c.id, c]))
+    for (const id of animalOrder) sim.animalGrid.add(byId.get(id)!)
+    for (const item of foodOrder) sim.foodGrid.add(item)
+    for (const item of remainsOrder) sim.remainsGrid.add(item)
+    for (const wave of signalOrder) sim.signalGrid.add(wave)
+    return sim
+  }
   feed(x: number, y: number) {
     // A capienza raggiunta il gesto sposta alghe esistenti senza creare energia.
     const limit = this.capacity()
@@ -404,7 +714,7 @@ export class Simulation {
 
   seedAt(x: number, y: number) {
     if (
-      this.creatures.length >= E.safetyLimit ||
+      this.creatures.length + this.eggs.length >= E.safetyLimit ||
       this.capacity(E.seedEnergy + E.cellEnergy * E.maxCells) < this.food.length
     )
       return false
@@ -412,3 +722,5 @@ export class Simulation {
     return true
   }
 }
+
+export type SavedWorld = ReturnType<Simulation['exportState']>

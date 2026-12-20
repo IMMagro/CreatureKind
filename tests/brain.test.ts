@@ -15,5 +15,5 @@ test('La rete cresce e si riduce conservando le connessioni comuni', () => {
   assert.ok(a.turn < 0)
   a.genome.fill(0)
   a.decide()
-  assert.deepEqual([...a.outputs], [0, 0, 0, 0])
+  assert.deepEqual([...a.outputs], [0, 0, 0, 0, 0, 0])
 })

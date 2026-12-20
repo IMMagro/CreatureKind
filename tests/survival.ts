@@ -24,6 +24,8 @@ for (const seed of [42, 20261220, 817]) {
   }
   const generation = sim.peakGeneration
   assert.ok(generation > 1)
+  assert.ok(sim.bites > 0, 'Nessuna predazione osservata')
+  assert.ok(sim.hatches > 0, 'Nessuna schiusa osservata')
   assert.ok(sim.creatures.every((c) => c.parent > 0))
   console.log({
     seed,
@@ -33,6 +35,8 @@ for (const seed of [42, 20261220, 817]) {
     final: sim.creatures.length,
     generation,
     species: new Set(sim.creatures.map((c) => c.species)).size,
+    bites: sim.bites,
+    hatches: sim.hatches,
     births: sim.births,
     deaths: sim.deaths,
   })

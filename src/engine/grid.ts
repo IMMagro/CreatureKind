@@ -24,6 +24,10 @@ export class Grid<T extends Point> {
     return adjacent
   })
 
+  // L'ordine interno decide quale preda vicina viene incontrata per prima.
+  ordered() {
+    return this.buckets.flat()
+  }
   add(p: T) {
     this.buckets[sector(p)].push(p)
   }

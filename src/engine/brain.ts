@@ -53,7 +53,7 @@ export function look(
 
 // Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
 // verso le uscite. Aggiungere nuove azioni in coda conserva le altre.
-const actions = ['turn', 'speed', 'eat', 'divide'] as const
+const actions = ['turn', 'speed', 'eat', 'divide', 'bite', 'signal'] as const
 const stride = 24 + actions.length
 function gaussian(random: () => number) {
   return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
@@ -67,7 +67,7 @@ export class Brain {
   speed = 0
   eat = false
   divide = false
-  constructor(count: number, random: () => number, parent?: Brain) {
+  constructor(count: number, random: () => number, parent?: Brain, mate?: Brain, hunter = false) {
     this.senses[22] = 1
     this.memory = new Float32Array(Math.min(E.maxNeurons, E.neuronsPerCell * (1 + count)))
     const g = (this.genome = new Float32Array(this.memory.length * stride))
@@ -76,12 +76,14 @@ export class Brain {
       // l'idratazione è alta, attenuando lo stimolo delle rive.
       E.founderNetwork.forEach((row, n) => {
         if (n >= this.memory.length) return
-        for (const [index, value] of Object.entries(row)) g[n * stride + Number(index)] = value
+        for (const [index, value] of Object.entries(hunter && n === 6 ? E.pursuit : row))
+          g[n * stride + Number(index)] = value
       })
     }
     for (let j = 0; j < g.length; j++) {
       if (parent && j < parent.genome.length) {
-        g[j] = parent.genome[j] + (random() < E.weightMutation ? gaussian(random) * E.weightSigma : 0)
+        const source = mate && j < mate.genome.length && random() < 0.5 ? mate : parent
+        g[j] = source.genome[j] + (random() < E.weightMutation ? gaussian(random) * E.weightSigma : 0)
       } else g[j] += gaussian(random) * E.initialSigma
     }
   }

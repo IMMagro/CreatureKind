@@ -1,0 +1,75 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Simulation } from '../src/engine/simulation.ts'
+import { Terrain, W, delta } from '../src/engine/terrain.ts'
+import { ecology as E, HZ } from '../src/engine/config.ts'
+import { connected } from '../src/engine/body.ts'
+
+const terrain = new Terrain(42)
+
+test('La zona fertile attraversa la cucitura del mondo per la via più breve', () => {
+  const sim = new Simulation(terrain)
+  sim.climateAt(W - 10, 500)
+  sim.climateAt(20, 500)
+  sim.step()
+  assert.equal(delta(sim.climate!.x - (W - 10), W), E.climateSpeed / HZ)
+  for (let i = 0; i < HZ; i++) sim.step()
+  assert.deepEqual(sim.climate, { x: 20, y: 500 })
+})
+
+test('I fondatori usano organi, segnali, riserve e ciclo di sonno', () => {
+  const sim = new Simulation(terrain)
+  assert.deepEqual(
+    new Set(sim.creatures.flatMap((c) => c.cells.map((v) => v.type))),
+    new Set(Object.keys(E.cellCost)),
+  )
+  let heard = false,
+    asleep = false,
+    hurt = false,
+    charged = false
+  for (let i = 0; i < 100 * HZ; i++) {
+    sim.step()
+    if (i % HZ) continue
+    for (const c of sim.creatures) {
+      if (!heard && c.cells.some((v) => v.type === 'signal')) heard = !!sim.activity(c.id)?.senses[21]
+      if (c.mood === 'Dorme') asleep = true
+      if (c.pain > 0 && c.health < 100 && c.fear > 0) hurt = true
+      if (c.reserve > 0) {
+        charged = true
+        assert.ok(c.reserve <= E.reserveCapacity * c.cells.filter((v) => v.type === 'reserve').length)
+      }
+    }
+  }
+  assert.ok(sim.bites > 0 && hurt)
+  assert.ok(heard)
+  assert.ok(asleep)
+  assert.ok(charged)
+})
+
+test('Il ripristino durante la cova preserva embrioni, crescita, griglie, cervelli e generatore', () => {
+  const sim = new Simulation(terrain)
+  while (sim.eggs.length === 0 && sim.tick < HZ * 180) sim.step()
+  assert.ok(sim.eggs.length >= 2)
+  const egg = sim.eggs[0]
+  assert.notEqual(egg.parent, egg.father)
+  assert.equal(egg.hatch - egg.born, HZ * E.incubation)
+  assert.ok(!sim.creatures.some((c) => c.id === egg.id))
+  sim.climateAt(0, 0)
+  sim.climateAt(W / 2, 200)
+  const restored = Simulation.restore(terrain, structuredClone(sim.exportState()))
+  for (const world of [sim, restored]) {
+    while (world.tick < egg.hatch) world.step()
+    const child = world.creatures.find((c) => c.id === egg.id)
+    assert.ok(child)
+    assert.equal(child.parent, egg.parent)
+    assert.equal(child.father, egg.father)
+    assert.ok(child.growth >= 0.5 && child.growth < 1)
+    assert.ok(connected(child.cells))
+    const initial = child.growth
+    for (let i = 0; i < HZ; i++) world.step()
+    assert.ok(child.growth > initial)
+    assert.ok(connected(child.cells))
+    assert.ok(world.storedEnergy() + world.food.length * E.algaeEnergy <= E.energyBudget)
+  }
+  assert.deepEqual(structuredClone(sim.exportState()), structuredClone(restored.exportState()))
+})
