@@ -1,6 +1,7 @@
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
+import { adaptationArt, drawTraits, type Adaptations } from './adaptations.ts'
 
 const tones = {
   k: '#141a31',
@@ -94,6 +95,17 @@ kpffpfvk
  kwwswk
 kwwwwwsk
 kwsssssk
+kwsssssk
+kswwssik
+ ksiidk
+  kkkk`,
+  crack: `
+   kk
+  kwwk
+ kwwwwk
+ kwwkwk
+kwwwkwsk
+kwsskssk
 kwsssssk
 kswwssik
  ksiidk
@@ -236,6 +248,66 @@ const moodColor: Record<string, number> = {
 }
 
 type Appearance = Pick<Creature, 'cells' | 'color'> & Partial<Creature>
+
+const mix = (a: number, b: number, t: number) => {
+  let out = 0
+  for (let shift = 16; shift >= 0; shift -= 8) {
+    const u = (a >> shift) & 255,
+      v = (b >> shift) & 255
+    out |= Math.round(u + (v - u) * t) << shift
+  }
+  return out
+}
+// Allontana (k > 1) o avvicina (k < 1) ogni canale alla luminosità media.
+const saturate = (color: number, k: number) => {
+  const r = color >> 16,
+    g = (color >> 8) & 255,
+    b = color & 255
+  const luma = 0.3 * r + 0.59 * g + 0.11 * b
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(luma + (v - luma) * k)))
+  return (ch(r) << 16) | (ch(g) << 8) | ch(b)
+}
+const grey = [0xd3d9de, 0x8d97a3, 0xb4bcc5]
+
+// L'età si legge dal colore: i giovani hanno la membrana chiara e accesa, gli
+// anziani sbiadiscono, si coprono di pixel grigi e rallentano con il vigore.
+// Il ritmo procede a gradini perché la fase dell'animazione non salti.
+export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
+  const vigor = c.vigor ?? 1
+  if (c.stage === 'Giovane') {
+    const t = Math.min(1, Math.max(0, (1 - vigor) / 0.3))
+    return {
+      membrane: mix(saturate(c.color, 1 + 0.4 * t), 0xffffff, 0.16 + 0.22 * t),
+      tint: 0xffffff,
+      tail: [0xffb14e, 0xfff29a],
+      fin: [0x4fd9f2, 0xd4fbff],
+      rate: 1.25,
+      specks: 0,
+      young: true,
+    }
+  }
+  if (c.stage === 'Anziana') {
+    const t = Math.min(1, Math.max(0, (1 - vigor) / 0.45))
+    return {
+      membrane: mix(saturate(c.color, 1 - 0.7 * t), 0x8e96a3, 0.12 + 0.2 * t),
+      tint: mix(0xffffff, 0xb3b7c4, 0.35 + 0.65 * t),
+      tail: [mix(0xff9637, 0x9a8f86, 0.3 + 0.5 * t), mix(0xffe969, 0xc9c4b1, 0.3 + 0.5 * t)],
+      fin: [mix(0x2fb7d9, 0x8b98a3, 0.3 + 0.5 * t), mix(0xa9f3ff, 0xc3cbd1, 0.3 + 0.5 * t)],
+      rate: Math.max(0.4, Math.ceil(vigor * 5) / 5),
+      specks: 1 + Math.round(t * 2),
+      young: false,
+    }
+  }
+  return {
+    membrane: c.color,
+    tint: 0xffffff,
+    tail: [0xff9637, 0xffe969],
+    fin: [0x2fb7d9, 0xa9f3ff],
+    rate: 1,
+    specks: 0,
+    young: false,
+  }
+}
 export function drawCreature(
   draw: Draw,
   c: Appearance,
@@ -244,15 +316,21 @@ export function drawCreature(
   z: number,
   seconds: number,
   portrait = false,
+  wet = false,
 ) {
   const { mood = 'Calma', id = 1, angle = 0 } = c
   const sleeping = mood === 'Dorme'
-  const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) + id
+  const look = lifeLook(c)
+  // Adattamento all'ambiente delle cellule motorie: pinna per le acquatiche, zampe
+  // per le terrestri; le anfibie cambiano secondo dove si trovano.
+  const aquatic = (c as { aquatic?: number }).aquatic
+  const limb = aquatic === undefined ? 'tail' : aquatic > 0.6 || (aquatic >= 0.4 && wet) ? 'fin' : 'legs'
+  const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
     draw('far', x, y, scale)
-    draw('disc', x, y, scale / 3, c.color)
-    draw('pixel', x + scale, y - scale, scale)
+    draw('disc', x, y, scale / 3, look.membrane)
+    draw('pixel', x + scale, y - scale, scale, look.specks ? 0xc4cbd2 : 0xffffff)
     return
   }
   z *= c.growth ?? 1
@@ -268,26 +346,75 @@ export function drawCreature(
   for (const p of parts) {
     draw('outline', p.x, p.y + 2 * z, z, 0x07121b, 0.46)
     if (p.key !== 'motor') continue
+    const step = Math.floor(phase * 2)
+    // Punto a `back` pixel dietro la cellula e `side` pixel di lato, ruotato con il corpo.
+    const spot = (back: number, side: number, size: number, color: number) =>
+      draw(
+        'pixel',
+        p.x - Math.round(back * cos + side * sin) * z,
+        p.y - Math.round(back * sin - side * cos) * z,
+        size * z,
+        color,
+      )
     for (const border of [true, false]) {
-      for (let i = 11; i > 4; i--) {
-        const wave = Math.sin(i * 0.49 + Math.floor(phase * 2) * 0.5) * i * 0.19
-        const tx = p.x - Math.round(i * cos + wave * sin) * z,
-          ty = p.y - Math.round(i * sin - wave * cos) * z
-        draw('pixel', tx, ty, (border ? 3.5 : 2) * z, border ? 0x171933 : i < 8 ? 0xff9637 : 0xffe969)
-      }
+      if (limb === 'fin') {
+        // Pinna caudale: un gambo corto che si apre a ventaglio e ondeggia.
+        const sway = Math.sin(step * 0.5) * 1.6
+        for (let i = 10; i > 4; i--) {
+          const bend = (sway * (i - 4)) / 6
+          const spread = i < 8 ? 0 : i - 7
+          for (const side of spread ? [-spread, 0, spread] : [0])
+            spot(i, bend + side * 1.3, border ? 3.5 : 2, border ? 0x171933 : look.fin[i < 8 ? 0 : 1])
+        }
+      } else if (limb === 'legs') {
+        // Due zampe divaricate all'indietro che spingono a passi alterni.
+        for (const side of [-1, 1]) {
+          const stride = (step + (side > 0 ? 1 : 0)) % 2 ? 1.5 : -0.5
+          for (let i = 0; i < 4; i++)
+            spot(
+              5 + i * 1.3 + (stride * i) / 3,
+              side * (3 + i * 1.7),
+              border ? 3.5 : 2,
+              border ? 0x171933 : look.tail[i < 3 ? 0 : 1],
+            )
+        }
+      } else
+        for (let i = 11; i > 4; i--) {
+          const wave = Math.sin(i * 0.49 + step * 0.5) * i * 0.19
+          spot(i, wave, border ? 3.5 : 2, border ? 0x171933 : look.tail[i < 8 ? 0 : 1])
+        }
     }
   }
   for (const p of parts) draw('outline', p.x, p.y, z)
   const pulse = Math.sin(phase) > 0.52
   const capacity = c.cells.filter((cell) => cell.type === 'reserve').length * ecology.reserveCapacity
-  for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), c.color)
+  for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), look.membrane)
+  // Riflesso chiaro sulla membrana tenera dei giovani.
+  if (look.young)
+    for (const p of parts) {
+      draw('pixel', p.x - 3 * z, p.y - 4 * z, z, 0xffffff, 0.85)
+      draw('pixel', p.x - 4 * z, p.y - 3 * z, z, 0xffffff, 0.55)
+    }
+  // Pixel grigi fissi sulla membrana degli anziani, in punti che dipendono dall'individuo.
+  for (let n = 0; n < look.specks; n++)
+    parts.forEach((p, i) => {
+      const spot = (id * 7 + i * 5 + n * 3) % 12
+      const a = (spot * Math.PI) / 6
+      draw(
+        'pixel',
+        p.x + Math.round(Math.cos(a) * 4) * z,
+        p.y + Math.round(Math.sin(a) * 4) * z,
+        z,
+        grey[(i + n) % 3],
+      )
+    })
   for (const p of parts) {
     if (p.key === 'eye') continue
     if (p.key === 'mouth') {
       const reach = c.biting ? 2 * z : 0
       const direction = Math.round((angle * 2) / Math.PI) & 3
       const jaw = (c.biting ? 'bite' : 'mouth') + (direction || '')
-      draw(jaw, p.x + cos * reach, p.y + sin * reach, z * (c.biting ? 1.16 : 0.91))
+      draw(jaw, p.x + cos * reach, p.y + sin * reach, z * (c.biting ? 1.16 : 0.91), look.tint)
       continue
     }
     const scale =
@@ -298,17 +425,68 @@ export function drawCreature(
           : p.key === 'core'
             ? 1
             : 0.8
-    draw(p.key, p.x, p.y, z * scale)
+    draw(p.key, p.x, p.y, z * scale, look.tint)
     if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? (moodColor[mood] ?? c.color) : c.color)
   }
   for (const p of parts)
     if (p.key === 'eye') {
       if (sleeping || (seconds + id * 0.87) % 4.5 < 0.16) draw('blink', p.x, p.y, z)
       else {
-        draw('eye', p.x, p.y, z)
+        draw('eye', p.x, p.y, z, look.tint)
         draw('pupil', p.x + Math.round(cos) * z, p.y + Math.round(sin) * z, z)
       }
     }
+  // Segni dei tratti (spine, veleno, malattia, parassiti, corteggiamento, semi):
+  // compaiono da soli quando il motore mette questi campi sulla creatura.
+  const traits = c as Adaptations
+  if (
+    traits.spines ||
+    traits.sick ||
+    traits.parasite ||
+    traits.venom ||
+    traits.courting ||
+    traits.carryingSeed
+  ) {
+    // Attorno al centro del corpo, non al nucleo: i segni restano sul bordo di ogni forma.
+    const cx = parts.reduce((sum, p) => sum + p.x, 0) / parts.length,
+      cy = parts.reduce((sum, p) => sum + p.y, 0) / parts.length
+    const span = parts.reduce((max, p) => Math.max(max, Math.hypot(p.x - cx, p.y - cy) / z), 0) + 6
+    drawTraits(draw, traits, cx, cy, z, seconds, span)
+  }
+}
+
+// Stessa interfaccia di disegno della scena, ma su un canvas 2D.
+export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
+  return (key, x, y, scale, color = 0xffffff, alpha = 1) => {
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = '#' + color.toString(16).padStart(6, '0')
+    if (key === 'pixel')
+      ctx.fillRect(Math.round(x - scale / 2), Math.round(y - scale / 2), Math.ceil(scale), Math.ceil(scale))
+    else if (key === 'disc') {
+      // Maschera pixelata della membrana.
+      for (let j = 0; j < 12; j++) {
+        const pad = [4, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 4][j]
+        ctx.fillRect(
+          Math.round(x + (pad - 6) * scale),
+          Math.round(y + (j - 6) * scale),
+          Math.ceil((12 - 2 * pad) * scale),
+          Math.ceil(scale),
+        )
+      }
+    } else {
+      const img = art[key] ?? adaptationArt[key],
+        w = Math.round(img.width * scale),
+        h = Math.round(img.height * scale)
+      // Le tinte grigie degli organelli anziani diventano un filtro sul canvas.
+      const faded = color !== 0xffffff && key !== 'outline'
+      if (faded) {
+        const f = Math.min(1, (255 - (color & 255)) / 59)
+        ctx.filter = `saturate(${100 - 55 * f}%) brightness(${100 - 14 * f}%)`
+      }
+      ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
+      if (faded) ctx.filter = 'none'
+    }
+  }
 }
 
 // Il ritratto usa la stessa sequenza di sprite della scena. Misuriamo il corpo
@@ -333,37 +511,7 @@ export function drawPortrait(canvas: HTMLCanvasElement, c: Appearance, seconds =
   const z = Math.min(canvas.width / (right - left), canvas.height / (bottom - top))
   const x = (canvas.width - (left + right) * z * (c.growth ?? 1)) / 2,
     y = (canvas.height - (top + bottom) * z * (c.growth ?? 1)) / 2
-  drawCreature(
-    (key, x, y, scale, color = 0xffffff, alpha = 1) => {
-      ctx.globalAlpha = alpha
-      ctx.fillStyle = '#' + color.toString(16).padStart(6, '0')
-      if (key === 'pixel')
-        ctx.fillRect(Math.round(x - scale / 2), Math.round(y - scale / 2), Math.ceil(scale), Math.ceil(scale))
-      else if (key === 'disc') {
-        // Maschera pixelata della membrana.
-        for (let j = 0; j < 12; j++) {
-          const pad = [4, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 4][j]
-          ctx.fillRect(
-            Math.round(x + (pad - 6) * scale),
-            Math.round(y + (j - 6) * scale),
-            Math.ceil((12 - 2 * pad) * scale),
-            Math.ceil(scale),
-          )
-        }
-      } else {
-        const img = art[key],
-          w = Math.round(img.width * scale),
-          h = Math.round(img.height * scale)
-        ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
-      }
-    },
-    { ...c, angle: 0 },
-    x,
-    y,
-    z,
-    seconds,
-    true,
-  )
+  drawCreature(canvasDraw(ctx), { ...c, angle: 0 }, x, y, z, seconds, true)
   if (silhouette) {
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-in'

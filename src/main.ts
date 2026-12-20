@@ -2,16 +2,21 @@ import '@fontsource/jersey-10/latin.css'
 import '@fontsource-variable/nunito-sans'
 import './style.css'
 import { Terrain } from './engine/terrain.ts'
-import { DAY, HZ, light, ecology } from './engine/config.ts'
+import { DAY, HZ, light } from './engine/config.ts'
+import { seasonName } from './engine/climate.ts'
 import type { Creature } from './engine/simulation.ts'
 import type { Command, Snapshot, Speed, Tool } from './protocol.ts'
+import { createPlayer, left, price, refusal, refusals, rules, wait } from './player.ts'
+import { terrarium } from './view/terrarium.ts'
+import { clearTree, drawTree, onTree } from './view/tree.ts'
 import { Scene } from './view/scene.ts'
 import { inspect } from './view/inspector.ts'
+import { inspectEgg } from './view/eggcard.ts'
 import { codex } from './view/codex.ts'
 import type { Catalog } from './catalog.ts'
 import { recentSeeds } from './storage.ts'
 import type { Reply } from './protocol.ts'
-import { icons, icon } from './view/icons.ts'
+import { icons, icon, cursor } from './view/icons.ts'
 import { navigation } from './view/controls.ts'
 import { Ambience } from './view/audio.ts'
 
@@ -64,6 +69,9 @@ $('#study').onclick = () => {
   if (known(c)) openBook(c.species)
   else send({ study: c.species, observer: observer.value.trim() || 'Naturalista locale' })
 }
+// Con ?dev la pagina espone scena e ultimo fotogramma, per prove e catture di schermo.
+const dev = new URLSearchParams(location.search).has('dev')
+if (dev) Object.assign(window, { ck: { scene, frame: () => frame } })
 const home = { x: 0, y: 0 }
 let frame: Snapshot,
   speed: Speed = 1,
@@ -71,9 +79,17 @@ let frame: Snapshot,
   tool: Tool = 'observe'
 let panel = '',
   messageTimer = 0
-const cooldown = ecology.cooldownSeconds
-const until: Record<Tool, number> = { observe: 0, feed: 0, touch: 0, seed: 0, climate: 0 }
-let actionPoint = { x: 0, y: 0 }
+let player = createPlayer()
+// Radice dell'albero genealogico mostrato nella scheda (di norma la creatura scelta).
+let treeRoot = 0,
+  treeAsked = 0
+let netBusy = false
+// Raggio del cerchio di mira del retino, in pixel.
+const AIM = 64
+const aim = $('#aim')
+aim.style.width = aim.style.height = 2 * AIM + 'px'
+let pointer = { x: -1, y: -1 }
+$('#world').style.setProperty('--net', cursor('net'))
 function toast(text: string) {
   write('output', text)
   $('output').hidden = false
@@ -86,7 +102,10 @@ function show(next = '') {
   $('aside').scrollTop = 0
   all('aside section').forEach((el) => (el.hidden = el.id !== next))
   if (next === 'settings') void listWorlds()
+  if (next !== 'eggCard') scene.egg = 0
   if (next !== 'inspect') {
+    treeRoot = 0
+    clearTree()
     if (cam.selected) send({ focus: 0 })
     cam.selected = 0
     cam.follow = false
@@ -95,6 +114,8 @@ function show(next = '') {
 }
 function selectTool(t: Tool) {
   tool = t
+  scene.reach = t === 'net' ? AIM : 0
+  aim.hidden = t !== 'net' || pointer.x < 0
   show()
   $('#world').dataset.tool = t
   all('[data-tool]').forEach((el) => {
@@ -102,27 +123,47 @@ function selectTool(t: Tool) {
     el.setAttribute('aria-pressed', String(el.dataset.tool === t))
   })
 }
+function population(species: string) {
+  let n = 0
+  for (const c of frame.creatures) if (c.species === species) n++
+  return n
+}
+// Che cosa c'è sotto il puntatore: una creatura, altrimenti un uovo.
+function targetAt(x: number, y: number) {
+  const c = frame.creatures.find((c) => c.id === scene.hit(x, y))
+  if (c) return { kind: 'creature' as const, id: c.id, species: c.species, point: c }
+  const egg = frame.eggs.find((e) => e.id === scene.hitEgg(x, y))
+  if (egg) return { kind: 'egg' as const, id: egg.id, species: egg.species, point: egg }
+}
 function click(x: number, y: number) {
-  if (tool === 'observe') {
-    const id = scene.hit(x, y)
-    if (!id) {
-      show()
-      return
-    }
-    const c = frame.creatures.find((c) => c.id === id)
-    if (!c) return
-    cam.selected = id
-    cam.follow = false
-    show('inspect')
-    send({ focus: id })
-    inspect(c, frame, known(c), false, scene.rays)
-    audio.ping()
-  } else {
-    if (until[tool] > performance.now()) return toast('Strumento in ricarica')
+  const target = targetAt(x, y)
+  if (tool === 'net') {
+    if (!target) return toast('Punta il retino su una creatura o su un uovo')
+    const reason = refusal(player, target.kind, population(target.species), Date.now())
+    if (reason) return toast(refusals[reason])
+    if (netBusy) return
+    netBusy = true
     show()
-    actionPoint = cam.world(x, y)
-    send({ tool, ...actionPoint })
+    send({ net: target.kind, id: target.id })
+    return
   }
+  if (!target) return show()
+  if (target.kind === 'egg') {
+    show('eggCard')
+    scene.egg = target.id
+    inspectEgg(target.point, frame.tick)
+    audio.ping()
+  } else select(target.point)
+}
+function select(c: Creature) {
+  cam.selected = c.id
+  cam.follow = false
+  show('inspect')
+  treeRoot = c.id
+  treeAsked = 0
+  send({ focus: c.id })
+  inspect(c, frame, known(c), false, scene.rays)
+  audio.ping()
 }
 function setSpeed(next: Speed, notify = true) {
   speed = next
@@ -136,10 +177,55 @@ function setSpeed(next: Speed, notify = true) {
   all('[data-speed]').forEach((el) => el.classList.toggle('active', Number(el.dataset.speed) === speed))
 }
 
+// Pulsante del retino: costo, catture rimaste oggi e barra di ricarica.
+function netButton(now = Date.now()) {
+  write('#netCost', rules.creature)
+  const remaining = left(player, now)
+  const pips = $('#netLeft')
+  if (pips.childElementCount !== rules.daily)
+    pips.replaceChildren(...Array.from({ length: rules.daily }, () => document.createElement('i')))
+  Array.from(pips.children).forEach((pip, i) => pip.classList.toggle('on', i < remaining))
+  pips.title = 'Catture rimaste oggi: ' + remaining + ' su ' + rules.daily
+  $('#net').classList.toggle('spent', remaining <= 0 || player.terrarium.length >= rules.capacity)
+  write('#credits', player.credits)
+  write('#tankCount', player.terrarium.length + '/' + rules.capacity)
+  $('#tank').classList.toggle('full', player.terrarium.length > 0)
+}
 function update(s: Snapshot) {
   const prev = frame
   frame = s
+  if (s.caught?.ok) scene.taken.add(s.caught.id)
   scene.accept(s, map)
+  if (s.player) {
+    player = s.player
+    netButton()
+    terrarium.update(player, s.tick)
+  }
+  if (s.caught) {
+    netBusy = false
+    const { ok, kind, reason, captive } = s.caught
+    if (ok && captive) {
+      scene.flash(captive, captive.color, 'net')
+      audio.chime('study', 1)
+      toast(kind === 'egg' ? 'Uovo raccolto: è nel tuo terrario (T)' : 'Catturata: è nel tuo terrario (T)')
+      selectTool('observe')
+    } else
+      toast(
+        reason === 'gone'
+          ? 'Troppo tardi: non c’è più.'
+          : reason === 'unsupported'
+            ? 'Il retino non è ancora collegato al mondo.'
+            : refusals[reason || 'cooldown'],
+      )
+  }
+  if (s.released) {
+    if (s.released.ok) {
+      terrarium.close()
+      scene.flash(cam, 0xa3ffbb)
+      toast(s.released.kind === 'egg' ? 'Uovo rimesso nel mondo.' : 'Liberata nel mondo: buona fortuna.')
+    } else toast('Qui il mondo non ha spazio o energia per accoglierla. Riprova altrove o più tardi.')
+  }
+  if (s.tree && s.tree.root === treeRoot) drawTree(s.tree.root, s.tree.nodes, cam.selected, s.tick)
   if (s.catalog) {
     if (catalog && s.catalog.species.size > catalog.species.size) {
       const newSpecies = s.creatures.find((c) => !catalog.species.has(c.species))
@@ -205,9 +291,46 @@ function update(s: Snapshot) {
     }
   }
   write('#day', 1 + Math.floor(s.tick / (HZ * DAY)))
+  // Il sole è più alto a un quarto del ciclo: lì cade il mezzogiorno.
+  const minutes = Math.floor((((s.tick / (HZ * DAY)) % 1) * 24 + 6) * 6) * 10
+  write(
+    '#hour',
+    String(Math.floor(minutes / 60) % 24).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0'),
+  )
   write('#eggs', s.eggs.length)
   write('#hatches', s.hatches)
   write('#bites', s.bites)
+  write('#eggsEaten', s.eggsEaten)
+  write('#hybrids', s.hybrids)
+  write('#speciations', s.speciations)
+  if (scene.egg) {
+    const id = scene.egg
+    const egg = s.eggs.find((e) => e.id === id)
+    const born = egg ? undefined : s.creatures.find((c) => c.id === id)
+    if (egg) inspectEgg(egg, s.tick)
+    else if (born) {
+      select(born)
+      toast('L’uovo si è schiuso.')
+    } else {
+      show()
+      toast('L’uovo è stato mangiato.')
+    }
+  }
+  write('#season', seasonName(s.tick))
+  const zone = scene.zone()
+  if (zone)
+    write(
+      '#weather',
+      Math.round(zone.temperature) +
+        '°' +
+        (zone.precipitation === 'rain'
+          ? ' · pioggia'
+          : zone.precipitation === 'snow'
+            ? ' · neve'
+            : zone.ice
+              ? ' · ghiaccio'
+              : ''),
+    )
   const species = new Set(s.creatures.map((c) => c.species))
   const night = light(s.tick) < 0.32
   if (night !== !!$('#dayIcon').querySelector('.moon')) $('#dayIcon').innerHTML = icon(night ? 'moon' : 'sun')
@@ -223,15 +346,10 @@ function update(s: Snapshot) {
       toast('La creatura ha concluso il suo ciclo di vita.')
     }
   }
-  if (s.action) {
-    const { ok, tool: t } = s.action
-    if (ok) {
-      scene.flash(actionPoint, 0xa3ffbb)
-      until[t] = performance.now() + cooldown[t] * 1000
-      audio.ping()
-      if (t === 'climate') toast('Zona fertile selezionata')
-    } else
-      toast(t === 'touch' ? 'Nessuna creatura nelle vicinanze' : 'Risorse insufficienti. Riprova tra poco.')
+  // L'albero si aggiorna ogni pochi secondi: gli antenati vivi possono morire.
+  if (treeRoot && performance.now() - treeAsked > 4000) {
+    treeAsked = performance.now()
+    send({ tree: treeRoot })
   }
   audio.update(s.tick, s.creatures.length)
 }
@@ -245,6 +363,35 @@ $('#sight').onclick = () => {
   $('#sight').classList.toggle('on', scene.rays)
 }
 $('#pause').onclick = () => setSpeed(speed ? 0 : lastSpeed)
+$('#time').hidden = !dev
+// Con i controlli del tempo la barra non ci sta: in prova si rinuncia al marchio.
+$('.brand').hidden = dev && innerWidth < 1500
+$('#tank').onclick = () => openTank()
+function openTank() {
+  show()
+  terrarium.update(player, frame.tick)
+  terrarium.open()
+}
+terrarium.on(
+  (captive) => send({ release: captive.id, x: cam.x, y: cam.y }),
+  (species) => {
+    terrarium.close()
+    openBook(species)
+  },
+)
+onTree(
+  (id) => {
+    treeRoot = id
+    treeAsked = performance.now()
+    send({ tree: id })
+  },
+  (id) => {
+    const c = frame.creatures.find((c) => c.id === id)
+    if (!c) return toast('Non è più nel mondo.')
+    select(c)
+    cam.center(c)
+  },
+)
 $('#close').onclick = () => show()
 all('[data-panel]').forEach(
   (el) => (el.onclick = () => show(panel === el.dataset.panel ? '' : el.dataset.panel)),
@@ -294,34 +441,71 @@ window.onkeydown = (e) => {
     if (e.key.toLowerCase() === 'e' && !(e.target instanceof HTMLInputElement)) codex.close()
     return
   }
+  if (terrarium.visible) return
   if (e.key === 'Escape') {
     selectTool('observe')
     return
   }
   if (e.target instanceof HTMLInputElement || e.ctrlKey || e.altKey || e.metaKey) return
   const key = e.key.toLowerCase()
-  if (key === ' ') {
+  if (dev && key === ' ') {
     e.preventDefault()
     if (!e.repeat) $('#pause').click()
   }
+  if (dev && ['1', '2', '3'].includes(key)) setSpeed(([1, 2, 10] as const)[Number(key) - 1])
   if (key === 'f') follow()
-  if (['1', '2', '3'].includes(key)) setSpeed(([1, 2, 10] as const)[Number(key) - 1])
+  if (key === 'r') selectTool(tool === 'net' ? 'observe' : 'net')
+  if (key === 't') openTank()
   if (key === 'e') openBook()
   if (key === 'd') $('[data-panel=journal]').click()
   if (key === '?') $('[data-panel=help]').click()
   if (key === '+' || key === '-') cam.zoom(key === '+' ? 1 : -1)
 }
 
-const tools = Array.from(all('[data-tool]'))
+// Etichetta accanto al bersaglio del retino: prezzo, oppure perché non si può.
+const tip = $('#netTip')
+window.addEventListener('pointermove', (e) => {
+  pointer = { x: e.clientX, y: e.clientY }
+  aim.hidden = tool !== 'net' || e.target !== $('#world')
+  aim.style.transform = `translate(${e.clientX - AIM}px,${e.clientY - AIM}px)`
+})
+function netTip() {
+  // Le creature si muovono anche a puntatore fermo: il bersaglio si ricalcola a ogni fotogramma.
+  if (tool === 'net' && !aim.hidden) {
+    scene.hover = scene.hit(pointer.x, pointer.y)
+    scene.hoverEgg = scene.hover ? 0 : scene.hitEgg(pointer.x, pointer.y)
+  }
+  const target =
+    tool === 'net' && (scene.hover || scene.hoverEgg) ? targetAt(pointer.x, pointer.y) : undefined
+  tip.hidden = !target
+  aim.classList.toggle('locked', !!target)
+  if (!target) return
+  const n = population(target.species)
+  const reason = refusal(player, target.kind, n, Date.now())
+  const cost = price(target.kind, n)
+  const text = reason
+    ? {
+        full: 'Terrario pieno',
+        cooldown: 'In ricarica',
+        limit: 'Catture finite',
+        credits: 'Crediti insufficienti',
+      }[reason]
+    : cost
+      ? cost + ' crediti'
+      : 'In pericolo · gratis'
+  if (tip.textContent !== text) tip.textContent = text
+  tip.classList.toggle('no', !!reason)
+  tip.classList.toggle('free', !reason && !cost)
+  const { x, y } = cam.screen(target.point)
+  tip.style.transform = `translate(${Math.round(x)}px,${Math.round(y - 14 - 9 * cam.z)}px) translate(-50%,-100%)`
+}
 function loop(now: number) {
   scene.render(now, !speed)
   if (panel === 'inspect') write('#follow', cam.follow ? 'Lascia' : 'Segui')
-  for (const el of tools) {
-    const t = el.dataset.tool as Tool
-    if (!until[t]) continue
-    const left = Math.max(0, until[t] - now)
-    el.style.setProperty('--cool', left / (10 * cooldown[t]) + '%')
-    if (!left) until[t] = 0
+  if (frame) {
+    const rest = wait(player, Date.now())
+    $('#net').style.setProperty('--cool', (rest / (10 * rules.cooldown)).toFixed(1) + '%')
+    netTip()
   }
   requestAnimationFrame(loop)
 }
@@ -375,6 +559,7 @@ async function start() {
   send({ start: seed, fresh })
   setInterval(() => {
     if (speed) save()
+    netButton()
   }, 10000)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) save()

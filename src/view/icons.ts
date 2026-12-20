@@ -209,6 +209,45 @@ lwwwwwwwwwwwwwl
    uoooyooou
   uooouuuooou
  uuuuuuuuuuuuu`,
+  net: `
+      lllll
+    llwcwcwll
+   lwcwcwcwcwl
+   lcwcwcwcwcl
+  lwcwcwcwcwcwl
+  lcwcwcwcwcwcl
+  lwcwcwcwcwcwl
+   lcwcwcwcwcl
+   llcwcwcwcll
+    ullwcwll
+   uou lllll
+  uou
+ uou
+uou
+uu`,
+  terrarium: `
+ ssssssssssssss
+sllllllllllllls
+slc    w     ls
+slc   w    m ls
+sl   m    mgmls
+sl  mgm    g ls
+sl   g  mm g ls
+sl   g mggmg ls
+slyyyyyyyyyyyls
+slyoyyyoyyyoyls
+slllllllllllls
+ ssssssssssssss
+ dd          dd`,
+  coin: `
+   oooo
+  oyyyyo
+ oyywyyyo
+ oywyyyyo
+ oyyyyyuo
+ oyyyyuuo
+  oyyuuo
+   oooo`,
   journal: `
   uoooooooooo
  uyhhhhhhhhou
@@ -291,6 +330,18 @@ export function paint(pattern: string, colors: Record<string, string>) {
 export const icons: Record<string, string> = Object.fromEntries(
   Object.entries(patterns).map(([name, pattern]) => [name, paint(pattern, palette).toDataURL()]),
 )
+
+// Cursore del mondo ingrandito senza sfocature, con la punta al centro del cerchio.
+export function cursor(name: string, scale = 2) {
+  const source = paint(patterns[name], palette)
+  const canvas = document.createElement('canvas')
+  canvas.width = source.width * scale
+  canvas.height = source.height * scale
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+  return `url(${canvas.toDataURL()}) ${9 * scale} ${5 * scale}, crosshair`
+}
 
 export function icon(name: string) {
   return `<img alt="" draggable="false" class="icon ${name}" src="${icons[name]}">`

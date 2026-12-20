@@ -1,21 +1,29 @@
 import type { Creature, Remains, Egg, Signal, Simulation } from './engine/simulation.ts'
 import type { Catalog } from './catalog.ts'
 import type { Point } from './engine/terrain.ts'
+import type { Captive, Kind, Player, Refusal } from './player.ts'
+import type { Ancestor } from './lineage.ts'
+import type { Storm, Zone } from './engine/climate.ts'
 export type Speed = 0 | 1 | 2 | 10
-export type Tool = 'observe' | 'feed' | 'touch' | 'seed' | 'climate'
+export type Tool = 'observe' | 'net'
 export type View = Point & { z: number }
 export type Entry = { tick: number; text: string }
 export type Command =
   | { start: number; fresh: boolean }
   | { speed: Speed }
-  | { tool: Tool; x: number; y: number }
+  | { net: Kind; id: number }
+  | { release: number; x: number; y: number }
+  | { tree: number }
   | { focus: number }
   | { study: string; observer: string }
   | { save: View; manual: boolean }
 export type Snapshot = {
   tick: number
   creatures: Creature[]
-  food: Point[]
+  food: (Point & { born?: number })[]
+  // Clima per zone: arriva una volta al secondo, le perturbazioni a ogni fotogramma.
+  climateZones?: { cols: number; rows: number; zones: Zone[] }
+  storms: Storm[]
   remains: Remains[]
   eggs: Egg[]
   signals: Signal[]
@@ -24,8 +32,20 @@ export type Snapshot = {
   deaths: number
   bites: number
   hatches: number
+  eggsEaten: number
+  hybrids: number
+  speciations: number
   activity?: ReturnType<Simulation['activity']>
-  action?: { tool: Tool; ok: boolean }
+  player?: Player
+  caught?: {
+    ok: boolean
+    kind: Kind
+    id: number
+    reason?: Refusal | 'gone' | 'unsupported'
+    captive?: Captive
+  }
+  released?: { ok: boolean; id: number; species: string; kind: Kind }
+  tree?: { root: number; nodes: Ancestor[] }
   catalog?: Catalog
   journal?: Entry[]
   studied?: string

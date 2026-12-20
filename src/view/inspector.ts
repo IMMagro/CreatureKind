@@ -1,7 +1,7 @@
 import type { Creature } from '../engine/simulation.ts'
 import type { Snapshot } from '../protocol.ts'
 import { art, cellNames, drawPortrait } from './cells.ts'
-import { HZ } from '../engine/config.ts'
+import { HZ, ecology } from '../engine/config.ts'
 
 const get = (id: string) => document.getElementById(id)!
 const write = (id: string, value: string | number) => {
@@ -9,8 +9,51 @@ const write = (id: string, value: string | number) => {
   if (el.textContent !== String(value)) el.textContent = String(value)
 }
 const percent = (value: number) => Math.round(value) + '%'
+// I confini degli stadi sulla barra della vita seguono quelli del motore.
+const lifeTrack = get('life')
+lifeTrack.style.setProperty('--young', ecology.youthUntil * 100 + '%')
+lifeTrack.style.setProperty('--elder', ecology.elderFrom * 100 + '%')
 
-let lastBody = ''
+let lastBody = '',
+  lastTags = ''
+// "3 min 20 s": i secondi da soli bastano solo nel primo minuto di vita.
+export function duration(seconds: number) {
+  const s = Math.floor(seconds)
+  return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'
+}
+// Tratti che non cambiano durante la vita: gene della longevità e incrocio tra specie.
+function tags(c: Creature) {
+  const list: [string, string, string][] = []
+  if (c.longevity > 1.3)
+    list.push(['long', 'Longeva', 'Gene della longevità alto: vive più a lungo, ma consuma di più'])
+  else if (c.longevity < 0.8)
+    list.push(['short', 'Breve', 'Gene della longevità basso: vita corta e metabolismo leggero'])
+  const aquatic = (c as Creature & { aquatic?: number }).aquatic
+  if (aquatic !== undefined)
+    list.push(
+      aquatic > 0.6
+        ? ['water', 'Acquatica', 'Vive in acqua: sulla terra si secca in fretta']
+        : aquatic < 0.4
+          ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda annega']
+          : ['both', 'Anfibia', 'Se la cava sia in acqua sia sulla terra'],
+    )
+  if ((c as Creature & { hybrid?: boolean }).hybrid)
+    list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])
+  const key = list.map((t) => t[0]).join()
+  if (key === lastTags) return
+  lastTags = key
+  const box = get('tags')
+  box.hidden = !list.length
+  box.replaceChildren(
+    ...list.map(([kind, text, title]) => {
+      const el = document.createElement('span')
+      el.dataset.kind = kind
+      el.textContent = text
+      el.title = title
+      return el
+    }),
+  )
+}
 const actionLabels = ['Sterzo', 'Moto', 'Pasto', 'Divisione', 'Morso', 'Segnale']
 const rows = [
   ['Cibo', 0, 5, '#a5ea77'],
@@ -137,7 +180,16 @@ export function inspect(c: Creature, s: Snapshot, known: boolean, following: boo
   get('sight').classList.toggle('on', rays)
   write('study', known ? 'Scheda' : 'Cataloga')
   write('follow', following ? 'Lascia' : 'Segui')
-  write('age', Math.floor(c.age) + ' s')
+  write('age', duration(c.age) + ' · ' + c.stage.toLowerCase())
+  const life = Math.min(1, c.age / c.maxAge)
+  const bar = get('lifeBar')
+  bar.style.width = (life * 100).toFixed(1) + '%'
+  if (bar.dataset.stage !== c.stage) {
+    bar.dataset.stage = c.stage
+    get('life').setAttribute('aria-label', 'Vita trascorsa, stadio: ' + c.stage.toLowerCase())
+  }
+  get('life').title = Math.round(life * 100) + '% della vita · attesa ' + duration(c.maxAge)
+  tags(c)
   write('mood', c.mood)
   for (const [id, value] of [
     ['energy', c.energy],

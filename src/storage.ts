@@ -1,6 +1,8 @@
 import type { SavedWorld } from './engine/simulation.ts'
 import type { Catalog } from './catalog.ts'
 import type { View, Speed, Entry } from './protocol.ts'
+import type { Player } from './player.ts'
+import type { Ancestor } from './lineage.ts'
 
 export type Save = {
   version: 1
@@ -11,6 +13,9 @@ export type Save = {
   journal: Entry[]
   catalog: Catalog
   world: SavedWorld
+  // Assenti nei salvataggi precedenti al retino e all'albero genealogico.
+  player?: Player
+  lineage?: Ancestor[]
 }
 let connection: Promise<IDBDatabase> | undefined
 function database() {
