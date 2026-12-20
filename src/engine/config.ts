@@ -45,6 +45,16 @@ export const ecology = {
   elderFrom: 0.7,
   elderVigor: 0.55,
   frailty: 1,
+  // Acqua e terra: gene aquatic da 0 (solo terra) a 1 (solo acqua).
+  // Le stirpi fondatrici sono in parte terrestri, anfibie e acquatiche; i predatori
+  // fondatori (le prime stirpi) partono terrestri e scoprono l'acqua evolvendo.
+  aquaticLineages: [0.12, 0.12, 0.12, 0.85, 0.5],
+  founderAquaticSigma: 0.05,
+  aquaticSigma: 0.04,
+  // Chi è acquatico (oltre 0,5) si secca fuori dall'acqua: sete moltiplicata.
+  dryRate: 8,
+  // Chi è terrestre (sotto 0,4) annega in acqua profonda: danni al secondo.
+  drownDamage: 8,
   basalCost: 0.24,
   cellCost: {
     core: 0.05,
@@ -96,7 +106,7 @@ export const ecology = {
   mixedPlantEfficiency: 0.46,
   mixedMeatEfficiency: 0.3,
   mixedBiteEfficiency: 0.1,
-  huntBelow: 55,
+  huntBelow: 68,
   biteCost: 1,
   huntMetabolism: 0.17,
   meatMeal: 29,

@@ -30,6 +30,10 @@ export type Creature = Point & {
   age: number
   // Gene della longevità (1 = vita media della specie fondatrice).
   longevity: number
+  // Figlio di due specie diverse.
+  hybrid: boolean
+  // Gene acqua/terra: 0 terrestre (zampe, polmoni), 1 acquatica (pinne, branchie).
+  aquatic: number
   // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
   stage: string
   vigor: number
@@ -46,6 +50,8 @@ type Lineage = {
   color: number
   pending?: boolean
   since?: number
+  // Habitat dei fondatori di questa stirpe (solo per la prima generazione).
+  aquatic?: number
 }
 export type Remains = Point & { energy: number; initial: number; born: number }
 type Alga = Point & { index: number }
@@ -91,6 +97,11 @@ export type Signal = Point & { id: number; born: number; color: number; strength
 function d2(a: Point, b: Point) {
   return delta(a.x - b.x, W) ** 2 + delta(a.y - b.y, H) ** 2
 }
+// Pinne in acqua, zampe sulla terra: chi è bravo in un ambiente è lento nell'altro.
+export function swim(biome: number, aquatic: number) {
+  return biome === 0 ? 0.4 + 1.4 * aquatic : biome === 1 ? 0.7 + 0.6 * aquatic : 1.1 - 0.7 * aquatic
+}
+
 // Giovani lenti e fragili, adulti al massimo, anziani sempre più lenti e deboli.
 export function vigor(fraction: number) {
   if (fraction < E.youthUntil) return E.youthVigor + ((1 - E.youthVigor) * fraction) / E.youthUntil
@@ -193,6 +204,8 @@ export class Simulation {
   // Le uova sono cibo per chi ha cellule carnivore (non della stessa specie).
   eggGrid = new Grid<Egg>()
   eggsEaten = 0
+  captures = 0
+  releases = 0
   // Somma delle età alla morte, per misurare la durata media della vita.
   lifetimes = 0
   peakGeneration = 1
@@ -222,13 +235,28 @@ export class Simulation {
         i--
         continue
       }
-      this.family(cells)
+      this.family(cells).aquatic = E.aquaticLineages[i % E.aquaticLineages.length]
     }
     for (let i = 0; i < E.founders; i++) {
-      const p = this.scatter(this.pick(map.shore), E.spreadFounders)
-      this.spawn(p, E.founderMinEnergy + this.random() * (E.founderMaxEnergy - E.founderMinEnergy))
+      const lineage = this.pick(this.families)
+      // I fondatori acquatici nascono in acqua, quelli terrestri sulla terra.
+      let p = this.scatter(this.pick(map.shore), E.spreadFounders)
+      for (let tries = 0; tries < 20 && !this.suits(p, lineage.aquatic ?? 0); tries++)
+        p = this.scatter(this.pick(map.shore), E.spreadFounders)
+      this.spawn(
+        p,
+        E.founderMinEnergy + this.random() * (E.founderMaxEnergy - E.founderMinEnergy),
+        undefined,
+        undefined,
+        lineage,
+      )
     }
     while (this.food.length < E.maxAlgae) this.grow()
+  }
+
+  private suits(p: Point, aquatic: number) {
+    const biome = this.map.at(p.x, p.y)
+    return aquatic > 0.6 ? biome <= 1 : aquatic < 0.4 ? biome >= 1 : true
   }
 
   private pick<T>(items: T[]) {
@@ -243,10 +271,8 @@ export class Simulation {
 
   private family(cells: Cell[]) {
     const name = this.pick(roots) + this.pick(endings) + ' ' + this.pick(epithets)
-    const species = this.families.some((f) => f.species === name)
-      ? name + ' ' + (this.families.length + 1)
-      : name
-    const lineage = { cells, species, color: nextColor(this.families, this.creatures) }
+    const species = this.families.some((f) => f.species === name) ? name + ' ' + (this.families.length + 1) : name
+    const lineage: Lineage = { cells, species, color: nextColor(this.families, this.creatures) }
     this.families.push(lineage)
     return lineage
   }
@@ -313,14 +339,21 @@ export class Simulation {
     return Math.min(E.longevityMax, Math.max(E.longevityMin, value))
   }
 
-  private spawn(position: Point, energy: number, parent?: Animal, mate?: Animal) {
-    let lineage = parent ? parent[state].lineage : this.families[Math.floor(this.random() * E.lineages)]
+  private habitat(lineage: Lineage, parent?: Animal, mate?: Animal) {
+    const base = parent ? (mate ? (parent.aquatic + mate.aquatic) / 2 : parent.aquatic) : (lineage.aquatic ?? 0.12)
+    const sigma = parent ? E.aquaticSigma : E.founderAquaticSigma
+    return Math.min(1, Math.max(0, base + gaussian(this.random) * sigma))
+  }
+
+  private spawn(position: Point, energy: number, parent?: Animal, mate?: Animal, founder?: Lineage) {
+    let lineage = parent ? parent[state].lineage : (founder ?? this.families[Math.floor(this.random() * E.lineages)])
     const cells = growthOrder(parent ? this.mutate(parent, mate) : [...lineage.cells])
     if (distance(cells, lineage.cells) >= E.speciesDistance) {
       lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.variety(cells, lineage)
     }
     const color = lineage.color
     const longevity = this.inherit(parent, mate)
+    const aquatic = this.habitat(lineage, parent, mate)
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
     const visible = parent ? cells.slice(0, Math.ceil(cells.length * (mate ? E.eggGrowth : 0.5))) : cells
     const animal: Animal = {
@@ -330,9 +363,7 @@ export class Simulation {
       id: this.nextId++,
       angle: this.random() * 2 * Math.PI,
       energy,
-      hydration: parent
-        ? parent.hydration
-        : E.founderMinHydration + this.random() * (100 - E.founderMinHydration),
+      hydration: parent ? parent.hydration : E.founderMinHydration + this.random() * (100 - E.founderMinHydration),
       generation: parent ? Math.max(parent.generation, mate?.generation ?? 0) + 1 : 1,
       parent: parent?.id ?? 0,
       species: lineage.species,
@@ -350,6 +381,8 @@ export class Simulation {
       origin: parent?.species ?? '',
       age: 0,
       longevity,
+      aquatic,
+      hybrid: !!mate && !!parent && mate.species !== parent.species,
       stage: 'Giovane',
       vigor: E.youthVigor,
       maxAge: 0,
@@ -357,13 +390,7 @@ export class Simulation {
       [state]: {
         pushX: 0,
         pushY: 0,
-        brain: new Brain(
-          count('brain'),
-          this.random,
-          parent?.[state].brain,
-          mate?.[state].brain,
-          !!count('meat'),
-        ),
+        brain: new Brain(count('brain'), this.random, parent?.[state].brain, mate?.[state].brain, !!count('meat')),
         lineage,
         life: E.lifespan * longevity * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
         upkeep: E.basalCost * E.longevityCost * (longevity - 1),
@@ -453,10 +480,7 @@ export class Simulation {
     c[state].experience.remember('food', c)
     c[state].brain.reward(C.foodReward)
     const available = c.energy + amount
-    c.reserve = Math.min(
-      (c[state].counts.reserve ?? 0) * E.reserveCapacity,
-      c.reserve + Math.max(0, available - 100),
-    )
+    c.reserve = Math.min((c[state].counts.reserve ?? 0) * E.reserveCapacity, c.reserve + Math.max(0, available - 100))
     c.energy = Math.min(100, available)
   }
   private scavenge(c: Animal) {
@@ -688,18 +712,30 @@ export class Simulation {
       brain = s.brain
     const biome = this.map.at(c.x, c.y)
     const fear = this.tick < s.fleeUntil
-    const drink = biome === 1 && c.hydration < E.drinkBelow && !fear
+    const wet = biome <= 1,
+      aquatic = c.aquatic
+    // Le acquatiche si idratano nuotando; le altre si fermano a bere in acqua bassa.
+    const soak = wet && aquatic >= 0.5
+    const drink = biome === 1 && !soak && c.hydration < E.drinkBelow && !fear
     if (drink && !s.drinking) {
       s.experience.remember('water', c)
       s.brain.reward(C.drinkReward)
     }
     s.drinking = drink
+    if (biome === 0 && aquatic < 0.4) {
+      // Polmoni in acqua profonda: annega a poco a poco.
+      const damage = (E.drownDamage * (0.4 - aquatic)) / 0.4 / HZ
+      c.health = Math.max(0, c.health - damage)
+      c.pain = Math.min(100, c.pain + damage)
+    }
     c.age += 1 / HZ
     const fraction = c.age / s.life
     c.vigor = vigor(fraction)
     c.stage = stage(fraction)
     c.hydration =
-      biome === 1 ? Math.min(100, c.hydration + E.drinkPerSecond / HZ) : c.hydration - E.thirstPerSecond / HZ
+      drink || soak
+        ? Math.min(100, c.hydration + E.drinkPerSecond / HZ)
+        : c.hydration - (E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * Math.max(0, aquatic - 0.5) * 2)) / HZ
     if (c.growth < 1 && c.energy > E.growthReserve) {
       c.growth = Math.min(1, c.growth + 0.5 / (HZ * E.growSeconds))
       const size = Math.ceil(c.genome.length * c.growth)
@@ -710,7 +746,7 @@ export class Simulation {
     }
     c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
     c.pain = Math.max(0, c.pain - E.painRecovery / HZ)
-    if (c.health > 0 && !fear) c.health = Math.min(100, c.health + E.healRate / HZ)
+    if (c.health > 0 && !fear && !(biome === 0 && aquatic < 0.4)) c.health = Math.min(100, c.health + E.healRate / HZ)
     c.biting = s.biteAt - this.tick > (E.biteInterval - E.biteDuration) * HZ
     c.fatigue = Math.max(
       0,
@@ -756,7 +792,7 @@ export class Simulation {
     const before = sector(c)
     if ((this.tick + c.id) % E.thinkEvery === 0) this.separate(c, before)
     if (!fear && !s.sleeping) c.angle += (brain.turn * E.turnSpeed) / HZ
-    const step = (speed * E.terrainSpeed[biome]) / HZ
+    const step = (speed * E.terrainSpeed[biome] * swim(biome, aquatic)) / HZ
     c.x = wrap(c.x + s.pushX + step * Math.cos(c.angle), W)
     c.y = wrap(c.y + s.pushY + step * Math.sin(c.angle), H)
     if (before !== sector(c)) {
@@ -858,6 +894,8 @@ export class Simulation {
       hybrids,
       eggsEaten,
       lifetimes,
+      captures,
+      releases,
       bites,
       peakPopulation,
       peakGeneration,
@@ -876,6 +914,8 @@ export class Simulation {
       hybrids,
       eggsEaten,
       lifetimes,
+      captures,
+      releases,
       bites,
       peakPopulation,
       peakGeneration,
@@ -926,15 +966,18 @@ export class Simulation {
         Object.assign(internal, traits(animal.cells))
       } else Object.setPrototypeOf(internal.experience, Experience.prototype)
       animal.longevity ??= 1
+      animal.aquatic ??= 0.12
+      animal.hybrid ??= !!internal.hybrid
       animal.vigor ??= 1
       animal.stage ??= 'Adulta'
       animal.maxAge ??= internal.life
       internal.upkeep ??= 0
       animal[state] = internal
-      sim.assess(animal)
       return animal
     }
     sim.creatures = creatures.map(unpack)
+    // Solo le creature nate: le uova vengono valutate alla schiusa, come nel mondo originale.
+    for (const c of sim.creatures) sim.assess(c)
     for (const c of young.map(unpack)) sim.young.set(c.id, c)
     const byId = new Map(sim.creatures.map((c) => [c.id, c]))
     for (const id of animalOrder) sim.animalGrid.add(byId.get(id)!)
@@ -945,9 +988,81 @@ export class Simulation {
     for (const id of eggOrder ?? sim.eggs.map((e) => e.id)) sim.eggGrid.add(eggs.get(id)!)
     sim.eggsEaten ??= 0
     sim.lifetimes ??= 0
+    sim.captures ??= 0
+    sim.releases ??= 0
     for (const wave of signalOrder) sim.signalGrid.add(wave)
     return sim
   }
+  // Retino: toglie una creatura viva dal mondo (niente carcassa, non è una morte)
+  // e la restituisce intera, cervello ed esperienza compresi, per il terrario.
+  capture(id: number): Captured | undefined {
+    const i = this.creatures.findIndex((c) => c.id === id)
+    if (i < 0) return
+    const c = this.creatures[i]
+    this.animalGrid.remove(c)
+    const last = this.creatures.pop()!
+    if (last !== c) this.creatures[i] = last
+    this.captures++
+    return structuredClone({ creature: { ...c }, internal: c[state] })
+  }
+  // Retino su un uovo: l'uovo sparisce e il nascituro viene restituito con esso.
+  captureEgg(id: number): (Captured & { egg: Egg }) | undefined {
+    const egg = this.eggs.find((e) => e.id === id)
+    const c = this.young.get(id)
+    if (!egg || !c) return
+    this.eggs.splice(this.eggs.indexOf(egg), 1)
+    this.eggGrid.remove(egg)
+    this.young.delete(id)
+    this.captures++
+    return structuredClone({ egg, creature: { ...c }, internal: c[state] })
+  }
+
+  // Rilascio dal terrario: la creatura (o l'uovo) torna nel mondo nel punto dato,
+  // se c'è posto ed energia. Se il suo id è già in uso ne riceve uno nuovo.
+  release(captive: Captured & { kind?: 'creature' | 'egg'; egg?: Egg }, x: number, y: number) {
+    const body = captive.creature
+    const internal = structuredClone(captive.internal) as State
+    const energy = Math.max(0, body.energy) + body.reserve + E.cellEnergy * body.genome.length
+    if (this.creatures.length + this.eggs.length >= E.safetyLimit || this.capacity(energy) < this.food.length)
+      return false
+    const animal = structuredClone(body) as Animal
+    const taken = this.creatures.some((c) => c.id === animal.id) || this.young.has(animal.id)
+    if (taken || animal.id >= this.nextId) animal.id = taken ? this.nextId++ : animal.id
+    this.nextId = Math.max(this.nextId, animal.id + 1)
+    animal.x = wrap(x, W)
+    animal.y = wrap(y, H)
+    Brain.restore(internal.brain)
+    Object.setPrototypeOf(internal.experience, Experience.prototype)
+    // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce.
+    const lineage =
+      this.families.find((f) => f.species === animal.species && !f.pending) ??
+      this.families.find((f) => f.species === animal.species)
+    if (lineage) internal.lineage = lineage
+    else this.families.push(internal.lineage)
+    animal[state] = internal
+    if (captive.kind === 'egg' || captive.egg) {
+      const incubation = captive.egg ? captive.egg.hatch - captive.egg.born : 0
+      const egg: Egg = {
+        id: animal.id,
+        x: animal.x,
+        y: animal.y,
+        species: animal.species,
+        color: animal.color,
+        parent: animal.parent,
+        father: animal.father,
+        born: this.tick,
+        hatch: this.tick + Math.max(1, incubation),
+      }
+      let at = this.eggs.length
+      while (at > 0 && this.eggs[at - 1].hatch > egg.hatch) at--
+      this.eggs.splice(at, 0, egg)
+      this.eggGrid.add(egg)
+      this.young.set(animal.id, animal)
+    } else this.enter(animal)
+    this.releases++
+    return true
+  }
+
   feed(x: number, y: number) {
     // A capienza raggiunta il gesto sposta alghe esistenti senza creare energia.
     const limit = this.capacity()
@@ -991,4 +1106,6 @@ export class Simulation {
   }
 }
 
+/** Ciò che il retino consegna: dati pubblici e stato interno (cervello, esperienza). */
+export type Captured = { creature: Creature; internal: unknown }
 export type SavedWorld = ReturnType<Simulation['exportState']>
