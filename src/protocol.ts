@@ -7,7 +7,7 @@ export type Snapshot = {
   tick: number
   creatures: Creature[]
   food: Point[]
-  remains:Remains[]
+  remains: Remains[]
   births: number
   deaths: number
   action?: { tool: Tool; ok: boolean }

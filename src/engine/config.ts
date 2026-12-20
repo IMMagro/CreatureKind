@@ -8,8 +8,15 @@ export function light(tick: number) {
 export const ecology = {
   founders: 500,
   lineages: 14,
-  safetyLimit: 3000, cellEnergy:1, decaySeconds:35,
-  maxCells: 12, maxExtras:3, offAxis:.78, addUntil:.36, removeUntil:.62, changeUntil:.86,
+  safetyLimit: 3000,
+  cellEnergy: 1,
+  decaySeconds: 35,
+  maxCells: 12,
+  maxExtras: 3,
+  offAxis: 0.78,
+  addUntil: 0.36,
+  removeUntil: 0.62,
+  changeUntil: 0.86,
   maxAlgae: 3000,
   // Bilancio comune di biomassa (alghe + riserve individuali).
   energyBudget: 93000,
@@ -56,16 +63,16 @@ export const ecology = {
   maxNeurons: 24,
   // Indici 0–22 ingressi, 23 ricorrenza, 24–27 sterzo, moto, pasto, divisione.
   founderNetwork: [
-    {0:-1.6,1:-1,3:1,4:1.6,23:.14,24:1.4},
-    {10:-1.5,11:-1,13:1,14:1.5,24:.18},
-    {15:4,22:-3.48,27:1.5},
-    {22:2,25:.87,26:1},
-    {10:-1.4,11:-1,13:1,14:1.4,16:6,22:-3.4,24:1.2},
-    {10:1.4,11:1,13:-1,14:-1.4,16:6,22:-3.4,24:-1.2},
-    {5:1,6:.6,8:-.6,9:-1,24:.23},
-    {15:-3,22:2.8,26:1.5},
+    { 0: -1.6, 1: -1, 3: 1, 4: 1.6, 23: 0.14, 24: 1.4 },
+    { 10: -1.5, 11: -1, 13: 1, 14: 1.5, 24: 0.18 },
+    { 15: 4, 22: -3.48, 27: 1.5 },
+    { 22: 2, 25: 0.87, 26: 1 },
+    { 10: -1.4, 11: -1, 13: 1, 14: 1.4, 16: 6, 22: -3.4, 24: 1.2 },
+    { 10: 1.4, 11: 1, 13: -1, 14: -1.4, 16: 6, 22: -3.4, 24: -1.2 },
+    { 5: 1, 6: 0.6, 8: -0.6, 9: -1, 24: 0.23 },
+    { 15: -3, 22: 2.8, 26: 1.5 },
   ],
-  
+
   speciesDistance: 4,
   hungryAt: 42,
   thirstyAt: 46,

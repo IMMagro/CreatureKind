@@ -93,14 +93,14 @@ function click(x: number, y: number) {
 }
 function inspect(c: Creature, initial = false) {
   if (initial) {
-    $('#sight').hidden = !c.cells.some(c=>c.type==='eye')
+    $('#sight').hidden = !c.cells.some((c) => c.type === 'eye')
     $('#sight').classList.toggle('on', scene.rays)
     write('#number', '#' + c.id)
     write('#latin', c.species)
     write('#gen', c.generation)
     write('#parent', c.parent ? '#' + c.parent : 'Fondatore')
     $('#cells').innerHTML = Array.from(
-      new Set(c.cells.map(c=>c.type)),
+      new Set(c.cells.map((c) => c.type)),
       (k) =>
         `<span><img alt="" src="${art[k].toDataURL()}">${cellNames[k]} ×${c.cells.filter((v) => v.type === k).length}</span>`,
     ).join('')

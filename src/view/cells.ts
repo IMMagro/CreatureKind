@@ -132,8 +132,9 @@ export function drawCreature(draw: Draw, c: Creature, x: number, y: number, z: n
   }
   const sin = Math.sin(c.angle),
     cos = Math.cos(c.angle)
-  const parts = c.cells.map(({ type:key,x: q,y:r })=>{
- let u=6*q+3*r;const v=5*r
+  const parts = c.cells.map(({ type: key, x: q, y: r }) => {
+    let u = 6 * q + 3 * r
+    const v = 5 * r
     if (key === 'motor') u += Math.sin(phase * 2) > 0.4 ? 1 : 0
     return { key, x: x + Math.round(u * cos - v * sin) * z, y: y + Math.round(v * cos + u * sin) * z }
   })
@@ -152,12 +153,11 @@ export function drawCreature(draw: Draw, c: Creature, x: number, y: number, z: n
   }
   for (const p of parts) draw('outline', p.x, p.y, z)
   const pulse = Math.sin(phase) > 0.52
-  for (const p of parts)
-    draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), c.color)
+  for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), c.color)
   for (const p of parts) {
     if (p.key === 'eye') continue
     draw(p.key, p.x, p.y, z * (p.key === 'core' ? 1 : 0.76))
-    if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? moodColor[c.mood] ?? c.color : c.color)
+    if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? (moodColor[c.mood] ?? c.color) : c.color)
   }
   for (const p of parts)
     if (p.key === 'eye') {

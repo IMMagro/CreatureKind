@@ -13,11 +13,11 @@ for (const seed of [42, 20261220, 817]) {
     const n = sim.creatures.length
     min = Math.min(min, n)
     max = sim.peakPopulation
-    assert.ok(max<E.safetyLimit)
+    assert.ok(max < E.safetyLimit)
     assert.ok(n > 0, 'Estinzione al tick ' + sim.tick + ', seme ' + seed)
     assert.equal(n, E.founders + sim.births - sim.deaths)
     if (t % HZ === 0) {
-      const energy = sim.storedEnergy()+sim.food.length*E.algaeEnergy
+      const energy = sim.storedEnergy() + sim.food.length * E.algaeEnergy
       assert.ok(energy <= E.energyBudget)
       assert.ok(sim.food.length <= E.maxAlgae)
     }
@@ -32,7 +32,7 @@ for (const seed of [42, 20261220, 817]) {
     max,
     final: sim.creatures.length,
     generation,
-    species:new Set(sim.creatures.map(c=>c.species)).size,
+    species: new Set(sim.creatures.map((c) => c.species)).size,
     births: sim.births,
     deaths: sim.deaths,
   })

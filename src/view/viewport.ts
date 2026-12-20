@@ -6,7 +6,12 @@ function split(center: number, span: number, size: number): Interval[] {
   if (span >= size) return [[0, size]]
   const start = wrap(center - span / 2, size)
   const end = start + span
-  return end <= size ? [[start, end]] : [[start, size], [0, end - size]]
+  return end <= size
+    ? [[start, end]]
+    : [
+        [start, size],
+        [0, end - size],
+      ]
 }
 
 // Coordinate in pixel della minimappa. Si tagliano solo i lati originali:

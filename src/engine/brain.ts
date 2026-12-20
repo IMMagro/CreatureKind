@@ -51,55 +51,55 @@ export function look(
   }
 }
 
-
 // Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
 // verso le uscite. Aggiungere nuove azioni in coda conserva le altre.
-const actions=['turn','speed','eat','divide'] as const
-const stride=24+actions.length
-function gaussian(random:()=>number){
- return Math.sqrt(-2*Math.log(1-random()))*Math.cos(2*Math.PI*random())
+const actions = ['turn', 'speed', 'eat', 'divide'] as const
+const stride = 24 + actions.length
+function gaussian(random: () => number) {
+  return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
 }
 export class Brain {
- senses=new Float32Array(23)
- genome:Float32Array
- memory:Float32Array
- outputs=new Float32Array(actions.length)
- turn=0
- speed=0
- eat=false
- divide=false
- constructor(count:number,random:()=>number,parent?:Brain){
-   this.senses[22]=1
-   this.memory=new Float32Array(Math.min(E.maxNeurons,E.neuronsPerCell*(1+count)))
-   const g=this.genome=new Float32Array(this.memory.length*stride)
-   if(!parent) {
-     // Istinti dei fondatori. Due unità simmetriche saturano quando
-     // l'idratazione è alta, attenuando lo stimolo delle rive.
-     E.founderNetwork.forEach((row,n)=>{
-       if(n>=this.memory.length)return
-       for(const [index,value] of Object.entries(row))g[n*stride+Number(index)]=value
-     })
-   }
-   for(let j=0;j<g.length;j++){
-     if(parent && j<parent.genome.length){
-       g[j]=parent.genome[j]+(random()<E.weightMutation?gaussian(random)*E.weightSigma:0)
-     } else g[j]+=gaussian(random)*E.initialSigma
-   }
- }
- decide(){
-   const out=this.outputs,g=this.genome
-   out.fill(0)
-   for(let n=0;n<this.memory.length;n++){
-     const offset=n*stride
-     let sum=g[offset+23]*this.memory[n]
-     for(let i=0;i<23;i++)sum+=this.senses[i]*g[offset+i]
-     const h=this.memory[n]=Math.tanh(sum)
-     for(let k=0;k<out.length;k++)out[k]+=h*g[offset+24+k]
-   }
-   for(let k=0;k<out.length;k++)out[k]=Math.tanh(out[k])
-   this.turn=out[0]
-   this.speed=(out[1]+1)/2
-   this.eat=out[2]>0
-   this.divide=out[3]>0
- }
+  senses = new Float32Array(23)
+  genome: Float32Array
+  memory: Float32Array
+  outputs = new Float32Array(actions.length)
+  turn = 0
+  speed = 0
+  eat = false
+  divide = false
+  constructor(count: number, random: () => number, parent?: Brain) {
+    this.senses[22] = 1
+    this.memory = new Float32Array(Math.min(E.maxNeurons, E.neuronsPerCell * (1 + count)))
+    const g = (this.genome = new Float32Array(this.memory.length * stride))
+    if (!parent) {
+      // Istinti dei fondatori. Due unità simmetriche saturano quando
+      // l'idratazione è alta, attenuando lo stimolo delle rive.
+      E.founderNetwork.forEach((row, n) => {
+        if (n >= this.memory.length) return
+        for (const [index, value] of Object.entries(row)) g[n * stride + Number(index)] = value
+      })
+    }
+    for (let j = 0; j < g.length; j++) {
+      if (parent && j < parent.genome.length) {
+        g[j] = parent.genome[j] + (random() < E.weightMutation ? gaussian(random) * E.weightSigma : 0)
+      } else g[j] += gaussian(random) * E.initialSigma
+    }
+  }
+  decide() {
+    const out = this.outputs,
+      g = this.genome
+    out.fill(0)
+    for (let n = 0; n < this.memory.length; n++) {
+      const offset = n * stride
+      let sum = g[offset + 23] * this.memory[n]
+      for (let i = 0; i < 23; i++) sum += this.senses[i] * g[offset + i]
+      const h = (this.memory[n] = Math.tanh(sum))
+      for (let k = 0; k < out.length; k++) out[k] += h * g[offset + 24 + k]
+    }
+    for (let k = 0; k < out.length; k++) out[k] = Math.tanh(out[k])
+    this.turn = out[0]
+    this.speed = (out[1] + 1) / 2
+    this.eat = out[2] > 0
+    this.divide = out[3] > 0
+  }
 }

@@ -4,12 +4,24 @@ import { drawViewport } from '../src/view/viewport.ts'
 
 function segments(x: number, y: number, width: number, height: number) {
   const lines: number[][] = []
-  drawViewport({
-    beginPath() {},
-    moveTo(a, b) { lines.push([a, b]) },
-    lineTo(a, b) { lines.at(-1)!.push(a, b) },
-    stroke() {},
-  }, x, y, width, height, 100, 60)
+  drawViewport(
+    {
+      beginPath() {},
+      moveTo(a, b) {
+        lines.push([a, b])
+      },
+      lineTo(a, b) {
+        lines.at(-1)!.push(a, b)
+      },
+      stroke() {},
+    },
+    x,
+    y,
+    width,
+    height,
+    100,
+    60,
+  )
   return lines
 }
 
@@ -28,7 +40,13 @@ test('Minimappa: quattro lati al centro, sei tratti su un bordo e otto in un ang
 })
 
 test('Minimappa: nessun bordo fittizio quando si vede un intero asse del mondo', () => {
-  assert.deepEqual(segments(31, 25, 100, 10), [[0, 20, 100, 20], [0, 30, 100, 30]])
-  assert.deepEqual(segments(12, 12, 20, 60), [[2, 0, 2, 60], [22, 0, 22, 60]])
+  assert.deepEqual(segments(31, 25, 100, 10), [
+    [0, 20, 100, 20],
+    [0, 30, 100, 30],
+  ])
+  assert.deepEqual(segments(12, 12, 20, 60), [
+    [2, 0, 2, 60],
+    [22, 0, 22, 60],
+  ])
   assert.deepEqual(segments(6, 20, 100 - 1e-12, 60), [])
 })

@@ -1,5 +1,5 @@
 import { drawViewport } from './viewport.ts'
-import {anatomy} from '../engine/body.ts'
+import { anatomy } from '../engine/body.ts'
 import { Application, RendererType, Sprite, Texture } from 'pixi.js'
 import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/terrain.ts'
 import { light, HZ, ecology } from '../engine/config.ts'
@@ -178,18 +178,20 @@ export class Scene {
       z = cam.z
     // Con rendering software si può ridurre il buffer mantenendo un numero
     // intero di campioni per pixel del terreno. L'interfaccia resta nativa.
-    if (this.samples>1 && z>=2 && !document.hidden) {
+    if (this.samples > 1 && z >= 2 && !document.hidden) {
       if (!this.sampleStart) this.sampleStart = now
       this.sampleFrames++
       const elapsed = now - this.sampleStart
       if (elapsed >= 1800) {
-        if(elapsed<2500 && this.sampleFrames*1000/elapsed<55)this.samples--
+        if (elapsed < 2500 && (this.sampleFrames * 1000) / elapsed < 55) this.samples--
         this.sampleStart = now
         this.sampleFrames = 0
       }
     }
-    const resolution = this.samples<3 && z>=2 ? Math.min(1,Math.max(this.samples,Math.floor(z/3))/z) : 1
-    if (this.app.renderer.resolution !== resolution) this.app.renderer.resize(innerWidth, innerHeight, resolution)
+    const resolution =
+      this.samples < 3 && z >= 2 ? Math.min(1, Math.max(this.samples, Math.floor(z / 3)) / z) : 1
+    if (this.app.renderer.resolution !== resolution)
+      this.app.renderer.resize(innerWidth, innerHeight, resolution)
     const time = tick / HZ,
       sun = light(tick)
     const t = paused ? 1 : Math.max(0, Math.min(1, ((now - this.arrival) * HZ) / 1000))
@@ -229,14 +231,21 @@ export class Scene {
         if (x < 0 || y < 0 || x > w || y > h) continue
         for (let i = -1; i <= 1; i++) this.draw('pixel', x + i * z, y, z, 0xa7fbff, (wave - 0.75) * 2)
       }
-    for(const r of this.current.remains){
-      const {x,y}=cam.screen(r)
-      if(x<-30||y<-30||x>w+30||y>h+30)continue
-      const fade=r.energy/r.initial
-      for(let i=0;i<6;i++){
-        const angle=i*2.4+r.x
-        const radius=(i+2)*(2-fade)*z
-        this.draw('pixel',x+Math.round(Math.cos(angle)*radius),y+Math.round(Math.sin(angle)*radius),2*z,i%2?0xa95958:0xffae78,fade)
+    for (const r of this.current.remains) {
+      const { x, y } = cam.screen(r)
+      if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue
+      const fade = r.energy / r.initial
+      for (let i = 0; i < 6; i++) {
+        const angle = i * 2.4 + r.x
+        const radius = (i + 2) * (2 - fade) * z
+        this.draw(
+          'pixel',
+          x + Math.round(Math.cos(angle) * radius),
+          y + Math.round(Math.sin(angle) * radius),
+          2 * z,
+          i % 2 ? 0xa95958 : 0xffae78,
+          fade,
+        )
       }
     }
     for (const a of food) {
@@ -247,7 +256,7 @@ export class Scene {
     }
     // Stesso ventaglio di cinque direzioni e stessa portata del cervello.
     if (this.rays && target) {
-      const length=anatomy(target.cells).range*cam.scale
+      const length = anatomy(target.cells).range * cam.scale
       const { x, y } = cam.screen(lerp(target))
       for (let i = -2; i <= 2; i++) {
         const angle = target.angle + (i * Math.PI) / 5
@@ -312,6 +321,6 @@ export class Scene {
       height = ((innerHeight / cam.scale) * h) / H
     ctx.lineWidth = 2
     ctx.strokeStyle = '#fffde6'
-    drawViewport(ctx,cam.x/W*w,cam.y/H*h,width,height,w,h)
+    drawViewport(ctx, (cam.x / W) * w, (cam.y / H) * h, width, height, w, h)
   }
 }
