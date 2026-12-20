@@ -40,7 +40,7 @@ export type Snapshot = {
     reason?: Refusal | 'gone' | 'unsupported'
     captive?: Captive
   }
-  released?: { ok: boolean; id: number; species: string }
+  released?: { ok: boolean; id: number; species: string; kind: Kind }
   tree?: { root: number; nodes: Ancestor[] }
   catalog?: Catalog
   journal?: Entry[]

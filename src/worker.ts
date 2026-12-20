@@ -185,7 +185,7 @@ async function start(id: number, fresh: boolean) {
 type Net = {
   capture?: (id: number) => unknown
   captureEgg?: (id: number) => unknown
-  release?: (captive: Captive, x: number, y: number) => unknown
+  release?: (captive: object, x: number, y: number) => unknown
 }
 function net(kind: Kind, id: number) {
   const answer = (reason: NonNullable<Snapshot['caught']>['reason']) =>
@@ -223,7 +223,7 @@ function net(kind: Kind, id: number) {
     vigor: body.vigor ?? 1,
     hybrid: (body as { hybrid?: boolean }).hybrid,
     aquatic: (body as { aquatic?: number }).aquatic,
-    internal: taken.internal,
+    source: taken,
     caught: sim.tick,
     x: seen.x,
     y: seen.y,
@@ -245,16 +245,22 @@ function release(id: number, x: number, y: number) {
   const index = player.terrarium.findIndex((c) => c.id === id)
   const captive = player.terrarium[index]
   if (!captive) return
-  const ok = !!(sim as unknown as Net).release?.(captive, x, y)
+  const ok =
+    !!captive.source &&
+    !!(sim as unknown as Net).release?.({ ...(captive.source as object), kind: captive.kind }, x, y)
   if (ok) {
     player.terrarium.splice(index, 1)
     const node = lineage.get(id)
     if (node) delete node.caught
-    note('Ho liberato nel mondo un esemplare di ' + captive.species + '.')
+    note(
+      captive.kind === 'egg'
+        ? 'Ho rimesso nel mondo un uovo di ' + captive.species + '.'
+        : 'Ho liberato nel mondo un esemplare di ' + captive.species + '.',
+    )
     census()
     wallet = true
   }
-  send({ released: { ok, id, species: captive.species } })
+  send({ released: { ok, id, species: captive.species, kind: captive.kind } })
   if (ok) void save()
 }
 self.onmessage = ({ data }: MessageEvent<Command>) => {

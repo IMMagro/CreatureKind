@@ -31,8 +31,8 @@ export type Captive = {
   vigor: number
   hybrid?: boolean
   aquatic?: number
-  // Stato interno del motore (cervello, esperienza): opaco, serve a farla rivivere.
-  internal?: unknown
+  // Ciò che il motore ha restituito alla cattura: opaco, serve a rimetterla nel mondo.
+  source?: unknown
   // Tick del mondo e posizione al momento della cattura.
   caught: number
   x: number

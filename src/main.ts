@@ -214,8 +214,8 @@ function update(s: Snapshot) {
     if (s.released.ok) {
       terrarium.close()
       scene.flash(cam, 0xa3ffbb)
-      toast('Liberata nel mondo: buona fortuna.')
-    } else toast('Il rilascio arriverà con la vita in terrario.')
+      toast(s.released.kind === 'egg' ? 'Uovo rimesso nel mondo.' : 'Liberata nel mondo: buona fortuna.')
+    } else toast('Qui il mondo non ha spazio o energia per accoglierla. Riprova altrove o più tardi.')
   }
   if (s.tree && s.tree.root === treeRoot) drawTree(s.tree.root, s.tree.nodes, cam.selected, s.tick)
   if (s.catalog) {
