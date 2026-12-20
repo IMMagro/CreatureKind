@@ -85,7 +85,7 @@ export function look(
 const actions = ['turn', 'speed', 'eat', 'divide', 'bite', 'signal'] as const
 const legacyStride = 24 + actions.length
 const stride = legacyStride + 17
-function gaussian(random: () => number) {
+export function gaussian(random: () => number) {
   return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
 }
 export class Brain {

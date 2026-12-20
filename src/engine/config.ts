@@ -29,7 +29,15 @@ export const ecology = {
   founderMaxEnergy: 86,
   seedEnergy: 65,
   lifespan: 230,
-  lifespanVariation: 0.25,
+  lifespanVariation: 0.1,
+  // Gene della longevità: moltiplica la vita massima. Vivere di più costa:
+  // metabolismo di base più alto e maturità più tarda (e viceversa).
+  longevityMin: 0.5,
+  longevityMax: 2,
+  founderLongevity: 0.25,
+  longevitySigma: 0.07,
+  longevityCost: 0.6,
+  longevityMaturity: 0.75,
   basalCost: 0.24,
   cellCost: {
     core: 0.05,

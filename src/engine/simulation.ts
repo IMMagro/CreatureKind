@@ -1,4 +1,4 @@
-import { Brain, look, strength } from './brain.ts'
+import { Brain, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C } from './config.ts'
 import { Grid, sector } from './grid.ts'
@@ -28,6 +28,8 @@ export type Creature = Point & {
   hydration: number
   angle: number
   age: number
+  // Gene della longevità (1 = vita media della specie fondatrice).
+  longevity: number
   mood: string
 }
 
@@ -57,6 +59,8 @@ type State = {
   brain: Brain
   lineage: Lineage
   life: number
+  // Spesa extra di metabolismo dovuta alla longevità (negativa se vive poco).
+  upkeep: number
   cost: number
   speed: number
   sight: number
@@ -282,6 +286,14 @@ export class Simulation {
     return cells
   }
 
+  // Media dei genitori più una piccola mutazione; i fondatori variano di più.
+  private inherit(parent?: Animal, mate?: Animal) {
+    const base = parent ? (mate ? (parent.longevity + mate.longevity) / 2 : parent.longevity) : 1
+    const sigma = parent ? E.longevitySigma : E.founderLongevity
+    const value = base * Math.exp(gaussian(this.random) * sigma)
+    return Math.min(E.longevityMax, Math.max(E.longevityMin, value))
+  }
+
   private spawn(position: Point, energy: number, parent?: Animal, mate?: Animal) {
     let lineage = parent ? parent[state].lineage : this.families[Math.floor(this.random() * E.lineages)]
     const cells = growthOrder(parent ? this.mutate(parent, mate) : [...lineage.cells])
@@ -289,6 +301,7 @@ export class Simulation {
       lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.variety(cells, lineage)
     }
     const color = lineage.color
+    const longevity = this.inherit(parent, mate)
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
     const visible = parent ? cells.slice(0, Math.ceil(cells.length * (mate ? E.eggGrowth : 0.5))) : cells
     const animal: Animal = {
@@ -317,6 +330,7 @@ export class Simulation {
       biting: false,
       origin: parent?.species ?? '',
       age: 0,
+      longevity,
       mood: 'Calma',
       [state]: {
         pushX: 0,
@@ -329,7 +343,8 @@ export class Simulation {
           !!count('meat'),
         ),
         lineage,
-        life: E.lifespan * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
+        life: E.lifespan * longevity * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
+        upkeep: E.basalCost * E.longevityCost * (longevity - 1),
         ...traits(visible),
         experience: new Experience(this.map.seed ^ Math.imul(this.nextId - 1, 0x9e3779b1)),
         escaping: false,
@@ -338,7 +353,10 @@ export class Simulation {
         hybrid: !!mate && !!parent && mate.species !== parent.species,
         biteAt: 0,
         signalAt: 0,
-        matureAt: (E.maturity + this.random() * E.maturitySpread) * (mate ? E.eggMaturity : 1),
+        matureAt:
+          (E.maturity + this.random() * E.maturitySpread) *
+          (mate ? E.eggMaturity : 1) *
+          longevity ** E.longevityMaturity,
         digestUntil: 0,
         fleeUntil: 0,
       },
@@ -501,7 +519,7 @@ export class Simulation {
         if (cross) this.hybrids += 2
         for (const p of [c, other]) {
           p.energy -= E.mateCost
-          p[state].matureAt = p.age + E.mateRecovery
+          p[state].matureAt = p.age + E.mateRecovery * p.longevity ** E.longevityMaturity
         }
         this.spawn(this.scatter(c, E.divisionRadius), E.mateCost - E.eggOverhead, c, other)
         this.spawn(this.scatter(other, E.divisionRadius), E.mateCost - E.eggOverhead, other, c)
@@ -584,7 +602,7 @@ export class Simulation {
       this.creatures.length + this.eggs.length < E.safetyLimit
     ) {
       c.energy = (c.energy - E.birthCost) / 2
-      s.matureAt = c.age + E.recovery
+      s.matureAt = c.age + E.recovery * c.longevity ** E.longevityMaturity
       this.spawn(this.scatter(c, E.divisionRadius), c.energy, c)
       this.births++
     }
@@ -654,7 +672,7 @@ export class Simulation {
     }
     const speed = drink || s.sleeping ? 0 : s.speed * (fear ? E.flightSpeed : brain.speed)
     c.energy -=
-      (s.cost + (s.counts.meat && !s.guts ? E.huntMetabolism : 0) + (E.movementCost * speed) / E.speed) / HZ
+      (s.cost + s.upkeep + (s.counts.meat && !s.guts ? E.huntMetabolism : 0) + (E.movementCost * speed) / E.speed) / HZ
     if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
     this.assess(c)
     // Sfalsare il pensiero riduce il carico per tick senza alterare la fisica.
@@ -833,6 +851,8 @@ export class Simulation {
         internal.drinking = internal.escaping = false
         Object.assign(internal, traits(animal.cells))
       } else Object.setPrototypeOf(internal.experience, Experience.prototype)
+      animal.longevity ??= 1
+      internal.upkeep ??= 0
       animal[state] = internal
       sim.assess(animal)
       return animal
