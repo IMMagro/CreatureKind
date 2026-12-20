@@ -2,6 +2,8 @@ import { Brain, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
+import { Soil, SOIL, SOIL_COLS } from './soil.ts'
+import { Climate, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growthOrder, anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
@@ -54,7 +56,7 @@ type Lineage = {
   aquatic?: number
 }
 export type Remains = Point & { energy: number; initial: number; born: number }
-type Alga = Point & { index: number }
+type Alga = Point & { index: number; born?: number }
 type State = {
   experience: Experience
   escaping: boolean
@@ -79,6 +81,8 @@ type State = {
   matureAt: number
   digestUntil: number
   fleeUntil: number
+  // Tick in cui lascerà il seme di un'alga mangiata (0 = nessuno).
+  seedAt?: number
 }
 // I Symbol non entrano nello structured clone del messaggio dal worker.
 const state = Symbol('metabolism')
@@ -193,6 +197,11 @@ export class Simulation {
   /** Uova nate da due specie diverse (ibridi). */
   hybrids = 0
   climate: Point | null = null
+  soil: Soil
+  // Clima per zone (diverso dallo strumento "Clima" del giocatore, che è climate).
+  weather: Climate
+  // Semi trasportati dagli erbivori: germogliano dove vengono lasciati.
+  dropped: Point[] = []
   private destination: Point | null = null
   tick = 0
   births = 0
@@ -222,6 +231,8 @@ export class Simulation {
 
   constructor(map: Terrain, empty = false) {
     this.map = map
+    this.soil = new Soil(map)
+    this.weather = new Climate(map)
     this.random = rng(map.seed ^ 0x99acdd)
     if (empty) return
     for (let i = 0; i < E.lineages; i++) {
@@ -252,6 +263,8 @@ export class Simulation {
       )
     }
     while (this.food.length < E.maxAlgae) this.grow()
+    // La vegetazione iniziale è già adulta.
+    for (const f of this.food) f.born = -E.bushSeconds * HZ
   }
 
   private suits(p: Point, aquatic: number) {
@@ -444,17 +457,44 @@ export class Simulation {
   }
 
   private addAlga(position: Point) {
-    const alga = { ...position, index: this.food.length }
+    const alga = { ...position, index: this.food.length, born: this.tick }
     this.food.push(alga)
     this.foodGrid.add(alga)
   }
 
+  // Un seme da un cespuglio a caso; un'alga ancora giovane non ne produce.
+  private seed() {
+    const parent = this.pick(this.food)
+    if (this.tick - (parent.born ?? 0) < E.bushSeconds * HZ) return
+    return this.scatter(parent, E.seedRadius)
+  }
+
+  // Ogni unità di crescita prova qualche volta a mettere radici: la quantità di
+  // cibo resta quella del bilancio, la vegetazione decide solo dove nasce.
   private grow() {
-    let p = this.scatter(this.pick(this.map.shore), E.spreadAlgae)
-    // L'acqua profonda riceve meno nutrienti.
-    if (this.map.at(p.x, p.y) === 0) p = this.pick(this.map.shore)
-    if (this.climate && this.random() < E.climateFraction) p = this.scatter(this.climate, E.climateRadius)
-    this.addAlga(p)
+    for (let attempt = 0; attempt < E.seedAttempts; attempt++) {
+      // Spore portate dal vento lungo le rive: riportano la vita dove si è spenta.
+      // Dove gela non attecchiscono: d'inverno il cibo cala davvero.
+      if (!this.food.length || this.random() < E.sporeChance || attempt === E.seedAttempts - 1) {
+        let p = this.scatter(this.pick(this.map.shore), E.spreadAlgae)
+        if (this.map.at(p.x, p.y) === 0) p = this.pick(this.map.shore)
+        if (this.weather.growth(this.weather.at(p.x, p.y)) > 0) this.addAlga(p)
+        return
+      }
+      // Semi: da un seme lasciato da un erbivoro, dalla zona fertile o da un cespuglio vicino.
+      const p = this.dropped.length
+        ? this.dropped.pop()!
+        : this.climate && this.random() < E.climateFraction
+          ? this.scatter(this.climate, E.climateRadius)
+          : this.seed()
+      if (!p) continue
+      const crowd = this.foodGrid.nearby[sector(p)][4].length
+      const fertile = this.soil.at(p.x, p.y) * this.weather.growth(this.weather.at(p.x, p.y))
+      if (this.random() < fertile && crowd < E.crowding) {
+        this.addAlga(p)
+        return
+      }
+    }
   }
 
   private eat(c: Animal) {
@@ -471,6 +511,8 @@ export class Simulation {
         }
         this.absorb(c, E.algaeEnergy * (c[state].counts.meat ? E.mixedPlantEfficiency : 1))
         c[state].digestUntil = this.tick + (E.digestionSeconds * HZ) / c[state].guts
+        this.soil.change(f.x, f.y, -E.grazeDepletion)
+        if (this.random() < E.seedDrop) c[state].seedAt = this.tick + Math.round(E.seedDelay * HZ)
         return
       }
     }
@@ -710,7 +752,11 @@ export class Simulation {
   private advance(c: Animal) {
     const s = c[state],
       brain = s.brain
-    const biome = this.map.at(c.x, c.y)
+    const zone = this.weather.at(c.x, c.y)
+    const ground = this.map.at(c.x, c.y)
+    // L'acqua bassa ghiacciata si attraversa come la sabbia e non si beve;
+    // chi è acquatico nuota sotto il ghiaccio.
+    const biome = ground === 1 && zone.ice && c.aquatic < 0.5 ? 2 : ground
     const fear = this.tick < s.fleeUntil
     const wet = biome <= 1,
       aquatic = c.aquatic
@@ -729,6 +775,10 @@ export class Simulation {
       c.pain = Math.min(100, c.pain + damage)
     }
     c.age += 1 / HZ
+    if (s.seedAt && this.tick >= s.seedAt) {
+      s.seedAt = 0
+      if (this.dropped.length < E.maxDropped) this.dropped.push({ x: c.x, y: c.y })
+    }
     const fraction = c.age / s.life
     c.vigor = vigor(fraction)
     c.stage = stage(fraction)
@@ -760,8 +810,19 @@ export class Simulation {
       c.energy += amount
     }
     const speed = drink || s.sleeping ? 0 : s.speed * c.vigor * (fear ? E.flightSpeed : brain.speed)
+    // Il freddo costa energia (meno a chi ha riserve di grasso e un corpo grande);
+    // il caldo fa venire sete.
+    const chill = Math.max(0, E.coldBelow - zone.temperature)
+    const insulation = 1 + 0.5 * (s.counts.reserve ?? 0) + 0.05 * c.cells.length
+    const heat = Math.max(0, zone.temperature - E.heatAbove)
+    c.hydration -= (E.heatThirst * heat) / HZ
     c.energy -=
-      (s.cost + s.upkeep + (s.counts.meat && !s.guts ? E.huntMetabolism : 0) + (E.movementCost * speed) / E.speed) / HZ
+      ((E.coldCost * chill) / insulation +
+        s.cost +
+        s.upkeep +
+        (s.counts.meat && !s.guts ? E.huntMetabolism : 0) +
+        (E.movementCost * speed) / E.speed) /
+      HZ
     if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
     this.assess(c)
     // Sfalsare il pensiero riduce il carico per tick senza alterare la fisica.
@@ -827,6 +888,8 @@ export class Simulation {
       const fraction = 1 - (this.tick - r.born) / (E.decaySeconds * HZ)
       r.energy = r.initial * Math.max(0, fraction)
       if (fraction <= 0 || r.energy <= 0) {
+        // La carcassa decomposta concima il terreno in proporzione alla sua massa.
+        this.soil.change(r.x, r.y, E.manure * r.initial)
         this.remainsGrid.remove(r)
         this.remains.splice(i, 1)
       }
@@ -844,6 +907,10 @@ export class Simulation {
         this.deaths++
         this.lifetimes += c.age
       }
+    }
+    if (this.tick % HZ === 0) {
+      this.soil.recover(E.soilRecovery)
+      this.weather.update(this.tick, this.random, (i) => this.zoneFertility(i))
     }
     this.growth += (E.algaePerSecond * (E.minGrowth + light(this.tick) * E.sunBonus)) / HZ
     const limit = this.capacity()
@@ -937,6 +1004,9 @@ export class Simulation {
       eggOrder: this.eggGrid.ordered().map((e) => e.id),
       signalOrder: this.signalGrid.ordered(),
       randomState: this.random.getState(),
+      soil: this.soil.fertility,
+      weather: { zones: this.weather.zones, storms: this.weather.storms },
+      dropped: this.dropped,
       // Ritmo della biologia con cui è stato creato il mondo (terrario o mondo aperto).
       pace,
     }
@@ -954,10 +1024,18 @@ export class Simulation {
       eggOrder,
       randomState,
       pace: _,
+      soil,
+      weather,
       ...rest
     } = data
     Object.assign(sim, rest)
     sim.random.setState(randomState)
+    if (soil) sim.soil.fertility.set(soil)
+    if (weather) {
+      sim.weather.zones = weather.zones
+      sim.weather.storms = weather.storms
+    }
+    sim.dropped ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
       Brain.restore(internal.brain)
       if (!internal.experience) {
@@ -993,6 +1071,36 @@ export class Simulation {
     for (const wave of signalOrder) sim.signalGrid.add(wave)
     return sim
   }
+  private zoneFertility(i: number) {
+    const per = ZONE / SOIL
+    const x0 = (i % ZONE_COLS) * per,
+      y0 = Math.floor(i / ZONE_COLS) * per
+    let sum = 0
+    for (let y = 0; y < per; y++)
+      for (let x = 0; x < per; x++) sum += this.soil.fertility[(y0 + y) * SOIL_COLS + x0 + x]
+    return sum / (per * per)
+  }
+
+  /** Clima e piante per la grafica: zone 32 × 18 e alghe con il loro stadio. */
+  environment(): {
+    cols: number
+    rows: number
+    zones: Zone[]
+    plants: (Point & { stage: 'seed' | 'sprout' | 'bush' })[]
+  } {
+    const age = (f: Alga) => (this.tick - (f.born ?? 0)) / HZ
+    return {
+      cols: ZONE_COLS,
+      rows: ZONE_ROWS,
+      zones: this.weather.zones,
+      plants: this.food.map((f) => ({
+        x: f.x,
+        y: f.y,
+        stage: age(f) < E.sproutSeconds ? 'seed' : age(f) < E.bushSeconds ? 'sprout' : 'bush',
+      })),
+    }
+  }
+
   // Retino: toglie una creatura viva dal mondo (niente carcassa, non è una morte)
   // e la restituisce intera, cervello ed esperienza compresi, per il terrario.
   capture(id: number): Captured | undefined {

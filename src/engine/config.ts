@@ -45,6 +45,45 @@ export const ecology = {
   elderFrom: 0.7,
   elderVigor: 0.55,
   frailty: 1,
+  // Vegetazione viva: le alghe nascono da semi di altre alghe vicine, se il
+  // terreno è abbastanza fertile e non troppo affollato. Il pascolo impoverisce
+  // il terreno, che si riprende piano; le carcasse lo concimano.
+  soilFertility: [0.12, 0.75, 0.3, 0.6],
+  wetBonus: 0.5,
+  seedRadius: 70,
+  sporeChance: 0.08,
+  seedAttempts: 6,
+  crowding: 14,
+  grazeDepletion: 0.04,
+  soilRecovery: 0.004,
+  manure: 0.004,
+  seedDrop: 0.25,
+  seedDelay: 6,
+  maxDropped: 300,
+  // Un'alga diventa germoglio e poi cespuglio; solo i cespugli fanno semi.
+  // Clima: temperatura media del mondo, differenza tra fasce calde e fredde,
+  // escursione stagionale e tra giorno e notte (°C). Una stagione dura seasonDays giorni.
+  meanTemperature: 14,
+  latitudeSpread: 9,
+  seasonSpread: 9,
+  daySpread: 3,
+  seasonDays: 6,
+  // Perturbazioni: al massimo maxStorms, ne nasce una con stormChance al secondo.
+  maxStorms: 6,
+  stormChance: 0.05,
+  stormSpeed: 6,
+  stormRadius: 500,
+  stormSeconds: 150,
+  // Sotto freezeAt °C l'acqua bassa ghiaccia: si cammina, non si beve.
+  freezeAt: 0,
+  // Freddo: sotto coldBelow °C si spende energia per scaldarsi (meno con riserve e taglia).
+  coldBelow: 6,
+  coldCost: 0.02,
+  // Caldo: sopra heatAbove °C la sete cresce.
+  heatAbove: 28,
+  heatThirst: 0.05,
+  sproutSeconds: 10,
+  bushSeconds: 40,
   // Acqua e terra: gene aquatic da 0 (solo terra) a 1 (solo acqua).
   // Le stirpi fondatrici sono in parte terrestri, anfibie e acquatiche; i predatori
   // fondatori (le prime stirpi) partono terrestri e scoprono l'acqua evolvendo.
@@ -206,6 +245,9 @@ const slowKeys = [
   'biteInterval',
   'mateRecovery',
   'growSeconds',
+  'seedDelay',
+  'sproutSeconds',
+  'bushSeconds',
 ] as const
 // La conferma di una specie (speciesConfirmSeconds) resta in tempo reale: è già
 // una frazione di vita, e rallentarla lascerebbe poche specie sovraffollate.
@@ -221,6 +263,9 @@ const rateKeys = [
   'healRate',
   // Probabilità per incontro: gli incontri sono più frequenti nell'arco di una vita.
   'hybridChance',
+  'soilRecovery',
+  'coldCost',
+  'heatThirst',
 ] as const
 const base = structuredClone(ecology)
 export let pace = 1
