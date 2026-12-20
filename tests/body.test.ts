@@ -11,3 +11,27 @@ test('Mutazioni ripetute mantengono nucleo, celle distinte e corpo connesso',()=
  assert.ok(connected(body))
  }
 })
+
+import {distance,Simulation} from '../src/engine/simulation.ts'
+import {Terrain} from '../src/engine/terrain.ts'
+import {anatomy} from '../src/engine/body.ts'
+test('La distanza ignora l’ordine e la direzione cambia vista e propulsione',()=>{
+ const body=founder(()=>.1)
+ const reversed=body.map(c=>({...c,x:-c.x,y:-c.y}))
+ assert.equal(distance(body,[...body].reverse()),0)
+ assert.ok(distance(body,reversed)>0)
+ assert.ok(anatomy(body).thrust>anatomy(reversed).thrust)
+ assert.ok(anatomy(body).range>anatomy(reversed).range)
+})
+test('Il colore identifica la specie anche dopo le divisioni',()=>{
+ const sim=new Simulation(new Terrain(42))
+ const colors=new Map<string,number>()
+ for(let t=0;t<1500;t++){
+   sim.step()
+   if(t%20===0)for(const c of sim.creatures){
+     if(colors.has(c.species))assert.equal(colors.get(c.species),c.color)
+     colors.set(c.species,c.color)
+   }
+ }
+ assert.equal(new Set(colors.values()).size,colors.size)
+})

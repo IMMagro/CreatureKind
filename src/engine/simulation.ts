@@ -67,19 +67,26 @@ export function distance(a: Cell[], b: Cell[]) {
  return difference + Math.max(a.length,b.length)-matches
 }
 
-// Campionamento maximin nello spazio RGB, includendo i colori già assegnati.
-function nextColor(families:Lineage[]){
+// Massimizza la separazione dalle specie vive. Il campione cambia ad
+// ogni speciazione, senza consumare numeri casuali della simulazione.
+function nextColor(families:Lineage[], animals:Creature[]){
  if(families.length<colors.length)return colors[families.length]
+ const active=new Set(animals.map(c=>c.color))
+ const assigned=new Set(families.map(f=>f.color))
+ const targets=active.size?active:assigned
+ const random=rng(families.length)
  let best=0,score=-1
- for(let r=64;r<=256;r+=32)for(let g=64;g<=256;g+=32)for(let b=64;b<=256;b+=32){
-  if(Math.max(r,g,b)<192)continue
+ for(let i=0;i<512;i++){
+  const r=48+Math.floor(random()*208),g=48+Math.floor(random()*208),b=48+Math.floor(random()*208)
+  const rgb=(r<<16)|(g<<8)|b
+  if(Math.max(r,g,b)<192||assigned.has(rgb))continue
   let nearest=Infinity
-  for(const {color:c} of families){
-   const d=(r-1-(c>>16))**2+(g-1-((c>>8)&255))**2+(b-1-(c&255))**2
+  for(const c of targets){
+   const d=(r-(c>>16))**2+(g-((c>>8)&255))**2+(b-(c&255))**2
    nearest=Math.min(nearest,d)
    if(nearest<=score)break
   }
-  if(nearest>score){score=nearest;best=((r-1)<<16)|((g-1)<<8)|(b-1)}
+  if(nearest>score){score=nearest;best=rgb}
  }
  return best
 }
@@ -132,7 +139,7 @@ export class Simulation {
     const species = this.families.some((f) => f.species === name)
       ? name + ' ' + (this.families.length + 1)
       : name
-    const lineage = { cells, species, color: nextColor(this.families) }
+    const lineage = { cells, species, color: nextColor(this.families,this.creatures) }
     this.families.push(lineage)
     return lineage
   }
