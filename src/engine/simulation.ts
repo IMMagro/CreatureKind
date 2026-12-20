@@ -221,7 +221,7 @@ export class Simulation {
     }
     const color = lineage.color
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
-    const visible = parent ? cells.slice(0, Math.ceil(cells.length / 2)) : cells
+    const visible = parent ? cells.slice(0, Math.ceil(cells.length * (mate ? E.eggGrowth : 0.5))) : cells
     const animal: Animal = {
       ...position,
       id: this.nextId++,
@@ -236,7 +236,7 @@ export class Simulation {
       color,
       cells: visible,
       genome: cells,
-      growth: parent ? 0.5 : 1,
+      growth: mate ? E.eggGrowth : parent ? 0.5 : 1,
       father: mate?.id ?? 0,
       health: 100,
       fatigue: 0,
@@ -263,12 +263,14 @@ export class Simulation {
         sleeping: false,
         biteAt: 0,
         signalAt: 0,
-        matureAt: E.maturity + this.random() * E.maturitySpread,
+        matureAt: (E.maturity + this.random() * E.maturitySpread)*(mate ? E.eggMaturity : 1),
         digestUntil: 0,
         fleeUntil: 0,
       },
     }
     if (mate) {
+      // Il costo di una covata copre le cellule effettive e l’involucro.
+      animal.energy-=E.cellEnergy*cells.length
       const { id, x, y, species, color, parent, father } = animal
       this.eggs.push({
         id,
@@ -406,10 +408,10 @@ export class Simulation {
         if (d2(c, other) > E.matingRange ** 2 || distance(c.genome, other.genome) > E.compatibility) continue
         for (const p of [c, other]) {
           p.energy -= E.mateCost
-          p[state].matureAt = p.age + E.recovery
+          p[state].matureAt = p.age + E.mateRecovery
         }
-        this.spawn(this.scatter(c, E.divisionRadius), E.mateCost - E.birthCost, c, other)
-        this.spawn(this.scatter(other, E.divisionRadius), E.mateCost - E.birthCost, other, c)
+        this.spawn(this.scatter(c, E.divisionRadius), E.mateCost - E.eggOverhead, c, other)
+        this.spawn(this.scatter(other, E.divisionRadius), E.mateCost - E.eggOverhead, other, c)
         return true
       }
     return false
