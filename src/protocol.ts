@@ -3,6 +3,7 @@ import type { Catalog } from './catalog.ts'
 import type { Point } from './engine/terrain.ts'
 import type { Captive, Kind, Player, Refusal } from './player.ts'
 import type { Ancestor } from './lineage.ts'
+import type { Storm, Zone } from './engine/climate.ts'
 export type Speed = 0 | 1 | 2 | 10
 export type Tool = 'observe' | 'net'
 export type View = Point & { z: number }
@@ -19,7 +20,10 @@ export type Command =
 export type Snapshot = {
   tick: number
   creatures: Creature[]
-  food: Point[]
+  food: (Point & { born?: number })[]
+  // Clima per zone: arriva una volta al secondo, le perturbazioni a ogni fotogramma.
+  climateZones?: { cols: number; rows: number; zones: Zone[] }
+  storms: Storm[]
   remains: Remains[]
   eggs: Egg[]
   signals: Signal[]

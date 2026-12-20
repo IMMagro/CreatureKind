@@ -52,26 +52,32 @@ export function drawEnvironment(
       const y = origin.y + point.y * scale
       if (zone.ice && map.at(point.x, point.y) === 1) {
         draw(v > 0.5 ? 'floe' : 'iceShard', x, y, Math.max(1, z), 0xffffff, 0.88)
-      } else if (zone.fertility < 0.4 && map.at(point.x, point.y) >= 2) {
-        draw('drySoil', x, y, Math.max(1, z), 0xffffff, 0.9 - zone.fertility)
+      } else if (zone.fertility < 0.4 && u > 0.3 + zone.fertility * 1.5 && map.at(point.x, point.y) >= 2) {
+        // Più il terreno è povero, più chiazze aride compaiono: mai un tappeto uniforme.
+        draw('drySoil', x, y, Math.max(1, z), 0xffffff, 0.62 - zone.fertility)
       }
       if (zone.precipitation === 'none') continue
       const snow = zone.precipitation === 'snow'
-      const phase = (seconds * (snow ? 0.46 : 2.2) + v) % 1
-      const drift = snow ? Math.sin(seconds * 2 + hash) * 0.1 : (0.5 - phase) * 0.27
-      point.x += drift * step
-      point.y = (j + phase) * step
-      if (zoneAt(env, point).precipitation !== zone.precipitation) continue
-      const key = snow ? (v < 0.3 ? 'snowStar' : 'snowDot') : 'rainDrop'
-      const alpha = Math.min(1, phase * 7, (1 - phase) * 7) * (snow ? 0.95 : 0.74)
-      draw(
-        key,
-        x + drift * size,
-        origin.y + point.y * scale,
-        Math.min(3, Math.max(1, z * 0.7)),
-        0xffffff,
-        alpha,
-      )
+      const base = point.x
+      // Più gocce per cella, sfasate, così la pioggia si legge anche da vicino.
+      for (let k = 0; k < (snow ? 2 : 4); k++) {
+        const w = (((hash >>> (4 + k * 5)) & 255) / 256 + k * 0.31) % 1
+        const phase = (seconds * (snow ? 0.46 : 2.2) + v + w) % 1
+        const drift = snow ? Math.sin(seconds * 2 + hash + k) * 0.1 : (0.5 - phase) * 0.27
+        point.x = base + (w - 0.5) * step * 0.9 + drift * step
+        point.y = (j + phase) * step
+        if (zoneAt(env, point).precipitation !== zone.precipitation) continue
+        const key = snow ? ((v + w) % 1 < 0.3 ? 'snowStar' : 'snowDot') : 'rainDrop'
+        const alpha = Math.min(1, phase * 7, (1 - phase) * 7) * (snow ? 0.95 : 0.8)
+        draw(
+          key,
+          origin.x + point.x * scale,
+          origin.y + point.y * scale,
+          Math.min(3, Math.max(1, z * 0.7)),
+          0xffffff,
+          alpha,
+        )
+      }
     }
   }
   for (const plant of env.plants) {

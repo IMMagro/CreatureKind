@@ -1,6 +1,7 @@
 import { Terrain } from './engine/terrain.ts'
 import { Simulation } from './engine/simulation.ts'
 import { DAY, HZ } from './engine/config.ts'
+import { ZONE_COLS, ZONE_ROWS } from './engine/climate.ts'
 import { createCatalog, updateCatalog, discover } from './catalog.ts'
 import { readWorld, writeWorld } from './storage.ts'
 import type { Command, Speed, Snapshot, Entry, View } from './protocol.ts'
@@ -83,9 +84,12 @@ function send(extra: Partial<Snapshot> = {}) {
     eggsEaten,
     hybrids,
     speciations,
+    storms: sim.weather.storms,
     ...extra,
   }
   if (focus) frame.activity = sim.activity(focus)
+  if (tick % HZ === 0 || sent < 0)
+    frame.climateZones = { cols: ZONE_COLS, rows: ZONE_ROWS, zones: sim.weather.zones }
   if (changed) frame.catalog = catalog
   if (logged) frame.journal = journal
   if (wallet) frame.player = player

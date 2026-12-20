@@ -1201,3 +1201,39 @@ output {
   background: #2a4a4a;
   color: #b6f5dc;
 }
+
+#climate strong {
+  font-size: 23px;
+}
+#climate span {
+  display: inline;
+  color: var(--muted);
+  font-size: 21px;
+  margin-left: 4px;
+}
+@media (max-width: 1080px) {
+  #climate {
+    display: none;
+  }
+}
+#climate {
+  white-space: nowrap;
+}
+
+/* Cerchio di mira del retino: prende il bersaglio più vicino al suo interno. */
+#aim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  border: 3px dashed #f7f6e5aa;
+  box-shadow:
+    0 0 0 1px #0c132088,
+    inset 0 0 0 1px #0c132088;
+  background: #76edbd14;
+}
+#aim.locked {
+  border-color: var(--mint);
+  background: #76edbd2e;
+}

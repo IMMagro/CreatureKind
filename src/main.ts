@@ -3,6 +3,7 @@ import '@fontsource-variable/nunito-sans'
 import './style.css'
 import { Terrain } from './engine/terrain.ts'
 import { DAY, HZ, light } from './engine/config.ts'
+import { seasonName } from './engine/climate.ts'
 import type { Creature } from './engine/simulation.ts'
 import type { Command, Snapshot, Speed, Tool } from './protocol.ts'
 import { createPlayer, left, price, refusal, refusals, rules, wait } from './player.ts'
@@ -83,6 +84,11 @@ let player = createPlayer()
 let treeRoot = 0,
   treeAsked = 0
 let netBusy = false
+// Raggio del cerchio di mira del retino, in pixel.
+const AIM = 64
+const aim = $('#aim')
+aim.style.width = aim.style.height = 2 * AIM + 'px'
+let pointer = { x: -1, y: -1 }
 $('#world').style.setProperty('--net', cursor('net'))
 function toast(text: string) {
   write('output', text)
@@ -108,6 +114,8 @@ function show(next = '') {
 }
 function selectTool(t: Tool) {
   tool = t
+  scene.reach = t === 'net' ? AIM : 0
+  aim.hidden = t !== 'net' || pointer.x < 0
   show()
   $('#world').dataset.tool = t
   all('[data-tool]').forEach((el) => {
@@ -308,6 +316,21 @@ function update(s: Snapshot) {
       toast('L’uovo è stato mangiato.')
     }
   }
+  write('#season', seasonName(s.tick))
+  const zone = scene.zone()
+  if (zone)
+    write(
+      '#weather',
+      Math.round(zone.temperature) +
+        '°' +
+        (zone.precipitation === 'rain'
+          ? ' · pioggia'
+          : zone.precipitation === 'snow'
+            ? ' · neve'
+            : zone.ice
+              ? ' · ghiaccio'
+              : ''),
+    )
   const species = new Set(s.creatures.map((c) => c.species))
   const night = light(s.tick) < 0.32
   if (night !== !!$('#dayIcon').querySelector('.moon')) $('#dayIcon').innerHTML = icon(night ? 'moon' : 'sun')
@@ -439,12 +462,21 @@ window.onkeydown = (e) => {
 
 // Etichetta accanto al bersaglio del retino: prezzo, oppure perché non si può.
 const tip = $('#netTip')
-let pointer = { x: -1, y: -1 }
-window.addEventListener('pointermove', (e) => (pointer = { x: e.clientX, y: e.clientY }))
+window.addEventListener('pointermove', (e) => {
+  pointer = { x: e.clientX, y: e.clientY }
+  aim.hidden = tool !== 'net' || e.target !== $('#world')
+  aim.style.transform = `translate(${e.clientX - AIM}px,${e.clientY - AIM}px)`
+})
 function netTip() {
+  // Le creature si muovono anche a puntatore fermo: il bersaglio si ricalcola a ogni fotogramma.
+  if (tool === 'net' && !aim.hidden) {
+    scene.hover = scene.hit(pointer.x, pointer.y)
+    scene.hoverEgg = scene.hover ? 0 : scene.hitEgg(pointer.x, pointer.y)
+  }
   const target =
     tool === 'net' && (scene.hover || scene.hoverEgg) ? targetAt(pointer.x, pointer.y) : undefined
   tip.hidden = !target
+  aim.classList.toggle('locked', !!target)
   if (!target) return
   const n = population(target.species)
   const reason = refusal(player, target.kind, n, Date.now())

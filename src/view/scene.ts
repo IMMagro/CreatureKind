@@ -8,7 +8,7 @@ import type { Snapshot } from '../protocol.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 import { adaptationArt } from './adaptations.ts'
-import { environmentArt } from './environment.ts'
+import { environmentArt, drawEnvironment, zoneAt, type Environment } from './environment.ts'
 
 // Un'unica texture condivisa: l'intensità influisce sulla seconda onda,
 // senza assegnare ai richiami significati convenzionali.
@@ -112,8 +112,11 @@ export class Scene {
   taken = new Set<number>()
   egg = 0
   hoverEgg = 0
+  // Raggio di presa in pixel: il retino prende il bersaglio più vicino entro il cerchio di mira.
+  reach = 0
   private water: Point[] = []
   private map?: Terrain
+  private env?: Environment
   private sampleStart = 0
   private sampleFrames = 0
   private samples = 3
@@ -167,6 +170,7 @@ export class Scene {
     if (this.current) for (const c of this.current.creatures) this.prev.set(c.id, c)
     this.arrival = performance.now()
     this.current = s
+    if (s.climateZones) this.env = { ...s.climateZones, plants: [] }
     const gone = new Set(this.prev.keys())
     for (const c of s.creatures) {
       if (!gone.delete(c.id) && this.prev.size) this.flash(c, 0xecff82)
@@ -183,7 +187,7 @@ export class Scene {
     this.flashes.push({ x: p.x, y: p.y, color, time: performance.now(), kind })
   }
   hitEgg(x: number, y: number) {
-    let d = Math.max(9, this.cam.z * 6) ** 2,
+    let d = Math.max(9, this.cam.z * 6, this.reach) ** 2,
       id = 0
     for (const p of this.eggHits) {
       const dist = (x - p.x) ** 2 + (y - p.y) ** 2
@@ -195,7 +199,7 @@ export class Scene {
     return id
   }
   hit(x: number, y: number) {
-    let d = Math.max(11, this.cam.z * 10) ** 2,
+    let d = Math.max(11, this.cam.z * 10, this.reach) ** 2,
       id = 0
     for (const p of this.hits) {
       const dist = (x - p.x) ** 2 + (y - p.y) ** 2
@@ -324,12 +328,28 @@ export class Scene {
         )
       }
     }
+    // Le piante crescono: seme, germoglio, cespuglio. Da lontano restano puntini.
+    const sprout = ecology.sproutSeconds * HZ,
+      bush = ecology.bushSeconds * HZ
     for (const a of food) {
       const { x, y } = cam.screen(a)
       if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue
       const lit = Math.sin(a.x + time * 2) > 0.65
-      this.draw(lit && z >= 2 ? 'algae' : 'fleck', x, y, Math.max(0.7, z * 0.85), 0xffffff, lit ? 1 : 0.86)
+      const age = a.born === undefined ? bush : tick - a.born
+      if (z < 2 || age < sprout)
+        this.draw(
+          age < sprout && z >= 2 ? 'plant_seed' : 'fleck',
+          x,
+          y,
+          Math.max(0.7, z * 0.6),
+          0xffffff,
+          0.9,
+        )
+      else if (age < bush) this.draw(lit ? 'algae' : 'plant_sprout', x, y, z * (lit ? 0.85 : 0.6))
+      else this.draw('plant_bush', x, y - z, z * 0.6, lit ? 0xffffff : 0xe4f2e0)
     }
+    // Ghiaccio, terreno arido, pioggia e neve.
+    if (this.env && this.map) drawEnvironment(this.draw, this.env, cam, this.map, time, w, h)
     this.eggHits.length = 0
     this.marker.hidden = true
     for (const egg of this.current.eggs) {
@@ -460,6 +480,10 @@ export class Scene {
       this.minimap(creatures)
       this.lastMini = now
     }
+  }
+  // Zona climatica al centro della vista, per la barra in alto.
+  zone() {
+    return this.env && zoneAt(this.env, this.cam)
   }
   private minimap(creatures: Creature[]) {
     const ctx = this.mini.getContext('2d')!,
