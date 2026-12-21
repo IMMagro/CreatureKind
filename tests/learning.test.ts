@@ -4,6 +4,8 @@ import { Brain, look, type Visible } from '../src/engine/brain.ts'
 import { Grid } from '../src/engine/grid.ts'
 import { Terrain, rng } from '../src/engine/terrain.ts'
 import { Simulation } from '../src/engine/simulation.ts'
+import { hull, terminal } from '../src/engine/locomotion.ts'
+import { type Cell } from '../src/engine/body.ts'
 
 const map = new Terrain(42)
 test('I cinque raggi distinguono simili, prede e pericoli, anche un aggressore già incontrato', () => {
@@ -48,7 +50,9 @@ test('Migrazione dei salvataggi con 23 ingressi e nessuna memoria', () => {
   for (const { internal } of data.creatures) {
     const b = internal.brain
     b.senses = b.senses.slice(0, 23)
-    b.genome = Float32Array.from([...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 47, i * 47 + 30))))
+    b.genome = Float32Array.from(
+      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 47, i * 47 + 30))),
+    )
     for (const k of ['plastic', 'learned']) Reflect.deleteProperty(b, k)
     Reflect.deleteProperty(internal, 'experience')
   }
@@ -61,16 +65,21 @@ test('Migrazione dei salvataggi con 23 ingressi e nessuna memoria', () => {
   assert.ok(sim.creatures.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)))
 })
 
+// Velocità di regime sul prato di un corpo salvato, per scegliere una preda capace di fuggire.
+const top = (c: { animal: { cells: Cell[] } }) => terminal(hull(c.animal.cells, 0.12), 3)
+
 function encounter(energy: number, separation: number) {
   const data = structuredClone(new Simulation(map).exportState())
-  const hunter = data.creatures.find((c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye)!
+  const hunter = data.creatures.find(
+    (c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye,
+  )!
   const target = data.creatures.find(
     (c) =>
       c.internal.counts.gut &&
       !c.internal.counts.meat &&
       c.internal.counts.eye &&
       !c.internal.counts.mouth &&
-      c.internal.speed >= hunter.internal.speed * 0.8,
+      top(c) >= top(hunter) * 0.8,
   )!
   Object.assign(hunter.animal, {
     id: 3,

@@ -8,7 +8,7 @@ import { Climate, epoch, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growBody, deform, contactImpulse, type Motion } from './soft.ts'
-import { hull, locomote, type Hull } from './locomotion.ts'
+import { collide, hull, locomote, terminal, type Hull } from './locomotion.ts'
 import {
   cartesian,
   exposure,
@@ -116,6 +116,8 @@ type State = {
   vy: number
   // Forma idrodinamica e muscoli del corpo a riposo espresso (locomotion.ts), ricalcolata alla crescita.
   hull?: Hull
+  // Bioma in cui si trova (0 acqua profonda … 3 prato, 2 anche sul ghiaccio): decide quanto può correre.
+  biome?: number
   brain: Brain
   lineage: Lineage
   life: number
@@ -124,7 +126,6 @@ type State = {
   // Superficie esposta all'acqua del corpo espresso a riposo (unità del corpo). Assente nei salvataggi più vecchi.
   surface?: number
   cost: number
-  speed: number
   sight: number
   // Direzione di ogni occhio rispetto al muso e rotazione dovuta alle spinte fuori asse.
   eyes: number[]
@@ -177,7 +178,7 @@ export function stage(fraction: number) {
 function traits(cells: Cell[], aquatic: number) {
   const counts: State['counts'] = {}
   for (const { type } of cells) counts[type] = (counts[type] ?? 0) + 1
-  const { range, thrust, eyes, spin } = anatomy(cells)
+  const { range, eyes, spin } = anatomy(cells)
   return {
     counts,
     sight: range,
@@ -186,9 +187,6 @@ function traits(cells: Cell[], aquatic: number) {
     guts: counts.gut ?? 0,
     surface: exposure(cells),
     hull: hull(cells, aquatic),
-    speed:
-      (E.speed * Math.sqrt((thrust * 6) / cells.length) * (counts.meat && !counts.gut ? E.huntingSpeed : 1)) /
-      (1 + (counts.armor ?? 0) * E.armorDrag),
     cost: E.basalCost + cells.reduce((s, c) => s + E.cellCost[c.type], 0),
   }
 }
@@ -1003,12 +1001,21 @@ export class Simulation {
       }
     return false
   }
+  /**
+   * Velocità che una creatura può davvero raggiungere ora, nel mezzo in cui si trova, con la spinta
+   * data (`command`, come in locomote: oltre 1 nella fuga) e il vigore dell'età.
+   */
+  private reach(c: Animal, command: number) {
+    const s = c[state]
+    s.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic)
+    return terminal(s.hull, s.biome ?? this.map.at(c.x, c.y), command * c.vigor)
+  }
+  // Fuggire ha senso se a tutta forza si corre abbastanza rispetto all'inseguitore, ciascuno nel proprio mezzo:
+  // un nuotatore che a terra si trascina non scappa, in acqua sì.
   private canEscape(c: Animal, other: Animal) {
-    return (
-      c.energy > E.minEscapeEnergy &&
-      c[state].speed > 0 &&
-      c[state].speed * E.flightSpeed >= other[state].speed * E.escapeMargin
-    )
+    if (c.energy <= E.minEscapeEnergy) return false
+    const own = this.reach(c, E.flightSpeed)
+    return own > 0 && own >= this.reach(other, 1) * E.escapeMargin
   }
   private assess(c: Animal) {
     const { mouth = 0, armor = 0 } = c[state].counts
@@ -1103,6 +1110,8 @@ export class Simulation {
           const hit = contactImpulse(c.cells, c[state].motion, c.angle, c.growth, other, x, y)
           pushX += hit.x
           pushY += hit.y
+          // Membrane a contatto: urto anelastico lungo la normale del contatto fra le cellule.
+          if (hit.x || hit.y) this.bump(c, other, hit.x, hit.y)
         }
         if (d2 >= E.spacing ** 2) continue
         if (d2 === 0) {
@@ -1118,6 +1127,20 @@ export class Simulation {
     c[state].pushY = pushY / E.thinkEvery
   }
 
+  /**
+   * Scambio di quantità di moto fra due corpi le cui membrane si toccano; (nx, ny) punta da `other` verso
+   * `c`. Le masse vengono dal corpo (locomotion.ts hull). Il contatto si controlla nel turno di separazione
+   * di ciascuno dei due: dopo il primo urto i corpi si allontanano lungo la normale e il secondo non trova
+   * più niente da scambiare, quindi la coppia non viene contata due volte.
+   */
+  private bump(c: Animal, other: Animal, nx: number, ny: number) {
+    const a = c[state],
+      b = other[state]
+    a.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic)
+    b.hull ??= hull(other.genome.slice(0, other.cells.length), other.aquatic)
+    collide(a, a.hull.mass, b, b.hull.mass, nx, ny)
+  }
+
   private advance(c: Animal) {
     const s = c[state],
       brain = s.brain
@@ -1130,6 +1153,7 @@ export class Simulation {
     // Chi non è mai stato in nessuno dei due posti (appena liberata) si comporta come chi nuota.
     const above = free ? s.under === false : c.aquatic < 0.5
     const biome = ground === 1 && zone.ice && above ? 2 : ground
+    s.biome = biome
     if (free) s.under = biome <= 1
     const fear = this.tick < s.fleeUntil
     const wet = biome <= 1,
@@ -1261,8 +1285,14 @@ export class Simulation {
     const dx = velocity.vx / HZ,
       dy = velocity.vy / HZ
     const step = moved.forward
-    // Spinte sbilanciate: il corpo gira da sé in proporzione a quanto avanza.
-    if (step > 0 && s.spin && s.speed) c.angle += (E.torqueTurn * s.spin * step) / s.speed
+    // Spinte sbilanciate: il corpo gira da sé in proporzione a quanto avanza. Il momento cresce con la spinta e
+    // lo smorzamento della rotazione con la velocità, quindi il raggio di virata dipende dalla forma e non
+    // dall'andatura né dal mezzo: alla velocità di regime nel mezzo che gli è più congeniale (acqua aperta o
+    // prato) il corpo gira di torqueTurn · spin rad/s.
+    if (step > 0 && s.spin) {
+      const best = Math.max(terminal(s.hull, 0), terminal(s.hull, 3))
+      if (best > 0) c.angle += (E.torqueTurn * s.spin * step) / best
+    }
     deform(c.cells, c.genome, s.motion, c.angle, step, this.tick, s.pushX, s.pushY)
     c.x = wrap(c.x + s.pushX + dx, W)
     c.y = wrap(c.y + s.pushY + dy, H)

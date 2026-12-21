@@ -23,7 +23,10 @@ test('La zona fertile attraversa la cucitura del mondo per la via più breve', (
 
 test('I fondatori usano organi, segnali, riserve e ciclo di sonno', () => {
   const sim = new Simulation(terrain)
-  assert.deepEqual(new Set(sim.creatures.flatMap((c) => c.cells.map((v) => v.type))), new Set(Object.keys(E.cellCost)))
+  assert.deepEqual(
+    new Set(sim.creatures.flatMap((c) => c.cells.map((v) => v.type))),
+    new Set(Object.keys(E.cellCost)),
+  )
   let heard = false,
     asleep = false,
     hurt = false,
@@ -100,7 +103,9 @@ test('Un carnivoro di un’altra specie mangia un uovo e ne libera l’energia',
   const sim = new Simulation(terrain)
   while (sim.eggs.length === 0 && sim.tick < HZ * 180) sim.step()
   const egg = sim.eggs[0]
-  const hunter = sim.creatures.find((c) => c.species !== egg.species && c.cells.some((x) => x.type === 'meat'))!
+  const hunter = sim.creatures.find(
+    (c) => c.species !== egg.species && c.cells.some((x) => x.type === 'meat'),
+  )!
   assert.ok(hunter)
   const before = sim.storedEnergy() + sim.food.length * E.algaeEnergy
   Object.assign(hunter, { x: egg.x, y: egg.y, energy: 20 })
@@ -116,11 +121,11 @@ test('Il ritmo rallenta la biologia ma non il movimento', async () => {
   const { ecology: E2, applyPace: set } = config
   const life = E2.lifespan,
     cost = E2.basalCost,
-    speed = E2.speed
+    force = E2.swimForce
   set(config.TERRARIUM_PACE)
   assert.equal(E2.lifespan, life * config.TERRARIUM_PACE)
   assert.ok(Math.abs(E2.basalCost - cost / config.TERRARIUM_PACE) < 1e-12)
-  assert.equal(E2.speed, speed)
+  assert.equal(E2.swimForce, force)
   set(1)
   assert.equal(E2.lifespan, life)
 })

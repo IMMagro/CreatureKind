@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { type Cell } from '../src/engine/body.ts'
-import { hull, locomote, terminal, type Hull } from '../src/engine/locomotion.ts'
+import { collide, effort, hull, locomote, terminal, type Hull } from '../src/engine/locomotion.ts'
 import { ecology as E, HZ } from '../src/engine/config.ts'
 
 const core: Cell = { type: 'core', x: 0, y: 0 }
@@ -135,4 +135,147 @@ test('la velocità si salva con la creatura; i salvataggi senza velocità ripart
   const again = structuredClone(old.exportState()).creatures
   assert.ok(again.every((c) => (c.internal as any).vx === 0 && (c.internal as any).vy === 0))
   old.step()
+})
+
+// Energia spesa per unità di strada e al secondo a regime (gli ultimi 10 dei 20 secondi di marcia).
+function economy(h: Hull, biome: number, command: number) {
+  const v = { vx: 0, vy: 0 }
+  let distance = 0,
+    work = 0
+  for (let t = 0; t < 20 * HZ; t++) {
+    const r = locomote(h, v, 0, command, biome, (2 * Math.PI * E.gaitHz * t) / HZ, 1 / HZ)
+    if (t < 10 * HZ) continue
+    distance += r.forward
+    work += r.work
+  }
+  const energy = (E.movementCost * work) / E.workUnit
+  return { perDistance: energy / distance, perSecond: energy / 10, speed: distance / 10 }
+}
+
+test('a passo di crociera tanti motori spendono poco; la velocità massima resta cara', () => {
+  const gut: Cell = { type: 'gut', x: 0.5, y: Math.sqrt(3) / 2 }
+  const one = hull([core, motor(-1, 0), gut], 0.65),
+    tail = hull([...narrow, gut], 0.65)
+  // Alla stessa velocità (15 unità/s, due terzi della massima del corpo con un motore solo) la coda a tre
+  // motori, più grande e più pesante, spende per unità di strada non più del corpo con un motore.
+  const cruise = 15
+  const a = economy(one, DEEP, cruise / terminal(one, DEEP)),
+    b = economy(tail, DEEP, cruise / terminal(tail, DEEP))
+  assert.ok(Math.abs(a.speed - cruise) < 0.5 && Math.abs(b.speed - cruise) < 0.5, `${a.speed} ${b.speed}`)
+  assert.ok(b.perDistance <= a.perDistance, `tre motori ${b.perDistance}, uno ${a.perDistance}`)
+  // Ogni corpo spende per unità di strada molto di più a tutta velocità che in crociera.
+  for (const h of [one, tail]) {
+    const slow = economy(h, DEEP, cruise / terminal(h, DEEP)),
+      fast = economy(h, DEEP, 1)
+    assert.ok(fast.perDistance > 3 * slow.perDistance, `${fast.perDistance} contro ${slow.perDistance}`)
+  }
+  // E a tutta velocità la coda, che va molto più forte, spende più del corpo con un motore.
+  assert.ok(economy(tail, DEEP, 1).perSecond > 3 * economy(one, DEEP, 1).perSecond)
+})
+
+test('spingere senza avanzare costa; reclutare poche fibre costa meno per unità di lavoro', () => {
+  // Spinta contro un ostacolo: niente lavoro meccanico, ma i muscoli spendono.
+  assert.ok(effort(100, 0, 0.5) > 0)
+  assert.equal(effort(0, 10, 0), 0)
+  // Stesso lavoro, reclutamento diverso.
+  assert.ok(effort(100, 10, 0.3) < effort(100, 10, 1))
+  // A terra, frenare puntando gli arti costa anche se la spinta è all'indietro.
+  const legs = hull([core, motor(-1, 0), { type: 'gut', x: 0, y: 1 } as Cell], 0.1)
+  const v = { vx: 30, vy: 0 }
+  const brake = locomote(legs, v, 0, 0, GRASS, 0, 1 / HZ)
+  assert.ok(v.vx < 30 && brake.work > 0, JSON.stringify({ v, brake }))
+  // Un corpo tenuto fermo (contro una parete) che spinge al massimo spende comunque.
+  let held = 0
+  for (let t = 0; t < HZ; t++) held += locomote(legs, { vx: 0, vy: 0 }, 0, 1, GRASS, 0, 1 / HZ).work
+  assert.ok(held > 0)
+})
+
+// Due creature salvate, rimesse in un mondo vuoto con il corpo, il bioma e la velocità scelti.
+async function pair(setup: (a: any, b: any) => void) {
+  const { Simulation } = await import('../src/engine/simulation.ts')
+  const { Terrain } = await import('../src/engine/terrain.ts')
+  const map = new Terrain(42)
+  const data = structuredClone(new Simulation(map, 'primordial').exportState())
+  const [a, b] = data.creatures
+  const common = { y: 500, hydration: 100, energy: 80, health: 100, vigor: 1, angle: 0 }
+  Object.assign(a.animal, common, { id: 3, x: 500 })
+  Object.assign(b.animal, common, { id: 4, x: 500 })
+  setup(a, b)
+  data.creatures = [a, b]
+  data.animalOrder = [3, 4]
+  data.food = data.foodOrder = []
+  const sim = Simulation.restore(map, data)
+  const find = (id: number) => sim.creatures.find((c) => c.id === id)!
+  return {
+    sim,
+    a: find(3),
+    b: find(4),
+    internal: (c: object) => (c as any)[Object.getOwnPropertySymbols(c)[0]],
+  }
+}
+
+test('chi fugge stima la velocità vera nel mezzo in cui si trova', async () => {
+  const gut: Cell = { type: 'gut', x: 0, y: 1 }
+  const swimmer = [core, motor(-1, 0), gut],
+    walker = [core, motor(-1, 0), gut]
+  const escapes = async (biome: number) => {
+    const { sim, a, b } = await pair((prey, hunter) => {
+      Object.assign(prey.animal, { aquatic: 0.9 })
+      Object.assign(hunter.animal, { aquatic: 0.1, x: 560 })
+      prey.internal.hull = hull(swimmer, 0.9)
+      hunter.internal.hull = hull(walker, 0.1)
+      prey.internal.biome = hunter.internal.biome = biome
+    })
+    return (sim as any).canEscape(a, b) as boolean
+  }
+  // Lo stesso nuotatore contro lo stesso camminatore: al largo scappa, sul prato no.
+  assert.equal(await escapes(DEEP), true)
+  assert.equal(await escapes(GRASS), false)
+})
+
+test('negli urti si conserva la quantità di moto e il corpo pesante spinge quello leggero', async () => {
+  // Urto frontale: quantità di moto conservata, velocità relativa ridotta alla restituzione.
+  const a = { vx: 30, vy: 4 },
+    b = { vx: -5, vy: 0 }
+  const ma = 12,
+    mb = 3
+  const before = [ma * a.vx + mb * b.vx, ma * a.vy + mb * b.vy]
+  assert.ok(collide(a, ma, b, mb, -1, 0) > 0)
+  assert.ok(Math.abs(ma * a.vx + mb * b.vx - before[0]) < 1e-9)
+  assert.ok(Math.abs(ma * a.vy + mb * b.vy - before[1]) < 1e-9)
+  assert.ok(Math.abs(b.vx - a.vx - E.restitution * 35) < 1e-9)
+  assert.equal(a.vy, 4, 'la componente tangenziale non cambia')
+  assert.ok(b.vx > a.vx && b.vx > 25 && a.vx > 20, JSON.stringify({ a, b }))
+  // Corpi che già si allontanano non si scambiano niente.
+  assert.equal(collide({ vx: -1, vy: 0 }, 1, { vx: 1, vy: 0 }, 1, -1, 0), 0)
+
+  // Nel mondo: un corpo corazzato pesante lanciato contro uno leggero fermo, membrane a contatto.
+  const heavy = [core, motor(-1, 0), ...[1, 2, 3].map((x) => ({ type: 'armor', x, y: 0 }) as Cell)]
+  const {
+    sim,
+    a: big,
+    b: small,
+    internal,
+  } = await pair((p, q) => {
+    p.internal.hull = hull(heavy, 0.5)
+    q.internal.hull = hull([core], 0.5)
+    Object.assign(q.animal, { x: 509 })
+    Object.assign(p.internal, { vx: 25, vy: 0 })
+    Object.assign(q.internal, { vx: 0, vy: 0 })
+  })
+  const P = internal(big),
+    Q = internal(small)
+  assert.ok(P.hull.mass > 3 * Q.hull.mass)
+  const momentum = () => [P.hull.mass * P.vx + Q.hull.mass * Q.vx, P.hull.mass * P.vy + Q.hull.mass * Q.vy]
+  const start = momentum()
+  const { sector } = await import('../src/engine/grid.ts')
+  ;(sim as any).separate(big, sector(big))
+  const end = momentum()
+  assert.ok(Math.hypot(end[0] - start[0], end[1] - start[1]) < 1e-6 * Math.hypot(...start))
+  assert.ok(Q.vx > 20, `il leggero parte a ${Q.vx}`)
+  assert.ok(P.vx > 15, `il pesante prosegue a ${P.vx}`)
+  // Il turno dell'altro non scambia di nuovo la stessa quantità di moto.
+  ;(sim as any).separate(small, sector(small))
+  assert.ok(Math.abs(momentum()[0] - start[0]) < 1e-6 * start[0])
+  assert.ok(Q.vx > 20)
 })

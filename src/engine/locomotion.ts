@@ -143,11 +143,29 @@ export function terminal(h: Hull, biome: number, command = 1) {
 
 export type Velocity = { vx: number; vy: number }
 /**
+ * Spesa metabolica dei muscoli per un secondo di spinta `force` a velocità `forward`, data la quota
+ * `recruit` della forza massima che stanno dando (0–1, oltre 1 nella fuga).
+ * - Lavoro: spinta × avanzamento, come prima.
+ * - Tenuta: spingere costa anche senza avanzare (frenare, spingere contro un ostacolo): `holdCost` × forza.
+ * - Reclutamento: per primo lavorano le fibre lente ed efficienti, poi via via quelle rapide che sprecano
+ *   di più (principio della taglia di Henneman); il costo cresce col quadrato della quota reclutata e
+ *   vale 1 a pieno reclutamento, dove è stato tarato `workUnit`. Più motori che spingono poco ciascuno
+ *   costano meno di un motore solo al massimo: un corpo con tanti muscoli va a passo di crociera con
+ *   poca spesa, mentre la velocità massima resta cara per tutti.
+ */
+export function effort(force: number, forward: number, recruit: number) {
+  const f = Math.abs(force)
+  const work = Math.max(0, force) * Math.max(0, forward) + E.holdCost * f
+  return (work * (1 + E.recruitCost * recruit * recruit)) / (1 + E.recruitCost)
+}
+
+/**
  * Un passo di `dt` secondi. `command` è la velocità desiderata come frazione della velocità di regime
  * nel mezzo attuale (oltre 1 nella fuga: i muscoli danno più del solito). La spinta è quella che
- * mantiene la velocità desiderata (resistenza prevista più una correzione), mai oltre il massimo;
- * a terra arriva a impulsi, un passo alla volta. Restituisce lo spostamento in avanti e di lato
- * nel piano del corpo e il lavoro muscolare speso (spinta × avanzamento / rendimento degli arti).
+ * mantiene la velocità desiderata (resistenza prevista più una correzione), mai oltre il massimo:
+ * a velocità di crociera i muscoli reclutano solo la forza che serve. A terra arriva a impulsi, un
+ * passo alla volta. Restituisce lo spostamento in avanti e di lato nel piano del corpo, il lavoro
+ * muscolare speso (effort() diviso il rendimento degli arti).
  */
 export function locomote(
   h: Hull,
@@ -163,7 +181,8 @@ export function locomote(
     si = Math.sin(angle)
   let forward = v.vx * co + v.vy * si,
     side = v.vy * co - v.vx * si
-  let thrust = 0
+  let thrust = 0,
+    recruit = 0
   if (m.thrust > 0) {
     const target = Math.max(0, command) * terminal(h, biome)
     const hold = target > 0 ? m.quad * target * target + m.linear * target + m.coulomb * h.mass : 0
@@ -172,6 +191,8 @@ export function locomote(
     const need = hold + gain * h.mass * (target - forward)
     // Chi poggia sul terreno può anche frenare puntando gli arti; in acqua si scivola per inerzia.
     thrust = Math.max(-m.walk, Math.min(need, m.thrust * Math.max(1, command)))
+    // Quota della forza massima chiesta ai muscoli: in avanti sugli arti che spingono, in frenata sulle zampe.
+    recruit = thrust >= 0 ? thrust / m.thrust : -thrust / m.walk
     // Andatura: a terra la spinta arriva a impulsi; più zampe si alternano, più è regolare.
     if (thrust > 0) thrust *= 1 + m.ground * (E.gaitPulse / Math.max(1, h.feet)) * Math.sin(phase)
   }
@@ -194,6 +215,28 @@ export function locomote(
   return {
     forward: forward * dt,
     side: side * dt,
-    work: (Math.max(0, thrust) * Math.max(0, forward) * dt) / Math.max(0.2, m.yield),
+    work: (effort(thrust, forward, recruit) * dt) / Math.max(0.2, m.yield),
   }
+}
+
+/**
+ * Urto fra due corpi molli lungo la normale di contatto (nx, ny), che punta da `b` verso `a`. Se si
+ * stanno avvicinando, un impulso uguale e opposto annulla la velocità relativa lungo la normale e ne
+ * restituisce solo la frazione `restitution`: le membrane assorbono quasi tutto. La quantità di moto
+ * totale si conserva, la componente tangenziale non cambia. Un corpo pesante che investe uno leggero
+ * gli cede molta velocità e ne perde poca. Restituisce l'impulso scambiato (massa · unità/s).
+ */
+export function collide(a: Velocity, ma: number, b: Velocity, mb: number, nx: number, ny: number) {
+  const length = Math.hypot(nx, ny)
+  if (!length || !(ma > 0) || !(mb > 0)) return 0
+  nx /= length
+  ny /= length
+  const approach = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
+  if (approach >= 0) return 0
+  const impulse = (-(1 + E.restitution) * approach) / (1 / ma + 1 / mb)
+  a.vx += (impulse / ma) * nx
+  a.vy += (impulse / ma) * ny
+  b.vx -= (impulse / mb) * nx
+  b.vy -= (impulse / mb) * ny
+  return impulse
 }

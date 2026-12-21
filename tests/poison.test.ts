@@ -13,8 +13,12 @@ function encounter(toxin: number, brains = 1, tastes?: Experience['tastes']) {
   const data = structuredClone(mature)
   data.primordial = true
   data.laws = 2
-  const hunter = data.creatures.find((c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye)!
-  const target = data.creatures.find((c) => c.internal.counts.gut && !c.internal.counts.meat && !c.internal.counts.mouth)!
+  const hunter = data.creatures.find(
+    (c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye,
+  )!
+  const target = data.creatures.find(
+    (c) => c.internal.counts.gut && !c.internal.counts.meat && !c.internal.counts.mouth,
+  )!
   const common = { y: 500, hydration: 100, aquatic: 0.12 }
   Object.assign(hunter.animal, common, { id: 3, x: 540, energy: 60, angle: Math.PI })
   Object.assign(target.animal, common, { id: 4, x: 500, energy: 70, angle: 0 })
@@ -115,7 +119,7 @@ test('il veleno passa ai figli con piccole variazioni', () => {
     assert.equal(c.toxin, undefined)
     c.toxin = 0.5
   }
-  run(sim, 8 * 60 * HZ)
+  run(sim, 10 * 60 * HZ)
   const born = sim.creatures.filter((c) => !first.has(c.id))
   assert.ok(born.length > 20)
   assert.ok(born.filter((c) => (c.toxin ?? 0) > 0).length > born.length * 0.7)

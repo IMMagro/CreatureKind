@@ -68,7 +68,10 @@ test('l’escremento si decompone, concima il punto e libera i semi', () => {
   open(sim).decompose()
   assert.equal(sim.droppings.length, 0)
   assert.ok(Math.abs(sim.soil.at(c.x, c.y) - E.dungManure * size) < 1e-5)
-  assert.deepEqual(sim.dropped, [{ x: c.x, y: c.y }, { x: c.x, y: c.y }])
+  assert.deepEqual(sim.dropped, [
+    { x: c.x, y: c.y },
+    { x: c.x, y: c.y },
+  ])
 })
 
 test('nel mondo vero la dimensione segue la taglia, il bilancio torna e il salvataggio riprende identico', () => {
@@ -79,7 +82,7 @@ test('nel mondo vero la dimensione segue la taglia, il bilancio torna e il salva
   const known = new Set<number>()
   // Con le leggi 3 i fondatori assorbono dall'acqua e non hanno stomaco: gli escrementi arrivano con chi
   // mangia, quindi dopo le prime mutazioni dello stomaco.
-  for (let i = 1; i <= 900 * HZ && !(seen > 50 && withSeeds > 5); i++) {
+  for (let i = 1; i <= 1500 * HZ && !(seen > 50 && withSeeds > 5); i++) {
     sim.step()
     if (i % HZ) continue
     assert.ok(total(sim) <= E.energyBudget)
@@ -91,7 +94,8 @@ test('nel mondo vero la dimensione segue la taglia, il bilancio torna e il salva
       assert.ok(d.initial > 0 && d.plant >= 0 && d.plant <= 1 && d.energy <= d.initial)
     }
     // Un pasto fatto in questo tick può superare la soglia: l'escremento esce al tick dopo.
-    for (const c of sim.creatures) assert.ok((inner(c).waste?.energy ?? 0) < E.dungPerCell * c.cells.length + E.meatMeal)
+    for (const c of sim.creatures)
+      assert.ok((inner(c).waste?.energy ?? 0) < E.dungPerCell * c.cells.length + E.meatMeal)
   }
   assert.ok(seen > 50 && withSeeds > 5, `${seen} escrementi, ${withSeeds} con semi`)
   const again = Simulation.restore(map, structuredClone(sim.exportState()))

@@ -2,11 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/engine/simulation.ts'
 import { Terrain } from '../src/engine/terrain.ts'
+import { hull, terminal } from '../src/engine/locomotion.ts'
+import { type Cell } from '../src/engine/body.ts'
 import { ecology as E, HZ } from '../src/engine/config.ts'
 import { captive } from '../src/player.ts'
 
 const map = new Terrain(42)
 const mature = new Simulation(map).exportState()
+
+// Velocità di regime sul prato di un corpo salvato, per scegliere una preda capace di fuggire.
+const top = (c: { animal: { cells: Cell[] } }) => terminal(hull(c.animal.cells, 0.12), 3)
 
 // Un cacciatore accanto a una preda, da soli nel mondo.
 function encounter(spines: boolean, armor = 0) {
@@ -20,7 +25,7 @@ function encounter(spines: boolean, armor = 0) {
       !c.internal.counts.meat &&
       !c.internal.counts.mouth &&
       c.internal.counts.eye &&
-      c.internal.speed >= hunter.internal.speed * 0.8,
+      top(c) >= top(hunter) * 0.8,
   )!
   const common = { y: 500, hydration: 100, aquatic: 0.12 }
   Object.assign(hunter.animal, common, { id: 3, x: 540, energy: 50, angle: Math.PI })

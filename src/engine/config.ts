@@ -34,8 +34,9 @@ export const ecology = {
   offAxis: 0.78,
   // Resistenza alla rotazione di ogni cellula attorno al proprio centro (in celle²).
   cellInertia: 0.25,
-  // Rad/s di rotazione a piena andatura per unità di momento su inerzia.
-  torqueTurn: 10,
+  // Rad/s di rotazione per unità di momento su inerzia alla velocità di regime nel mezzo più congeniale
+  // (simulation.ts advance): il fondatore acquatico gira per unità di strada come prima della locomozione per forze.
+  torqueTurn: 7.2,
   // Mezza apertura del campo visivo di ogni occhio.
   eyeField: Math.PI / 2,
   addUntil: 0.36,
@@ -176,15 +177,18 @@ export const ecology = {
   // che nuota a piena andatura, quindi chi nuota spende quanto prima e chi cammina di più per metro.
   movementCost: 0.3,
   workUnit: 2500,
+  // Spesa dei muscoli che spingono senza avanzare (frenata, spinta contro un ostacolo): la forza tenuta costa
+  // quanto la stessa forza che avanzasse di holdCost unità al secondo.
+  holdCost: 2,
+  // Fibre rapide reclutate per ultime: a pieno reclutamento il costo per unità di lavoro è (1 + recruitCost)
+  // volte quello delle sole fibre lente.
+  recruitCost: 2,
   flightSpeed: 1.3,
   thirstPerSecond: 0.74,
   drinkPerSecond: 41,
   drinkBelow: 93,
   digestionSeconds: 2,
   biteRadius: 19,
-  // Velocità nominale (traits in simulation.ts): non muove più il corpo, serve a stimare chi può fuggire
-  // e a misurare la rotazione dovuta alle spinte sbilanciate. Il moto vero viene da locomotion.ts.
-  speed: 23,
   turnSpeed: 2.45,
   // Locomozione per forze (src/engine/locomotion.ts). Biomi: 0 acqua profonda, 1 acqua bassa, 2 sabbia, 3 prato.
   // Spinta di una cellula motoria a pieno comando nuotando e camminando (unità · massa / s²). Le zampe
@@ -227,6 +231,8 @@ export const ecology = {
   thrustGain: 3,
   // Frenata di chi poggia sul terreno (1/s): puntando gli arti si ferma in pochi decimi di secondo.
   brakeGain: 15,
+  // Urti fra corpi: frazione della velocità relativa lungo la normale che resta dopo il contatto (membrane molli).
+  restitution: 0.15,
   thinkEvery: 5,
   vision: 120,
   visionBonus: 10,
