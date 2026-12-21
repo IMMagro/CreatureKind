@@ -117,6 +117,11 @@ export const ecology = {
   dryRate: 8,
   // Chi è terrestre (sotto 0,4) annega in acqua profonda: danni al secondo.
   drownDamage: 8,
+  // Mondi primordiali: nessuna soglia sul gene. Le branchie danno ossigeno e acqua in proporzione al gene elevato
+  // a questi esponenti, e seccano all'aria; ciò che manca di ossigeno in acqua profonda diventa danno.
+  breathPower: 4,
+  soakPower: 4,
+  dryPower: 3,
   basalCost: 0.24,
   cellCost: {
     core: 0.05,

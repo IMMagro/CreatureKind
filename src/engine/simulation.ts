@@ -94,6 +94,8 @@ type State = {
   fleeUntil: number
   // Tick in cui lascerà il seme di un'alga mangiata (0 = nessuno).
   seedAt?: number
+  // Nuotava quando l'acqua è gelata: resta sotto il ghiaccio finché non torna a terra.
+  under?: boolean
   // Danno del veleno ingerito che deve ancora fare effetto.
   poison?: number
 }
@@ -901,21 +903,29 @@ export class Simulation {
     const ground = this.map.at(c.x, c.y)
     // L'acqua bassa ghiacciata si attraversa come la sabbia e non si beve;
     // chi è acquatico nuota sotto il ghiaccio.
-    const biome = ground === 1 && zone.ice && c.aquatic < 0.5 ? 2 : ground
+    // Nei mondi primordiali non decide un numero ma da dove si arriva: chi nuotava resta sotto, chi viene da terra sopra.
+    const free = this.primordial
+    const above = free ? !s.under : c.aquatic < 0.5
+    const biome = ground === 1 && zone.ice && above ? 2 : ground
+    if (free) s.under = biome <= 1
     const fear = this.tick < s.fleeUntil
     const wet = biome <= 1,
       aquatic = c.aquatic
     // Le acquatiche si idratano nuotando; le altre si fermano a bere in acqua bassa.
-    const soak = wet && aquatic >= 0.5
+    // Nei mondi primordiali tutte assorbono acqua, quanto permette il gene: chi ne assorbe abbastanza non deve fermarsi.
+    const soak = !free && wet && aquatic >= 0.5
+    if (free && wet)
+      c.hydration = Math.min(100, c.hydration + (E.drinkPerSecond * aquatic ** E.soakPower) / HZ)
     const drink = biome === 1 && !soak && c.hydration < E.drinkBelow && !fear
     if (drink && !s.drinking) {
       s.experience.remember('water', c)
       s.brain.reward(C.drinkReward)
     }
     s.drinking = drink
-    if (biome === 0 && aquatic < 0.4) {
+    const breathless = biome !== 0 ? 0 : free ? (1 - aquatic) ** E.breathPower : Math.max(0, 0.4 - aquatic) / 0.4
+    if (breathless > 0) {
       // Polmoni in acqua profonda: annega a poco a poco.
-      const damage = (E.drownDamage * (0.4 - aquatic)) / 0.4 / HZ
+      const damage = (E.drownDamage * breathless) / HZ
       c.health = Math.max(0, c.health - damage)
       c.pain = Math.min(100, c.pain + damage)
     }
@@ -942,7 +952,7 @@ export class Simulation {
     c.hydration =
       drink || soak
         ? Math.min(100, c.hydration + E.drinkPerSecond / HZ)
-        : c.hydration - (E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * Math.max(0, aquatic - 0.5) * 2)) / HZ
+        : c.hydration - (E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * (free ? aquatic ** E.dryPower : Math.max(0, aquatic - 0.5) * 2))) / HZ
     if (c.growth < 1 && c.energy > E.growthReserve) {
       c.growth = Math.min(1, c.growth + 0.5 / (HZ * E.growSeconds))
       const size = Math.ceil(c.genome.length * c.growth)
@@ -953,7 +963,7 @@ export class Simulation {
     }
     c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
     c.pain = Math.max(0, c.pain - E.painRecovery / HZ)
-    if (c.health > 0 && !fear && !s.poison && !(biome === 0 && aquatic < 0.4)) c.health = Math.min(100, c.health + E.healRate / HZ)
+    if (c.health > 0 && !fear && !s.poison && (free || !breathless)) c.health = Math.min(100, c.health + E.healRate / HZ)
     c.biting = s.biteAt - this.tick > (E.biteInterval - E.biteDuration) * HZ
     c.fatigue = Math.max(
       0,
