@@ -1,13 +1,14 @@
 import type { Cell } from './engine/body.ts'
+import type { Captured, Creature, Egg } from './engine/simulation.ts'
 
-// Regole provvisorie del retino, in attesa dei crediti veri e degli account.
+// Regole del retino, uguali nel mondo condiviso e in quello locale di prova.
 export const rules = {
   capacity: 1,
-  cooldown: 30,
+  cooldown: 60,
   daily: 3,
   creature: 10,
   egg: 5,
-  // Una specie con così pochi individui è in pericolo: catturarla per salvarla è gratis.
+  // Una specie con così pochi individui è in pericolo: catturarla per salvarla è gratis e non conta nel limite.
   endangered: 5,
   start: 50,
   discovery: 5,
@@ -64,7 +65,7 @@ export function wait(p: Player, now: number) {
 export function refusal(p: Player, kind: Kind, population: number, now: number): Refusal {
   if (p.terrarium.length >= rules.capacity) return 'full'
   if (wait(p, now) > 0) return 'cooldown'
-  if (left(p, now) <= 0) return 'limit'
+  if (population > rules.endangered && left(p, now) <= 0) return 'limit'
   if (p.credits < price(kind, population)) return 'credits'
   return ''
 }
@@ -74,9 +75,37 @@ export function keep(p: Player, captive: Captive, population: number, now: numbe
     p.day = today(now)
     p.used = 0
   }
-  p.used++
+  if (population > rules.endangered) p.used++
   p.last = now
   p.terrarium.push(captive)
+}
+/** Scheda dell'ospite: i dati visti prima della cattura più quelli restituiti dal motore. */
+export function captive(kind: Kind, seen: Creature | Egg, taken: Captured, tick: number): Captive {
+  const body = { ...seen, ...taken.creature } as Creature
+  const egg = kind === 'egg'
+  return {
+    kind,
+    id: seen.id,
+    species: seen.species,
+    color: seen.color,
+    genome: body.genome,
+    cells: egg ? body.genome : body.cells,
+    growth: egg ? 1 : body.growth,
+    age: egg ? 0 : body.age,
+    maxAge: body.maxAge,
+    longevity: body.longevity,
+    generation: body.generation,
+    parent: seen.parent,
+    father: seen.father,
+    stage: egg ? 'Uovo' : body.stage,
+    vigor: body.vigor,
+    hybrid: body.hybrid,
+    aquatic: body.aquatic,
+    source: taken,
+    caught: tick,
+    x: seen.x,
+    y: seen.y,
+  }
 }
 export const refusals: Record<Exclude<Refusal, ''>, string> = {
   full: 'Il terrario è pieno: prima rilascia il tuo ospite.',

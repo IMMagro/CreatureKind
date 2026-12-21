@@ -43,7 +43,14 @@ test('il retino rispetta costo, ricarica, limite giornaliero e capienza', () => 
   p.used = rules.daily
   assert.equal(refusal(p, 'creature', 40, later), 'limit')
   assert.equal(left(p, noon + 24 * 3600 * 1000), rules.daily)
+  // Una specie in pericolo si salva gratis anche a limite esaurito, e non lo consuma.
+  assert.equal(refusal(p, 'creature', rules.endangered, later), '')
   p.used = 0
+  keep(p, captive(2), rules.endangered, later)
+  assert.equal(p.used, 0)
+  assert.equal(p.credits, rules.start - rules.creature)
+  p.terrarium.length = 0
+  p.last = 0
   p.credits = 3
   assert.equal(refusal(p, 'creature', 40, later), 'credits')
   assert.equal(refusal(p, 'creature', 2, later), '')
