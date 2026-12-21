@@ -82,3 +82,31 @@ Ripetibilità: stesso seme, stesso risultato (verificato). Bilancio energetico d
 ### Cosa serve per il passo 4
 
 Il segnale c'è ma è moderato, e la soluzione che emerge è la ridondanza, non una via di trasporto. Prima di portare l'energia locale nel motore conviene: (a) misurare la stessa cosa con la vista, la bocca e la predazione del gioco, quindi dentro la simulazione vera dietro un interruttore e solo per mondi nuovi, dopo l'arrivo di `fisica-corpo` e del lavoro del PC di casa; (b) dare un costo ai contatti (oggi sono gratuiti), che è la condizione per vedere vie dedicate invece che corpi compatti.
+
+## Aggiornamento: contatti dai legami delle cellule libere (21/12 sera)
+
+Il motore di `grafica-chatgpt` (commit `3fe0c2a`) sostituisce la griglia esagonale con cellule a coordinate continue, raggio proprio e legami elastici. Il laboratorio ora non dipende più dai sei vicini:
+
+- `contacts()` crea un collegamento per ogni **legame**. Se il corpo espresso porta la maschera `bonds` del motore nuovo usa quella, anche quando il corpo è deformato; altrimenti ricava i legami dalla forma a riposo con la stessa regola del motore (distanza ≤ 1,28 × somma dei raggi). I corpi esagonali vecchi vengono convertiti in coordinate cartesiane come fa `cartesian()` nel motore nuovo, e su di loro la regola dà esattamente i sei vicini di prima.
+- `exposure()` misura la superficie libera come frazione di contorno non coperta dalle cellule legate (in "facce" da 0 a 6, per restare confrontabile).
+- Il laboratorio continua a non modificare il motore: importa `mutate`/`connected` e `Simulation` del ramo su cui gira. I risultati sotto sono stati ottenuti copiando `lab/` in una copia di lavoro di `3fe0c2a`, senza altre modifiche. Quelli della griglia sono stati rifatti con il codice nuovo (piccole differenze rispetto alla prima tabella per il nuovo calcolo della superficie).
+
+### Passo 2 sui corpi veri
+
+| | Corpi | Scarto fra rimescolati | Togliere il contatto più usato | Togliere un contatto a caso | Correlazione distanza-consumo |
+|---|---|---|---|---|---|
+| griglia esagonale | 201 | 28,5 | −13,0 | −3,9 | −0,73 |
+| cellule libere | 210 | **37,0** | **−60,4** | −17,4 | −0,70 |
+
+Con le cellule libere i corpi del gioco sono più allungati e meno compatti: la disposizione conta ancora di più e molti dipendono da un solo legame.
+
+### Passo 3, 10 semi appaiati, acqua mossa, conduttanza 0,05
+
+| | Locale meglio di globale | Differenza media | Locale meglio di senza selezione | Legami per motore (locale / globale) | di cui digestivi | Contatto più usato contro uno a caso (locale) | (globale) |
+|---|---|---|---|---|---|---|---|
+| griglia esagonale | 8/10 | +8,7 | 10/10 | 4,69 / 3,05 | 3,77 / 2,54 | 9,4 / 6,5 | 37,0 / 11,7 |
+| cellule libere | **10/10** | **+10,2** | 10/10 | 4,46 / 2,96 | 3,64 / 2,23 | 21,7 / 11,8 | 32,8 / 9,7 |
+
+In acqua calma i motori spariscono anche con le cellule libere (0,02 per creatura contro 0,65 senza selezione). Stesso seme, stesso risultato; errore di bilancio massimo 4,5e-6. Dati completi in `lab/risultati-cellule-libere.json`.
+
+**Il segnale regge e si rafforza**: con i legami al posto degli esagoni la linea con trasporto locale batte il controllo con energia globale in tutti e 10 i semi. La soluzione è la stessa: il motore si circonda di cellule digestive legate a lui. Con le cellule libere la ridondanza è minore (togliere il legame più usato costa circa il doppio di uno a caso), quindi compare un inizio di via preferita, ancora lontano da un organo dedicato.

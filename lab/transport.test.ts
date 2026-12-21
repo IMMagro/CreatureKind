@@ -41,6 +41,17 @@ test('Solo le facce a contatto scambiano', () => {
   assert.equal(contacts([{ x: 0, y: 0 }, { x: 2, y: 0 }], 0.3).length, 0)
   assert.equal(contacts([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }], 0.3).length, 3)
   assert.deepEqual(exposure([{ x: 0, y: 0 }, { x: 1, y: 0 }]), [5, 5])
+  const ring = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }, { x: 1, y: -1 }]
+  assert.equal(exposure(ring)[0], 0)
+})
+
+test('Cellule libere: il legame dipende da distanza e raggi, la maschera bonds del motore ha la precedenza', () => {
+  const a = { x: 0, y: 0, radius: 0.45 }
+  assert.equal(contacts([a, { x: 1.1, y: 0, radius: 0.45 }], 0.3).length, 1)
+  assert.equal(contacts([a, { x: 1.2, y: 0, radius: 0.45 }], 0.3).length, 0)
+  // Corpo espresso deformato: conta la maschera, non la distanza del momento.
+  assert.equal(contacts([a, { x: 3, y: 0, radius: 0.45, bonds: 1 }], 0.3).length, 1)
+  assert.equal(contacts([a, { x: 0.9, y: 0, radius: 0.45, bonds: 0 }], 0.3).length, 0)
 })
 
 test('Corpi casuali di 16 cellule: niente scorte negative, niente energia creata, capienza rispettata', () => {

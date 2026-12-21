@@ -54,7 +54,7 @@ export function shuffle(cells: readonly Cell[], random: () => number): Cell[] {
     const j = Math.floor(random() * (i + 1))
     ;[types[i], types[j]] = [types[j], types[i]]
   }
-  return cells.map((c, i) => ({ x: c.x, y: c.y, type: types[i] }))
+  return cells.map((c, i) => ({ ...c, type: types[i] }))
 }
 
 /** Distanza media (in contatti) da ogni motore alla cellula digestiva più vicina. */
@@ -79,10 +79,10 @@ function harvest(seed: number, ticks: number) {
   for (const c of sim.creatures) {
     const g = c.genome
     if (!g.some(source) || !g.some((x) => x.type === 'motor')) continue
-    const id = g.map((x) => `${x.x},${x.y},${x.type}`).sort().join(';')
+    const id = g.map((x) => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.type}`).sort().join(';')
     if (seen.has(id)) continue
     seen.add(id)
-    bodies.push(g.map(({ x, y, type }) => ({ x, y, type })))
+    bodies.push(g.map((c) => ({ ...c })))
   }
   return bodies
 }
