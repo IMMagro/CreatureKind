@@ -1,6 +1,7 @@
-import { cartesian, limbsOf, place } from '../engine/body.ts'
+import { cartesian, limbsOf, place, type Cell } from '../engine/body.ts'
 import { outward } from './anatomy.ts'
 import { blend as mix, detail, raster } from './gel.ts'
+import { Membranes } from './membrane.ts'
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
@@ -318,41 +319,28 @@ const saturate = (color: number, k: number) => {
   const ch = (v: number) => Math.max(0, Math.min(255, Math.round(luma + (v - luma) * k)))
   return (ch(r) << 16) | (ch(g) << 8) | ch(b)
 }
-// Chiave strutturale: lo snapshot ricrea gli oggetti anche a genoma invariato.
-function bake(c: Appearance, look: ReturnType<typeof lifeLook>) {
+function bake(cells: readonly Cell[], c: Appearance, look: ReturnType<typeof lifeLook>) {
   const color = look.young
     ? mix(c.color, 0xffffff, 0.2)
     : look.specks
       ? mix(c.color, 0x939daa, 0.16 * look.specks)
       : c.color
-  const { pixels, w, h, cx, cy, mouths } = raster(c.cells, color, look.young, look.specks)
+  const { pixels, w, h, cx, cy, mouths } = raster(cells, color, look.young, look.specks)
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
   canvas.getContext('2d')!.putImageData(new ImageData(pixels, w, h), 0, 0)
   return { canvas, cx, cy, mouths }
 }
-const cache = new Map<string, ReturnType<typeof bake>>()
-function bodyOf(c: Appearance, look: ReturnType<typeof lifeLook>) {
-  let key = c.color + '|' + c.stage + '|' + look.specks
-  // Quantizziamo solo la texture al pixel. Le coordinate fisiche restano continue.
-  for (const cell of c.cells)
-    key +=
-      '|' +
-      cell.type +
-      Math.round(cell.x * 15) +
-      ',' +
-      Math.round(cell.y * 15) +
-      ',' +
-      cell.bonds +
-      ',' +
-      cell.radius
-  let body = cache.get(key)
-  if (body) cache.delete(key)
-  else body = bake(c, look)
-  cache.set(key, body)
-  if (cache.size > 1024) cache.delete(cache.keys().next().value!)
-  return body
+// Chiave strutturale sulla posa a riposo: lo snapshot ricrea gli oggetti anche a
+// genoma invariato, e la deformazione di ogni tick non deve ricuocere la membrana.
+const membranes = new Membranes<ReturnType<typeof bake>>()
+// Il limite di frequenza segue l'orologio reale: a velocità alta la simulazione
+// non moltiplica le cotture.
+function bodyOf(c: Appearance, look: ReturnType<typeof lifeLook>, portrait: boolean) {
+  const id = c.id === undefined ? undefined : (portrait ? 'p' : 's') + c.id
+  const style = c.color + '|' + c.stage + '|' + look.specks
+  return membranes.get(id, c.cells, c.genome, style, performance.now() / 1000, (pose) => bake(pose, c, look))
 }
 
 // L'età si legge dal colore: i giovani hanno la membrana chiara e accesa, gli
@@ -418,7 +406,7 @@ export function drawCreature(
   const sin = Math.sin(angle),
     cos = Math.cos(angle)
   const cells = cartesian(c.cells)
-  const body = bodyOf(c, look)
+  const body = bodyOf(c, look, portrait)
   const pulse = Math.sin(phase)
   const unit = (z / detail) * (1 + Math.round(2 * pulse) * 0.009)
   const parts = cells.map(({ type: key, x: q, y: r }) => {
