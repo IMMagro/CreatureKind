@@ -25,6 +25,19 @@ const tones = {
   i: '#a4b7c8',
 }
 const patterns: Record<string, string> = {
+  gloss: `
+    wwww
+  ww
+ w
+ w
+
+
+
+
+
+          s
+        ss
+`,
   meat: `
  k kk k
  krhhak
@@ -224,6 +237,19 @@ export const cellNames: Record<string, string> = {
   eye: 'Sensoriale',
   brain: 'Cerebrale',
   gut: 'Digestiva',
+  gloss: `
+    wwww
+  ww
+ w
+ w
+
+
+
+
+
+          s
+        ss
+`,
   meat: 'Carnivora',
   mouth: 'Bocca',
   armor: 'Corazza',
@@ -277,7 +303,7 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
   if (c.stage === 'Giovane') {
     const t = Math.min(1, Math.max(0, (1 - vigor) / 0.3))
     return {
-      membrane: mix(saturate(c.color, 1 + 0.4 * t), 0xffffff, 0.16 + 0.22 * t),
+      membrane: mix(saturate(c.color, 1.28 + 0.28 * t), 0xffffff, 0.22 + 0.14 * t),
       tint: 0xffffff,
       tail: [0xffb14e, 0xfff29a],
       fin: [0x4fd9f2, 0xd4fbff],
@@ -289,12 +315,12 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
   if (c.stage === 'Anziana') {
     const t = Math.min(1, Math.max(0, (1 - vigor) / 0.45))
     return {
-      membrane: mix(saturate(c.color, 1 - 0.7 * t), 0x8e96a3, 0.12 + 0.2 * t),
+      membrane: mix(saturate(c.color, 0.68 - 0.49 * t), 0x8e96a3, 0.12 + 0.2 * t),
       tint: mix(0xffffff, 0xb3b7c4, 0.35 + 0.65 * t),
-      tail: [mix(0xff9637, 0x9a8f86, 0.3 + 0.5 * t), mix(0xffe969, 0xc9c4b1, 0.3 + 0.5 * t)],
-      fin: [mix(0x2fb7d9, 0x8b98a3, 0.3 + 0.5 * t), mix(0xa9f3ff, 0xc3cbd1, 0.3 + 0.5 * t)],
-      rate: Math.max(0.4, Math.ceil(vigor * 5) / 5),
-      specks: 1 + Math.round(t * 2),
+      tail: [0x9a8f86, 0xc9c4b1],
+      fin: [0x8b98a3, 0xc3cbd1],
+      rate: vigor > 0.78 ? 0.75 : 0.5,
+      specks: 2 + Math.round(t * 2),
       young: false,
     }
   }
@@ -334,6 +360,7 @@ export function drawCreature(
     return
   }
   z *= c.growth ?? 1
+  const membrane = mix(look.membrane, 0xadffe6, look.young ? 0.22 : 0.1)
   const sin = Math.sin(angle),
     cos = Math.cos(angle)
   const parts = c.cells.map(({ type: key, x: q, y: r }) => {
@@ -388,7 +415,10 @@ export function drawCreature(
   for (const p of parts) draw('outline', p.x, p.y, z)
   const pulse = Math.sin(phase) > 0.52
   const capacity = c.cells.filter((cell) => cell.type === 'reserve').length * ecology.reserveCapacity
-  for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), look.membrane)
+  for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.86), membrane)
+  // Luce sul bordo superiore e caustica in basso. Gli organelli coprono i riflessi interni.
+  for (const p of parts) draw('gloss', p.x, p.y, z, 0xffffff,
+    look.young ? 0.96 : look.specks ? 0.36 : pulse ? 0.83 : 0.66)
   // Riflesso chiaro sulla membrana tenera dei giovani.
   if (look.young)
     for (const p of parts) {
@@ -402,8 +432,8 @@ export function drawCreature(
       const a = (spot * Math.PI) / 6
       draw(
         'pixel',
-        p.x + Math.round(Math.cos(a) * 4) * z,
-        p.y + Math.round(Math.sin(a) * 4) * z,
+        p.x + Math.round(Math.cos(a) * 4.5) * z,
+        p.y + Math.round(Math.sin(a) * 4.5) * z,
         z,
         grey[(i + n) % 3],
       )
