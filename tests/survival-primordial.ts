@@ -50,6 +50,9 @@ for (const seed of seeds) {
       Math.max(1, sim.creatures.length) /
       15
     ).toFixed(2),
+    escrementi: sim.droppings.length,
+    'semi caduti': sim.shed,
+    'semi germogliati': sim.sprouted,
   })
   const appeared: Record<string, number> = {}
   const spread: Record<string, number> = {}

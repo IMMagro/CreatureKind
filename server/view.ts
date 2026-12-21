@@ -21,6 +21,7 @@ export function frame(sim: Simulation, r: Rect, margin = 200, focus = 0) {
     food: sim.food.filter(near).map(({ x, y, born }) => ({ x, y, born })),
     // L'energia dei resti si ricava dall'età: non serve ritrasmetterla.
     remains: sim.remains.filter(near).map(({ x, y, initial, born }) => ({ x, y, initial, born })),
+    droppings: sim.droppings.filter(near).map(({ energy: _, ...d }) => d),
     eggs: sim.eggs.filter(chosen),
     signals: sim.signals.filter(near),
   }

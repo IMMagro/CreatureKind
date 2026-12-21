@@ -56,7 +56,6 @@ export type Creature = Point & {
   maxAge: number
   mood: string
   // Porta il seme di una pianta mangiata: lo lascerà dove si trova tra qualche secondo.
-  carryingSeed?: boolean
   // Gene delle spine: ferisce chi la morde.
   spines?: boolean
   // Gene del veleno (0–1): fa ammalare chi ne mangia la carne. Assente = innocua.
@@ -86,6 +85,16 @@ export type Remains = Point & {
   born: number
   toxin?: number
   color?: number
+}
+/** Escremento. Dimensione: `initial`; composizione: `plant` (quota vegetale, il resto è carne) e `seeds`;
+ * decomposizione: da 0 (fresco) a 1 con 1 − energy / initial. */
+export type Dropping = Point & {
+  id: number
+  energy: number
+  initial: number
+  born: number
+  plant: number
+  seeds: number
 }
 type Alga = Point & { index: number; born?: number }
 type State = {
@@ -119,7 +128,10 @@ type State = {
   digestUntil: number
   fleeUntil: number
   // Tick in cui lascerà il seme di un'alga mangiata (0 = nessuno).
-  seedAt?: number
+  // Tick in cui cadrà ogni seme che la creatura porta, nell'intestino o attaccato al corpo.
+  seeds?: number[]
+  // Ciò che non ha digerito e uscirà con il prossimo escremento.
+  waste?: { energy: number; plant: number; seeds: number }
   // Nuotava quando l'acqua è gelata: resta sotto il ghiaccio finché non torna a terra.
   under?: boolean
   // Danno del veleno ingerito che deve ancora fare effetto.
@@ -247,6 +259,9 @@ export class Simulation {
   /** Pasti che hanno avvelenato chi mangiava e prede evitate per disgusto. */
   poisonings = 0
   refusals = 0
+  // Semi caduti dagli animali e quanti di questi sono diventati piante.
+  shed = 0
+  sprouted = 0
   hatches = 0
   /** Uova nate da due specie diverse (ibridi). */
   hybrids = 0
@@ -269,6 +284,7 @@ export class Simulation {
   food: Alga[] = []
   remains: Remains[] = []
   remainsGrid = new Grid<Remains>()
+  droppings: Dropping[] = []
   // Le uova sono cibo per chi ha cellule carnivore (non della stessa specie).
   eggGrid = new Grid<Egg>()
   eggsEaten = 0
@@ -624,7 +640,8 @@ export class Simulation {
   private survey() {
     const count = E.regions ** 2
     const used = new Array<number>(count).fill(0)
-    for (const c of this.creatures) used[region(c)] += c.energy + c.reserve + E.cellEnergy * c.genome.length
+    for (const c of this.creatures)
+      used[region(c)] += c.energy + c.reserve + (c[state].waste?.energy ?? 0) + E.cellEnergy * c.genome.length
     for (const egg of this.eggs) {
       const c = this.young.get(egg.id)!
       used[region(egg)] += c.energy + E.cellEnergy * c.genome.length
@@ -639,6 +656,7 @@ export class Simulation {
             y: (Math.floor(i / NUTRIENT_COLS) + 0.5) * NUTRIENT,
           })
         ] += field[i]
+    for (const d of this.droppings) used[region(d)] += d.energy
     const plants = new Array<number>(count).fill(0)
     for (const f of this.food) plants[region(f)]++
     this.vacancy = used.map(
@@ -659,7 +677,7 @@ export class Simulation {
   // Un seme da un cespuglio a caso; un'alga ancora giovane non ne produce.
   private seed() {
     const parent = this.pick(this.food)
-    if (this.tick - (parent.born ?? 0) < E.bushSeconds * HZ) return
+    if (!this.ripe(parent)) return
     return this.scatter(parent, E.seedRadius)
   }
 
@@ -676,18 +694,90 @@ export class Simulation {
         return
       }
       // Semi: da un seme lasciato da un erbivoro, dalla zona fertile o da un cespuglio vicino.
-      const p = this.dropped.length
-        ? this.dropped.pop()!
-        : this.climate && this.random() < E.climateFraction
-          ? this.scatter(this.climate, E.climateRadius)
-          : this.seed()
+      const waiting =
+        attempt === 0 && this.dropped.length ? Math.floor(this.random() * this.dropped.length) : -1
+      const p =
+        waiting >= 0
+          ? this.dropped[waiting]
+          : this.climate && this.random() < E.climateFraction
+            ? this.scatter(this.climate, E.climateRadius)
+            : this.seed()
       if (!p) continue
       const crowd = this.foodGrid.nearby[sector(p)][4].length
-      const fertile = this.soil.at(p.x, p.y) * this.weather.growth(this.weather.at(p.x, p.y))
+      const warmth = this.weather.growth(this.weather.at(p.x, p.y))
+      // Un seme caduto aspetta che finisca il gelo; poi ha una sola occasione, che dipende dal terreno.
+      if (waiting >= 0) {
+        if (warmth <= 0) continue
+        this.dropped.splice(waiting, 1)
+      }
+      const fertile = this.soil.at(p.x, p.y) * warmth
       if (this.random() < fertile && crowd < E.crowding && this.settle(p)) {
         this.addAlga(p)
+        if (waiting >= 0) this.sprouted++
         return
       }
+    }
+  }
+
+  private ripe(f: { born?: number }) {
+    return this.tick - (f.born ?? 0) >= E.bushSeconds * HZ
+  }
+  // Un seme parte con l'animale e cadrà dopo un tempo variabile intorno a `seconds`.
+  private carry(c: Animal, seconds: number) {
+    const seeds = (c[state].seeds ??= [])
+    if (seeds.length < E.maxCarried) seeds.push(this.tick + Math.round((0.5 + this.random()) * seconds * HZ))
+  }
+  private defecate(c: Animal) {
+    const waste = c[state].waste
+    if (!waste?.energy) return
+    const { energy, plant, seeds } = waste
+    this.droppings.push({
+      id: this.nextId++,
+      x: c.x,
+      y: c.y,
+      energy,
+      initial: energy,
+      born: this.tick,
+      plant: plant / energy,
+      seeds,
+    })
+    c[state].waste = { energy: 0, plant: 0, seeds: 0 }
+  }
+  // Una volta al secondo: l'energia persa torna disponibile per le piante e concima il punto; alla fine restano i semi.
+  private decompose() {
+    this.droppings = this.droppings.filter((d) => {
+      const left = d.initial * Math.max(0, 1 - (this.tick - d.born) / (E.dungSeconds * HZ))
+      // In acqua una parte di ciò che si decompone si scioglie: nutre chi assorbe dalla superficie.
+      const lost = d.energy - left
+      const solute = this.nutrients.add(d.x, d.y, lost * E.decayDissolve)
+      this.nutrients.flows.excreted += solute
+      this.ledger.rotted += lost - solute
+      this.soil.change(d.x, d.y, E.dungManure * lost)
+      d.energy = left
+      if (left > 0) return true
+      for (let i = 0; i < d.seeds; i++) this.sow(d)
+      return false
+    })
+  }
+  private sow({ x, y }: Point) {
+    this.shed++
+    if (this.dropped.length >= E.maxDropped) this.dropped.shift()
+    this.dropped.push({ x, y })
+  }
+  private shedSeeds(c: Animal, all = false) {
+    const seeds = c[state].seeds
+    if (!seeds) return
+    const left = all ? [] : seeds.filter((at) => at > this.tick)
+    for (let i = left.length; i < seeds.length; i++) this.sow(c)
+    if (left.length) c[state].seeds = left
+    else delete c[state].seeds
+  }
+  // Chiunque sfiori un cespuglio può portarne via un seme, anche senza mangiarlo.
+  private brush(c: Animal) {
+    for (const f of this.foodGrid.nearby[sector(c)][4]) {
+      if (!this.ripe(f) || d2(c, f) > E.biteRadius ** 2) continue
+      if (this.random() < E.seedCling) this.carry(c, E.seedClingTime)
+      return
     }
   }
 
@@ -703,19 +793,28 @@ export class Simulation {
           last.index = f.index
           this.food[f.index] = last
         }
-        this.absorb(c, E.algaeEnergy * (c[state].counts.meat ? E.mixedPlantEfficiency : 1))
+        this.absorb(c, E.algaeEnergy, c[state].counts.meat ? E.mixedPlantEfficiency : 1, true)
         c[state].digestUntil = this.tick + (E.digestionSeconds * HZ) / c[state].guts
         this.soil.change(f.x, f.y, -E.grazeDepletion)
-        if (this.random() < E.seedDrop) {
-          c[state].seedAt = this.tick + Math.round(E.seedDelay * HZ)
-          c.carryingSeed = true
+        if (this.ripe(f) && this.random() < E.seedSurvival) {
+          const waste = c[state].waste
+          if (!waste) this.carry(c, E.seedTransit)
+          else if (waste.seeds < E.maxCarried) waste.seeds++
         }
         return
       }
     }
   }
 
-  private absorb(c: Animal, amount: number) {
+  // Il corpo trattiene ciò che digerisce; dalle leggi 3 il resto si accumula nell'intestino invece di sparire.
+  private absorb(c: Animal, meal: number, efficiency: number, plant = false) {
+    const undigested = this.laws < 3 ? 0 : plant ? E.undigestedPlant : E.undigestedMeat
+    const amount = meal * efficiency * (1 - undigested)
+    if (this.laws >= 3) {
+      const waste = (c[state].waste ??= { energy: 0, plant: 0, seeds: 0 })
+      waste.energy += meal - amount
+      if (plant) waste.plant += meal - amount
+    }
     c[state].experience.remember('food', c)
     c[state].brain.reward(C.foodReward)
     const available = c.energy + amount
@@ -784,7 +883,7 @@ export class Simulation {
           this.remains.push(r)
           this.remainsGrid.add(r)
         }
-        this.absorb(c, amount * (c[state].guts ? E.mixedMeatEfficiency : 1))
+        this.absorb(c, amount, c[state].guts ? E.mixedMeatEfficiency : 1)
         this.suffer(c, young, amount)
         c[state].digestUntil = this.tick + E.digestionSeconds * HZ
         return
@@ -797,7 +896,7 @@ export class Simulation {
         // Riduci anche la massa di riferimento per evitare che ricompaia al tick successivo.
         r.initial *= 1 - amount / r.energy
         r.energy -= amount
-        this.absorb(c, amount * (c[state].guts ? E.mixedMeatEfficiency : 1))
+        this.absorb(c, amount, c[state].guts ? E.mixedMeatEfficiency : 1)
         if (r.color !== undefined) this.suffer(c, { toxin: r.toxin, color: r.color }, amount)
         c[state].digestUntil = this.tick + E.digestionSeconds * HZ
         return
@@ -826,7 +925,7 @@ export class Simulation {
         const meal = Math.min(prey.energy, (damage * E.biteEnergy) / E.biteDamage)
         prey.energy -= meal
         c.energy -= E.biteCost
-        this.absorb(c, meal * (s.guts ? E.mixedBiteEfficiency : 1))
+        this.absorb(c, meal, s.guts ? E.mixedBiteEfficiency : 1)
         this.bites++
         s.biteAt = this.tick + E.biteInterval * HZ
         c.biting = true
@@ -1063,11 +1162,9 @@ export class Simulation {
       }
     }
     c.age += 1 / HZ
-    if (s.seedAt && this.tick >= s.seedAt) {
-      s.seedAt = 0
-      delete c.carryingSeed
-      if (this.dropped.length < E.maxDropped) this.dropped.push({ x: c.x, y: c.y })
-    }
+    if (s.seeds) this.shedSeeds(c)
+    if (s.waste && s.waste.energy >= E.dungPerCell * c.cells.length) this.defecate(c)
+    if ((this.tick + c.id) % HZ === 0) this.brush(c)
     const fraction = c.age / s.life
     c.vigor = vigor(fraction)
     c.stage = stage(fraction)
@@ -1201,6 +1298,8 @@ export class Simulation {
     for (let i = this.creatures.length - 1; i >= 0; i--) {
       const c = this.creatures[i]
       if (!this.advance(c)) {
+        this.shedSeeds(c, true)
+        this.defecate(c)
         const energy = Math.max(0, c.energy) + c.reserve + E.cellEnergy * c.genome.length
         const r = { x: c.x, y: c.y, energy, initial: energy, born: this.tick, ...this.flesh(c) }
         this.remains.push(r)
@@ -1221,6 +1320,7 @@ export class Simulation {
         (i) => this.zoneFertility(i),
         this.laws >= 2 ? epoch(this.map.seed, this.tick) : undefined,
       )
+      if (this.laws >= 3) this.decompose()
       if (this.laws >= 2) this.survey()
     }
     this.growth += (E.algaePerSecond * (E.minGrowth + light(this.tick) * E.sunBonus)) / HZ
@@ -1238,13 +1338,18 @@ export class Simulation {
   }
   storedEnergy() {
     return (
-      this.creatures.reduce((sum, c) => sum + c.energy + c.reserve + E.cellEnergy * c.genome.length, 0) +
+      this.creatures.reduce(
+        (sum, c) =>
+          sum + c.energy + c.reserve + (c[state].waste?.energy ?? 0) + E.cellEnergy * c.genome.length,
+        0,
+      ) +
       this.eggs.reduce((sum, egg) => {
         const c = this.young.get(egg.id)!
         return sum + c.energy + E.cellEnergy * c.genome.length
       }, 0) +
       this.remains.reduce((sum, r) => sum + r.energy, 0) +
-      this.nutrients.total()
+      this.nutrients.total() +
+      this.droppings.reduce((sum, d) => sum + d.energy, 0)
     )
   }
   /** Un secondo di vita del campo disciolto: essudati delle alghe in acqua (la fonte esterna, come la luce per
@@ -1306,6 +1411,8 @@ export class Simulation {
       pricks,
       poisonings,
       refusals,
+      shed,
+      sprouted,
       peakPopulation,
       peakGeneration,
       speciations,
@@ -1329,6 +1436,8 @@ export class Simulation {
       pricks,
       poisonings,
       refusals,
+      shed,
+      sprouted,
       peakPopulation,
       peakGeneration,
       speciations,
@@ -1346,6 +1455,7 @@ export class Simulation {
       vacancy: this.vacancy,
       growth: this.growth,
       destination: this.destination,
+      droppings: this.droppings,
       foodOrder: this.foodGrid.ordered(),
       animalOrder: this.animalGrid.ordered().map((c) => c.id),
       remainsOrder: this.remainsGrid.ordered(),
@@ -1403,6 +1513,9 @@ export class Simulation {
     sim.pricks ??= 0
     sim.poisonings ??= 0
     sim.refusals ??= 0
+    sim.shed ??= 0
+    sim.droppings ??= []
+    sim.sprouted ??= 0
     // I mondi salvati prima dell’inizio primordiale tengono le loro regole di mutazione.
     sim.primordial ??= false
     sim.laws = data.laws ?? 1
@@ -1432,7 +1545,11 @@ export class Simulation {
         const { eyes, spin } = anatomy(animal.cells)
         Object.assign(internal, { eyes, spin })
       }
-      if (internal.seedAt) animal.carryingSeed = true
+      // I mondi salvati prima portavano un solo seme, segnato anche sulla creatura.
+      const old = internal as { seedAt?: number }
+      if (old.seedAt) internal.seeds = [old.seedAt]
+      delete old.seedAt
+      delete (animal as { carryingSeed?: boolean }).carryingSeed
       animal[state] = internal
       return animal
     }
@@ -1515,7 +1632,11 @@ export class Simulation {
   release(captive: Captured & { kind?: 'creature' | 'egg'; egg?: Egg; at?: number }, x: number, y: number) {
     const body = captive.creature
     const internal = structuredClone(captive.internal) as State
-    const energy = Math.max(0, body.energy) + body.reserve + E.cellEnergy * body.genome.length
+    const energy =
+      Math.max(0, body.energy) +
+      body.reserve +
+      (internal.waste?.energy ?? 0) +
+      E.cellEnergy * body.genome.length
     if (this.creatures.length + this.eggs.length >= E.safetyLimit || this.capacity(energy) < this.food.length)
       return false
     const animal = structuredClone(body) as Animal
