@@ -2,6 +2,7 @@ import '@fontsource/jersey-10/latin.css'
 import '@fontsource-variable/nunito-sans'
 import './style.css'
 import './view/hud.css'
+import './view/journal.css'
 import './view/inspector.css'
 import { Terrain } from './engine/terrain.ts'
 import { DAY, HZ, light } from './engine/config.ts'
@@ -271,6 +272,9 @@ function update(s: Snapshot) {
           Math.floor((entry.tick / HZ) % DAY) +
           ' s'
         p.append(b, entry.text)
+        p.dataset.event = entry.text.startsWith('Primo ibrido.') ? 'hybrid'
+          : entry.text.startsWith('Prima specie confermata.') ? 'species'
+          : entry.text.startsWith('Primo uovo mangiato.') ? 'egg' : ''
         return p
       }),
     )

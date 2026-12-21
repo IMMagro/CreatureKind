@@ -1,0 +1,97 @@
+/* Diario del mondo */
+#journal h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 2px solid #35495e;
+  font-size: 32px;
+}
+#journal .pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
+}
+#journal .pair span {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 7px 8px;
+  font-size: 13px;
+  line-height: 1.25;
+  background: #0f1d2c;
+  border-radius: 3px;
+}
+#journal .pair b {
+  margin-top: 2px;
+  font: 400 28px/1 'Jersey 10', monospace;
+  color: #f7fff0;
+}
+#journal #births {
+  color: var(--mint);
+}
+#journal #deaths,
+#journal #bites {
+  color: #ff9a8b;
+}
+#journal #hatches,
+#journal #eggsEaten {
+  color: #ffe083;
+}
+#journal #speciations {
+  color: #8bddff;
+}
+#journal #hybrids {
+  color: #d7baff;
+}
+#journal h4 {
+  font-size: 26px;
+  color: #f7fff0;
+  margin-block: 20px 14px;
+}
+#journal #entries p {
+  --pin: var(--mint);
+  position: relative;
+  border: 0;
+  margin: 0 0 0 5px;
+  padding: 0 0 18px 16px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#journal #entries [data-event='hybrid'] {
+  --pin: #d7baff;
+}
+#journal #entries [data-event='species'] {
+  --pin: #8bddff;
+}
+#journal #entries [data-event='egg'] {
+  --pin: #ffe083;
+}
+#journal #entries p:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  height: 100%;
+  width: 2px;
+  background: #415a70;
+}
+#journal #entries p::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: -5px;
+  width: 10px;
+  height: 10px;
+  background: var(--pin);
+  box-shadow: 0 0 0 2px #172435;
+}
+#journal #entries b {
+  display: block;
+  color: var(--pin);
+  font: 400 21px/1 'Jersey 10', monospace;
+  margin-bottom: 4px;
+}
