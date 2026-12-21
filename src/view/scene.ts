@@ -1,6 +1,6 @@
 import { drawViewport } from './viewport.ts'
 import { anatomy } from '../engine/body.ts'
-import { Application, RendererType, Sprite, Texture } from 'pixi.js'
+import { Application, Rectangle, RendererType, Sprite, Texture } from 'pixi.js'
 import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/terrain.ts'
 import { light, HZ, ecology } from '../engine/config.ts'
 import type { Creature, Egg } from '../engine/simulation.ts'
@@ -140,12 +140,33 @@ export class Scene {
       const p = { x: wrap(x + 140 * Math.cos(i), W), y: wrap(y + 140 * Math.sin(i), H) }
       if (map.at(p.x, p.y) < 2) this.water.push(p)
     }
+    // I fotogrammi delle appendici e i tessuti condividono la stessa sorgente
+    // sulla GPU. In Canvas manteniamo i ritagli separati per la tinta dei pixel.
+    const sprites = { ...art, ...adaptationArt, disc }
+    const software = this.app.renderer.type === RendererType.CANVAS
+    if (!software) {
+      const tiles = Object.entries(sprites)
+      const sheet = document.createElement('canvas')
+      const stride = 2 + Math.max(...tiles.map(([, image]) => Math.max(image.width, image.height)))
+      sheet.width = stride * 16
+      sheet.height = stride * Math.ceil(tiles.length / 16)
+      const ctx = sheet.getContext('2d')!
+      const atlas = Texture.from(sheet)
+      atlas.source.scaleMode = 'nearest'
+      tiles.forEach(([key, image], i) => {
+        const x = (i % 16) * stride + 1, y = Math.floor(i / 16) * stride + 1
+        ctx.drawImage(image, x, y)
+        this.textures[key] = new Texture({
+          source: atlas.source,
+          frame: new Rectangle(x, y, image.width, image.height),
+        })
+      })
+      atlas.source.update()
+    }
     // I disegni di tratti, piante e meteo sono già caricati: si accendono quando il motore espone i dati.
     for (const [key, canvas] of Object.entries({
-      ...art,
-      ...adaptationArt,
+      ...(software ? sprites : {}),
       ...environmentArt,
-      disc,
       terrain,
       wave: waveTexture(),
     })) {

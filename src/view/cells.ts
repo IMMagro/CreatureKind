@@ -1,3 +1,4 @@
+import { anatomyView } from './anatomy.ts'
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
@@ -35,23 +36,36 @@ krarrark
  karrrk
  k kk k`,
   mouth: `
-  kkkkk
- krrrwk
-krwwkkk
-krkkkkkk
-kakkkkkk
-kawwwwk
- kaarrk
-  kkkk`,
+  kkkk
+ karrwk
+karrrkk
+karkkk
+karkkk
+kaarrrk
+ kaark
+  kkk`,
   bite: `
-  kkkkkk
- krrrwwk
-krwwkkk
-krkk
-kakk
-kawwkkk
- kaarrwk
-  kkkkkk`,
+  kkkkk
+ krrwwk
+krakk
+kak
+kak
+kaakk
+ karwwk
+  kkkkk`,
+  glint: `
+............
+    sww
+   s
+  s
+ s
+ s
+
+
+
+        s
+     sss
+............`,
   armor: `
    kk
   kwwk
@@ -133,19 +147,19 @@ kwwsswwk
   brain: `
   kkkk
  kffppk
-kfpvpfpk
-kpfffvpk
-kvpfpfpk
-kpfvvfvk
- kvpvvk
+kfppvpfk
+kpvfpvpk
+kpfvppvk
+kvppvpvk
+ kvvvvk
   kkkk`,
   gut: `
   kkkk
- kllggk
+ klllgk
+klwllggk
 klgggeek
-klgegggk
-kgggglgk
-kgeggegk
+kggelggk
+kgggggek
  keeeek
   kkkk`,
   motor: `
@@ -153,7 +167,7 @@ kgeggegk
   khhk
  khhyyk
 khyyyook
-kyyyyook
+kyyyoyok
  koyyok
   kook
    kk`,
@@ -205,7 +219,32 @@ kkkkkk
  kkkk`,
 }
 export const art = Object.fromEntries(Object.entries(patterns).map(([k, p]) => [k, paint(p, tones)]))
-// La mandibola segue la direzione di marcia a scatti di 90 gradi.
+// Una sola texture per fotogramma e direzione, invece di uno sprite per pixel.
+// La fase dell'onda ritarda verso la punta. La pinna si apre fuori dal corpo.
+for (const fin of [false, true]) {
+  for (let d = 0; d < 16; d++) {
+    const theta = d * Math.PI / 8
+    for (let f = 0; f < 8; f++) {
+      const rows = Array.from({ length: 32 }, () => Array<string>(32).fill(' '))
+      for (const edge of [true, false]) {
+        for (let i = 3; i <= 13; i += 0.5) {
+          const bend = Math.sin(f * Math.PI / 4 - i * 0.52) * i * 0.22
+          const width = fin ? Math.max(0, (i - 8) * 0.58) : 0
+          for (let j = -width; j <= width; j += 0.5) {
+            const x = Math.round(15.5 - i * Math.cos(theta) - (bend + j) * Math.sin(theta))
+            const y = Math.round(15.5 - i * Math.sin(theta) + (bend + j) * Math.cos(theta))
+            const r = edge ? 1 : 0
+            for (let dy = -r; dy <= r; dy++)
+              for (let dx = -r; dx <= r; dx++)
+                rows[y + dy][x + dx] = edge ? 'k' : fin ? (j < 0 ? 'c' : 'b') : i < 7 ? 'o' : 'y'
+          }
+        }
+      }
+      art[(fin ? 'fin' : 'tail') + d + '_' + f] = paint(rows.map(row => row.join('')).join('\n'), tones)
+    }
+  }
+}
+// La mandibola segue la faccia libera della sua cellula.
 for (const key of ['mouth', 'bite']) {
   for (let i = 1; i < 4; i++) {
     const tile = document.createElement('canvas')
@@ -279,8 +318,6 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
     return {
       membrane: mix(saturate(c.color, 1 + 0.4 * t), 0xffffff, 0.16 + 0.22 * t),
       tint: 0xffffff,
-      tail: [0xffb14e, 0xfff29a],
-      fin: [0x4fd9f2, 0xd4fbff],
       rate: 1.25,
       specks: 0,
       young: true,
@@ -291,8 +328,6 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
     return {
       membrane: mix(saturate(c.color, 1 - 0.7 * t), 0x8e96a3, 0.12 + 0.2 * t),
       tint: mix(0xffffff, 0xb3b7c4, 0.35 + 0.65 * t),
-      tail: [mix(0xff9637, 0x9a8f86, 0.3 + 0.5 * t), mix(0xffe969, 0xc9c4b1, 0.3 + 0.5 * t)],
-      fin: [mix(0x2fb7d9, 0x8b98a3, 0.3 + 0.5 * t), mix(0xa9f3ff, 0xc3cbd1, 0.3 + 0.5 * t)],
       rate: Math.max(0.4, Math.ceil(vigor * 5) / 5),
       specks: 1 + Math.round(t * 2),
       young: false,
@@ -301,8 +336,6 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
   return {
     membrane: c.color,
     tint: 0xffffff,
-    tail: [0xff9637, 0xffe969],
-    fin: [0x2fb7d9, 0xa9f3ff],
     rate: 1,
     specks: 0,
     young: false,
@@ -321,10 +354,8 @@ export function drawCreature(
   const { mood = 'Calma', id = 1, angle = 0 } = c
   const sleeping = mood === 'Dorme'
   const look = lifeLook(c)
-  // Adattamento all'ambiente delle cellule motorie: pinna per le acquatiche, zampe
-  // per le terrestri; le anfibie cambiano secondo dove si trovano.
-  const aquatic = (c as { aquatic?: number }).aquatic
-  const limb = aquatic === undefined ? 'tail' : aquatic > 0.6 || (aquatic >= 0.4 && wet) ? 'fin' : 'legs'
+  const aquatic = c.aquatic ?? 0
+  const limb = aquatic > 0.6 || (aquatic >= 0.4 && wet) ? 'fin' : 'tail'
   const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
@@ -342,53 +373,22 @@ export function drawCreature(
     if (key === 'motor') u += Math.sin(phase * 2) > 0.4 ? 1 : 0
     return { key, x: x + Math.round(u * cos - v * sin) * z, y: y + Math.round(v * cos + u * sin) * z }
   })
-  // Una membrana colorata lega le cellule. La coda pulsa durante il moto.
+  const { links, mouths } = anatomyView(c.cells)
+  const heading = Math.round(angle * 8 / Math.PI) & 15
+  const step = Math.floor(phase * 2) & 7
   for (const p of parts) {
     draw('outline', p.x, p.y + 2 * z, z, 0x07121b, 0.46)
-    if (p.key !== 'motor') continue
-    const step = Math.floor(phase * 2)
-    // Punto a `back` pixel dietro la cellula e `side` pixel di lato, ruotato con il corpo.
-    const spot = (back: number, side: number, size: number, color: number) =>
-      draw(
-        'pixel',
-        p.x - Math.round(back * cos + side * sin) * z,
-        p.y - Math.round(back * sin - side * cos) * z,
-        size * z,
-        color,
-      )
-    for (const border of [true, false]) {
-      if (limb === 'fin') {
-        // Pinna caudale: un gambo corto che si apre a ventaglio e ondeggia.
-        const sway = Math.sin(step * 0.5) * 1.6
-        for (let i = 10; i > 4; i--) {
-          const bend = (sway * (i - 4)) / 6
-          const spread = i < 8 ? 0 : i - 7
-          for (const side of spread ? [-spread, 0, spread] : [0])
-            spot(i, bend + side * 1.3, border ? 3.5 : 2, border ? 0x171933 : look.fin[i < 8 ? 0 : 1])
-        }
-      } else if (limb === 'legs') {
-        // Due zampe divaricate all'indietro che spingono a passi alterni.
-        for (const side of [-1, 1]) {
-          const stride = (step + (side > 0 ? 1 : 0)) % 2 ? 1.5 : -0.5
-          for (let i = 0; i < 4; i++)
-            spot(
-              5 + i * 1.3 + (stride * i) / 3,
-              side * (3 + i * 1.7),
-              border ? 3.5 : 2,
-              border ? 0x171933 : look.tail[i < 3 ? 0 : 1],
-            )
-        }
-      } else
-        for (let i = 11; i > 4; i--) {
-          const wave = Math.sin(i * 0.49 + step * 0.5) * i * 0.19
-          spot(i, wave, border ? 3.5 : 2, border ? 0x171933 : look.tail[i < 8 ? 0 : 1])
-        }
-    }
+    if (p.key === 'motor') draw(limb + heading + '_' + step, p.x, p.y, z, look.tint)
   }
   for (const p of parts) draw('outline', p.x, p.y, z)
   const pulse = Math.sin(phase) > 0.52
   const capacity = c.cells.filter((cell) => cell.type === 'reserve').length * ecology.reserveCapacity
   for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.84), look.membrane)
+  // Ombra interna comune e riflessi sul lato illuminato.
+  const inside = mix(look.membrane, 0x103246, 0.36)
+  for (const p of parts) draw('disc', p.x, p.y + z * 0.5, z * 0.69, inside)
+  for (const p of parts)
+    if (p.y <= y || p.x <= x) draw('glint', p.x, p.y, z, 0xffffff, look.specks ? 0.25 : 0.68)
   // Riflesso chiaro sulla membrana tenera dei giovani.
   if (look.young)
     for (const p of parts) {
@@ -409,24 +409,33 @@ export function drawCreature(
       )
     })
   for (const p of parts) {
-    if (p.key === 'eye') continue
-    if (p.key === 'mouth') {
-      const reach = c.biting ? 2 * z : 0
-      const direction = Math.round((angle * 2) / Math.PI) & 3
-      const jaw = (c.biting ? 'bite' : 'mouth') + (direction || '')
-      draw(jaw, p.x + cos * reach, p.y + sin * reach, z * (c.biting ? 1.16 : 0.91), look.tint)
-      continue
-    }
+    if (p.key === 'eye' || p.key === 'mouth') continue
     const scale =
       p.key === 'reserve'
         ? 0.66 + Math.min(1, (c.reserve ?? capacity / 2) / capacity) * 0.3
         : p.key === 'signal' && pulse
           ? 0.95
           : p.key === 'core'
-            ? 1
-            : 0.8
+            ? 0.8
+            : 0.72
     draw(p.key, p.x, p.y, z * scale, look.tint)
     if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? (moodColor[mood] ?? c.color) : c.color)
+  }
+  // Un ponte di tessuto copre i bordi a contatto, anche nelle biforcazioni.
+  for (const { a, b, color } of links) {
+    const u = parts[a], v = parts[b]
+    const cx = (u.x + v.x) / 2, cy = (u.y + v.y) / 2
+    const duct = u.key === 'mouth' || v.key === 'mouth'
+    draw('disc', cx, cy, z * (duct ? 0.19 : 0.31), look.specks ? mix(color, 0x8992a1, 0.35) : color)
+  }
+  for (const [index, face] of mouths) {
+    const p = parts[index]
+    const outward = angle + (face ?? 0)
+    const reach = face === null ? 0 : (c.biting ? 5 : 3) * z
+    const direction = Math.round(outward * 2 / Math.PI) & 3
+    const jaw = (c.biting ? 'bite' : 'mouth') + (direction || '')
+    draw(jaw, p.x + Math.cos(outward) * reach, p.y + Math.sin(outward) * reach,
+      z * (c.biting ? 1 : 0.8), look.tint)
   }
   for (const p of parts)
     if (p.key === 'eye') {
@@ -496,22 +505,29 @@ export function drawPortrait(canvas: HTMLCanvasElement, c: Appearance, seconds =
   ctx.save()
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingEnabled = false
-  let left = 0,
-    right = 0,
-    top = 0,
-    bottom = 0
-  for (const { type, x, y } of c.cells) {
-    const u = 6 * x + 3 * y,
-      v = 5 * y
-    left = Math.min(left, u - (type === 'motor' ? 14 : 7))
-    right = Math.max(right, u + 7)
-    top = Math.min(top, v - 7)
-    bottom = Math.max(bottom, v + 8)
+  let left = 0, right = 0, top = 0, bottom = 0
+  const model = { ...c, angle: 0 }
+  const measure: Draw = (key, x, y, scale) => {
+    const img = key === 'disc' ? disc : art[key] ?? adaptationArt[key]
+    if (key.startsWith('tail') || key.startsWith('fin')) {
+      // Il ritratto ha angolo zero. Ignora la zona trasparente della texture ruotabile.
+      left = Math.min(left, x - 16 * scale)
+      top = Math.min(top, y - 8 * scale)
+      bottom = Math.max(bottom, y + 8 * scale)
+      return
+    }
+    const w = (img?.width ?? 1) * scale / 2, h = (img?.height ?? 1) * scale / 2
+    left = Math.min(left, x - w)
+    right = Math.max(right, x + w)
+    top = Math.min(top, y - h)
+    bottom = Math.max(bottom, y + h)
   }
-  const z = Math.min(canvas.width / (right - left), canvas.height / (bottom - top))
-  const x = (canvas.width - (left + right) * z * (c.growth ?? 1)) / 2,
-    y = (canvas.height - (top + bottom) * z * (c.growth ?? 1)) / 2
-  drawCreature(canvasDraw(ctx), { ...c, angle: 0 }, x, y, z, seconds, true)
+  drawCreature(measure, model, 0, 0, 1, seconds, true)
+  const z = Math.min((canvas.width - 2) / Math.max(1, right - left),
+    (canvas.height - 2) / Math.max(1, bottom - top), Math.min(canvas.width, canvas.height) / 14)
+  const x = (canvas.width - (left + right) * z) / 2
+  const y = (canvas.height - (top + bottom) * z) / 2
+  drawCreature(canvasDraw(ctx), model, x, y, z, seconds, true)
   if (silhouette) {
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-in'
