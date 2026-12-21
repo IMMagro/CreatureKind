@@ -7,6 +7,7 @@ import type { Creature, Egg } from '../engine/simulation.ts'
 import type { Snapshot } from '../protocol.ts'
 import { netArt } from './icons.ts'
 import type { Captive } from '../player.ts'
+import { weatherArt } from './clouds.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 import { adaptationArt } from './adaptations.ts'
@@ -148,6 +149,7 @@ export class Scene {
       netArt,
       ...adaptationArt,
       ...environmentArt,
+      ...weatherArt,
       disc,
       terrain,
       wave: waveTexture(),
@@ -371,7 +373,7 @@ export class Scene {
       else this.draw('plant_bush', x, y - z, z * 0.6, lit ? 0xffffff : 0xe4f2e0)
     }
     // Ghiaccio, terreno arido, pioggia e neve.
-    if (this.env && this.map) drawEnvironment(this.draw, this.env, cam, this.map, time, w, h)
+    if (this.env && this.map) drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms)
     this.eggHits.length = 0
     this.marker.hidden = true
     for (const egg of this.current.eggs) {

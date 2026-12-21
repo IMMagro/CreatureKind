@@ -51,47 +51,7 @@ kegggllgeghyok
     kksosk
    kksooskk
   kkkkkkkkkk`,
-  drySoil: `
-     ttaa   t
-  atttsaataaa
- taaatsaaasata
- aaassssssaata
-  ssaataaasaaa
- taataaaaaassa
-  aaaasaataaa
-    assaaaa
-      a`,
-  floe: `
-     wwwww
-   wwccccwww
-  wccwwcccciw
- wccwccccwwciw
-wcccccciiccciw
- wccciccccciiw
-  wiiciiiiiii
-   bbbbbbbbb`,
-  iceShard: `
-   wwww
- wwccicw
-wccwiicw
- wciicciw
-  wiiiiw
-   bbbb`,
-  rainDrop: `
-  b
-  i
- i
- c
-c`,
-  snowStar: `
-  c
-  w
-cwwwc
-  w
-  c`,
-  snowDot: `
-ww
-wc`,
+
 }
 
 export const environmentArt: Record<string, HTMLCanvasElement> = Object.fromEntries(
