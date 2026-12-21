@@ -97,6 +97,8 @@ export class Scene {
   textures: Record<string, Texture> = { pixel: Texture.WHITE }
   private pool: Sprite[] = []
   private used = 0
+  private gels = new Map<HTMLCanvasElement, Texture>()
+  private visibleGels = new Set<HTMLCanvasElement>()
   private mapBase = document.createElement('canvas')
   private lastMini = 0
   private prev = new Map<number, Creature>()
@@ -232,7 +234,7 @@ export class Scene {
     return id
   }
   // Il pool evita migliaia di allocazioni per fotogramma alla scala panoramica.
-  private draw: Draw = (key, x, y, scale, color = 0xffffff, alpha = 1) => {
+  private draw: Draw = (key, x, y, scale, color = 0xffffff, alpha = 1, rotation = 0, surface) => {
     if (this.used === this.pool.length) {
       const s = this.app.stage.addChild(new Sprite())
       s.anchor.set(0.5)
@@ -240,7 +242,17 @@ export class Scene {
     }
     const s = this.pool[this.used++]
     s.visible = true
-    s.texture = this.textures[key]
+    s.rotation = rotation
+    if (surface) {
+      let texture = this.gels.get(surface)
+      if (!texture) {
+        texture = Texture.from(surface, true)
+        texture.source.scaleMode = 'nearest'
+        this.gels.set(surface, texture)
+      }
+      this.visibleGels.add(surface)
+      s.texture = texture
+    } else s.texture = this.textures[key]
     s.x = Math.round(x)
     s.y = Math.round(y)
     s.tint = color
@@ -283,6 +295,7 @@ export class Scene {
     }
     const w = innerWidth,
       h = innerHeight
+    this.visibleGels.clear()
     this.used = 0
     const canvas = this.app.renderer.type === RendererType.CANVAS
     // Il renderer software non deve duplicare la texture per ogni tonalità del cielo.
@@ -495,8 +508,18 @@ export class Scene {
           1 - u,
         )
     }
-    for (let i = this.used; i < this.pool.length && this.pool[i].visible; i++) this.pool[i].visible = false
+    for (let i = this.used; i < this.pool.length && this.pool[i].visible; i++) {
+      this.pool[i].visible = false
+      this.pool[i].texture = Texture.WHITE
+    }
     this.app.render()
+    // Evita che le texture delle stirpi scomparse restino sulla GPU.
+    if (this.gels.size > 512) for (const [surface, texture] of this.gels) {
+      if (this.visibleGels.has(surface)) continue
+      this.gels.delete(surface)
+      texture.destroy(true)
+      if (this.gels.size <= 384) break
+    }
     if (now - this.lastMini > 80) {
       this.minimap(creatures)
       this.lastMini = now
