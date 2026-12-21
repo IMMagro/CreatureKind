@@ -134,3 +134,7 @@ Potrà invece mostrare: vie di distribuzione, il loro costo, il compromesso fra 
 3. **Lente anatomica.** Vista struttura/flussi/segnali e scheda "osservazione / ipotesi / funzione verificata": come da regola, serve un'anteprima grafica da approvare prima di farla, ed è sensata solo dopo il passo D.
 
 Tutto il resto (ordine dei passi, formato del laboratorio, controlli, misure) lo decide Claude e parte quando Massi dà il via al passo A.
+
+## Aggiornamento: passi 1-3 eseguiti
+
+Codice e risultati in [lab/README.md](../lab/README.md). In sintesi: il trasporto e il bilancio tornano; la disposizione delle stesse cellule cambia la consegna fino a 28 unità su 100; in acqua calma i motori spariscono da soli; in acqua mossa con trasporto locale la selezione circonda il motore di cellule digestive (alimentazione ridondante, non una via dedicata), con un vantaggio proprio del trasporto moderato (+8 punti, 7 semi su 10).

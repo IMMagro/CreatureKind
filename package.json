@@ -11,7 +11,8 @@
     "survival": "node --experimental-strip-types tests/survival.ts",
     "survival:long": "node --experimental-strip-types tests/survival-long.ts",
     "survival:primordial": "node --experimental-strip-types tests/survival-primordial.ts",
-    "server": "node --experimental-strip-types server/main.ts"
+    "server": "node --experimental-strip-types server/main.ts",
+    "lab:anatomia": "node --experimental-strip-types --test lab/transport.test.ts && node --experimental-strip-types lab/permute.ts && node --experimental-strip-types lab/report.ts && node --experimental-strip-types lab/knockout.ts"
   },
   "dependencies": {
     "@fontsource-variable/nunito-sans": "^5.3.1",
