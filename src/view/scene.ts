@@ -187,7 +187,7 @@ export class Scene {
     this.flashes.push({ x: p.x, y: p.y, color, time: performance.now(), kind })
   }
   hitEgg(x: number, y: number) {
-    let d = Math.max(9, this.cam.z * 6, this.reach) ** 2,
+    let d = (this.reach || Math.max(10, this.cam.z * 6)) ** 2,
       id = 0
     for (const p of this.eggHits) {
       const dist = (x - p.x) ** 2 + (y - p.y) ** 2
@@ -362,27 +362,26 @@ export class Scene {
       // Il guscio si incrina a metà dell'attesa e si spacca poco prima della schiusa.
       this.draw(progress > 0.8 ? 'shell' : progress > 0.5 ? 'crack' : 'egg', x + shake, y, size)
       this.draw('pixel', x + shake - size, y + size, size * 2, egg.color)
-      this.draw('pixel', x + shake + size, y - size, size, egg.color)
-      if (z < 2) continue
+      this.draw('pixel', x + shake - size, y - 2 * size, size, egg.color)
       this.eggHits.push({ x, y, id: egg.id })
       const chosen = egg.id === (this.egg || this.hoverEgg)
       // Cinque tacche sotto l'uovo: si accendono con l'avanzare della schiusa.
       if (z >= 3 || chosen)
         for (let i = 0; i < 5; i++) {
-          const lit = progress * 5 > i
-          const blink = lit && progress * 5 < i + 1 && Math.sin(time * 6) > 0
+          const lit = progress * 5 >= i + 1
+          const blink = Math.floor(progress * 5) === i && Math.sin(time * 6) > 0
           this.draw('pixel', x + (i - 2) * 2 * z, y + 8 * z, 2 * z, 0x0c1320)
           this.draw(
             'pixel',
             x + (i - 2) * 2 * z,
             y + 8 * z,
             z,
-            lit ? (blink ? 0xffffff : 0x76edbd) : 0x405465,
+            blink ? 0xffe994 : lit ? 0x76edbd : 0x405465,
           )
         }
       if (chosen) {
         this.marker.hidden = false
-        this.marker.style.width = Math.max(22, z * 16) + 'px'
+        this.marker.style.width = Math.max(22, z * 20) + 'px'
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
     }
@@ -453,11 +452,11 @@ export class Scene {
           const angle = i * 2.4 + f.x
           const reach = (9 + (i % 4) * 6) * z * (1 - (1 - u) ** 2)
           this.draw(
-            'pixel',
+            i % 3 === 0 ? 'shard' : 'pixel',
             x + Math.cos(angle) * reach,
-            y + Math.sin(angle) * reach * 0.8 + u * u * 6 * z,
-            (i % 3 ? 2 : 3) * z,
-            i % 4 === 3 ? f.color : i % 2 ? 0xfffce5 : 0xbee9ec,
+            y + Math.sin(angle) * reach * 0.8 + (16 * u * u - 12 * u) * z,
+            (i % 3 ? 2 : 1) * z,
+            i % 3 === 0 ? 0xffffff : i % 4 === 3 ? f.color : i % 2 ? 0xfffce5 : 0xbee9ec,
             Math.min(1, 2 * (1 - u)),
           )
         }

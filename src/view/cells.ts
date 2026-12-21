@@ -104,36 +104,41 @@ kpffpfvk
   egg: `
    kk
   kwwk
- kwwwwk
- kwwswk
+ kwwssk
+ kwswwk
+kwwwwssk
 kwwwwwsk
-kwsssssk
-kwsssssk
-kswwssik
- ksiidk
+kswwwsik
+ksswsidk
+ kiiidk
   kkkk`,
   crack: `
    kk
   kwwk
- kwwwwk
+ kwwskk
  kwwkwk
+kwwwskwk
 kwwwkwsk
-kwsskssk
-kwsssssk
-kswwssik
- ksiidk
+kswwwsik
+ksswsidk
+ kiiidk
   kkkk`,
   shell: `
    kk
-  kwwk
- kwwiwk
- kwwkdk
-kwwkwssk
-kwswwwsk
-kswssisk
-ksdwiwsk
- kisidk
+  kwsk
+ kwkkwk
+ kskkwk
+kwkkkksk
+kwwwwkkk
+kswwwwik
+ksswsidk
+ kiiidk
   kkkk`,
+  shard: `
+kw  k
+kwwsk
+ kiis
+  kk`,
   core: `
   kkkk
  kwwwwk

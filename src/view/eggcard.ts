@@ -18,9 +18,9 @@ export function inspectEgg(egg: Egg, tick: number) {
   write('eggLatin', egg.species)
   write('eggParents', '#' + egg.parent + (egg.father ? ' × #' + egg.father : ''))
   write('eggState', progress > 0.8 ? 'Sta per schiudersi' : progress > 0.5 ? 'Si incrina' : 'In incubazione')
-  write('eggLeft', 'tra ' + duration(Math.max(0, (egg.hatch - tick) / HZ)))
+  write('eggLeft', Math.floor(progress * 100) + '% · ' + duration(Math.max(0, (egg.hatch - tick) / HZ)))
   get('eggBar').style.width = (progress * 100).toFixed(1) + '%'
-  const key = egg.id + sprite
+  const key = egg.id + sprite + egg.color
   if (key === drawn) return
   drawn = key
   const canvas = get('eggPortrait') as HTMLCanvasElement
@@ -31,5 +31,5 @@ export function inspectEgg(egg: Egg, tick: number) {
   ctx.drawImage(img, 4, 3)
   ctx.fillStyle = '#' + egg.color.toString(16).padStart(6, '0')
   ctx.fillRect(7, 9, 2, 2)
-  ctx.fillRect(9, 6, 1, 1)
+  ctx.fillRect(7, 5, 1, 1)
 }

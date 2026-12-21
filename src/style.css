@@ -1237,3 +1237,15 @@ output {
   border-color: var(--mint);
   background: #76edbd2e;
 }
+
+#eggCard .portrait {
+  background: radial-gradient(ellipse at 50% 62%, #315365, #101c2c 75%);
+  border-bottom: 3px solid #497383;
+}
+#eggState { color: var(--mint, #76edbd) }
+#eggCard .bar { position: relative; height: 12px }
+#eggBar { background: linear-gradient(90deg, #32aeae, #94ffcb) }
+#eggCard .bar::after {
+  content: ''; position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 2px), #0c1320 calc(20% - 2px) 20%);
+}
