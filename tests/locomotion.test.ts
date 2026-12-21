@@ -268,14 +268,102 @@ test('negli urti si conserva la quantità di moto e il corpo pesante spinge quel
   assert.ok(P.hull.mass > 3 * Q.hull.mass)
   const momentum = () => [P.hull.mass * P.vx + Q.hull.mass * Q.vx, P.hull.mass * P.vy + Q.hull.mass * Q.vy]
   const start = momentum()
-  const { sector } = await import('../src/engine/grid.ts')
-  ;(sim as any).separate(big, sector(big))
+  ;(sim as any).contacts()
   const end = momentum()
   assert.ok(Math.hypot(end[0] - start[0], end[1] - start[1]) < 1e-6 * Math.hypot(...start))
   assert.ok(Q.vx > 20, `il leggero parte a ${Q.vx}`)
   assert.ok(P.vx > 15, `il pesante prosegue a ${P.vx}`)
-  // Il turno dell'altro non scambia di nuovo la stessa quantità di moto.
-  ;(sim as any).separate(small, sector(small))
+  // Un secondo controllo, con i corpi che già si allontanano, non scambia di nuovo la quantità di moto.
+  ;(sim as any).contacts()
   assert.ok(Math.abs(momentum()[0] - start[0]) < 1e-6 * start[0])
   assert.ok(Q.vx > 20)
+})
+
+// Compenetrazione massima fra le membrane di due creature (unità del mondo), vista dalla prima.
+async function overlap(a: any, b: any) {
+  const { contactImpulse } = await import('../src/engine/soft.ts')
+  const { delta, W, H } = await import('../src/engine/terrain.ts')
+  const s = (c: object) => (c as any)[Object.getOwnPropertySymbols(c)[0]]
+  const x = delta(a.x - b.x, W),
+    y = delta(a.y - b.y, H)
+  // Copia del moto interno: misurare non deve deformare i corpi.
+  return 15 * contactImpulse(a.cells, structuredClone(s(a).motion), a.angle, a.growth, b, x, y).depth
+}
+
+test('senza contatto fra le membrane due creature vicine non si spingono', async () => {
+  // A 40 unità l'una dall'altra, fianco a fianco: la vecchia repulsione agiva fino a 53 unità anche senza
+  // contatto.
+  const { sim, a, b, internal } = await pair((p, q) => {
+    Object.assign(p.animal, { angle: Math.PI / 2 })
+    Object.assign(q.animal, { x: 540, angle: Math.PI / 2 })
+    Object.assign(p.internal, { vx: 0, vy: 0 })
+    Object.assign(q.internal, { vx: 0, vy: 0 })
+  })
+  assert.equal(await overlap(a, b), 0, 'le membrane non devono toccarsi')
+  const before = [a.x, a.y, b.x, b.y]
+  for (let t = 0; t < HZ; t++) (sim as any).contacts()
+  assert.deepEqual([a.x, a.y, b.x, b.y], before)
+  assert.deepEqual([internal(a).vx, internal(a).vy, internal(b).vx, internal(b).vy], [0, 0, 0, 0])
+})
+
+test('membrane compenetrate si separano per quantità di moto, senza schizzare via', async () => {
+  const { sim, a, b, internal } = await pair((p, q) => {
+    Object.assign(q.animal, { x: 504 })
+    Object.assign(p.internal, { vx: 0, vy: 0 })
+    Object.assign(q.internal, { vx: 0, vy: 0 })
+  })
+  const P = internal(a),
+    Q = internal(b)
+  const start = await overlap(a, b)
+  assert.ok(start > E.contactDeep, `compenetrazione iniziale ${start}`)
+  // Solo i contatti e l'inerzia, senza muscoli né attrito: il caso peggiore per la velocità di separazione.
+  let fastest = 0
+  for (let t = 0; t < 10 * HZ; t++) {
+    const x0 = [a.x, a.y, b.x, b.y]
+    ;(sim as any).contacts()
+    for (const [c, s] of [
+      [a, P],
+      [b, Q],
+    ] as const) {
+      c.x += s.vx / HZ
+      c.y += s.vy / HZ
+    }
+    const step = Math.max(Math.hypot(a.x - x0[0], a.y - x0[1]), Math.hypot(b.x - x0[2], b.y - x0[3])) * HZ
+    fastest = Math.max(fastest, step)
+  }
+  assert.ok((await overlap(a, b)) <= E.contactSlop, `compenetrazione finale ${await overlap(a, b)}`)
+  // Velocità di separazione della membrana più la correzione di posizione, mai di più.
+  const cap = E.contactMaxSpeed + E.contactMaxCorrection * HZ
+  assert.ok(fastest <= cap + 1e-9, `${fastest} > ${cap}`)
+  // La quantità di moto totale resta nulla: si allontanano in versi opposti.
+  const px = P.hull.mass * P.vx + Q.hull.mass * Q.vx,
+    py = P.hull.mass * P.vy + Q.hull.mass * Q.vy
+  assert.ok(Math.hypot(px, py) < 1e-9, `${px}, ${py}`)
+})
+
+test('nella folla i contatti non spostano le creature più della loro stessa velocità', async () => {
+  const { Simulation } = await import('../src/engine/simulation.ts')
+  const { Terrain } = await import('../src/engine/terrain.ts')
+  const { delta, W, H } = await import('../src/engine/terrain.ts')
+  // Mondo maturo con 500 fondatori: con la vecchia repulsione a distanza (53 unità) lo spostamento non dovuto
+  // alla propria velocità superava la velocità stessa nel 16-19% dei passi, con picchi di 75-106 unità/s.
+  const sim = new Simulation(new Terrain(42)) as any
+  const s = (c: object) => (c as any)[Object.getOwnPropertySymbols(c)[0]]
+  const contacts = sim.contacts.bind(sim)
+  let steps = 0,
+    over = 0,
+    peak = 0
+  sim.contacts = () => {
+    const before = sim.creatures.map((c: any) => [c, c.x, c.y, Math.hypot(s(c).vx, s(c).vy)])
+    contacts()
+    for (const [c, x, y, own] of before) {
+      const pushed = Math.hypot(delta(c.x - x, W), delta(c.y - y, H)) * HZ
+      steps++
+      if (pushed > own && pushed > 1e-9) over++
+      peak = Math.max(peak, pushed)
+    }
+  }
+  for (let t = 0; t < 20 * HZ; t++) sim.step()
+  assert.ok(over / steps < 0.03, `${((100 * over) / steps).toFixed(2)}% dei passi`)
+  assert.ok(peak <= 2 * E.contactMaxCorrection * HZ * 4, `picco ${peak} unità/s`)
 })

@@ -125,8 +125,11 @@ export function deform(
   m.drag = 1 / (1 + (0.38 * strain) / cells.length)
 }
 
-// Il contatto tra due membrane sposta le particelle interessate. L'impulso
-// opposto è calcolato dall'altro individuo nel suo turno di separazione.
+let scratch = new Float64Array(96)
+
+// Il contatto tra due membrane deforma le particelle interessate. Restituisce la direzione media del
+// contatto (x, y, dall'altro corpo verso questo, limitata) e la compenetrazione massima `depth` fra due
+// membrane, in unità del corpo (1 = 15 unità del mondo): zero se le membrane non si toccano.
 export function contactImpulse(
   cells: Cell[],
   motion: Motion,
@@ -142,23 +145,38 @@ export function contactImpulse(
     v = (dy * co - dx * si) / 15
   const c = Math.cos(other.angle - angle) * other.growth,
     s = Math.sin(other.angle - angle) * other.growth
+  // Le cellule dell'altro, portate una volta sola nel riferimento di questo corpo.
+  const m = other.cells.length
+  if (scratch.length < 3 * m) scratch = new Float64Array(6 * m)
+  for (let j = 0; j < m; j++) {
+    const b = other.cells[j]
+    scratch[3 * j] = c * b.x - s * b.y - u
+    scratch[3 * j + 1] = s * b.x + c * b.y - v
+    scratch[3 * j + 2] = radius(b) * other.growth
+  }
   let px = 0,
-    py = 0
+    py = 0,
+    depth = 0
   for (let i = 0; i < cells.length; i++) {
     const a = cells[i],
       node = motion.nodes[i]
-    for (const b of other.cells) {
-      const x = u + growth * a.x - (c * b.x - s * b.y),
-        y = v + growth * a.y - (s * b.x + c * b.y)
-      const reach = (radius(a) * growth + radius(b) * other.growth) * 1.45
+    const ax = growth * a.x,
+      ay = growth * a.y,
+      ra = radius(a) * growth
+    for (let j = 0; j < m; j++) {
+      const x = ax - scratch[3 * j],
+        y = ay - scratch[3 * j + 1]
+      const reach = (ra + scratch[3 * j + 2]) * 1.45
       const d2 = x * x + y * y
       if (d2 >= reach * reach || !d2) continue
-      const f = reach / Math.sqrt(d2) - 1
+      const d = Math.sqrt(d2)
+      depth = Math.max(depth, reach - d)
+      const f = reach / d - 1
       node.vx += x * f * 0.12 * node.inverseMass
       node.vy += y * f * 0.12 * node.inverseMass
       px += x * f
       py += y * f
     }
   }
-  return { x: limit(px * co - py * si, 2), y: limit(px * si + py * co, 2) }
+  return { x: limit(px * co - py * si, 2), y: limit(px * si + py * co, 2), depth }
 }

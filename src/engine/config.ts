@@ -233,6 +233,20 @@ export const ecology = {
   brakeGain: 15,
   // Urti fra corpi: frazione della velocità relativa lungo la normale che resta dopo il contatto (membrane molli).
   restitution: 0.15,
+  // Compenetrazione fra membrane tollerata senza reazione (unità del mondo).
+  contactSlop: 0.5,
+  // Membrana compressa come una molla: velocità di separazione per unità di compenetrazione (1/s), fino a
+  // contactMaxSpeed (unità/s). Agisce sulle velocità, quindi passa per massa, attrito e muscoli.
+  contactStiffness: 3,
+  contactMaxSpeed: 8,
+  // Oltre questa compenetrazione (unità del mondo) si corregge anche la posizione: solo corpi sovrapposti
+  // da nascite o crescita. Frazione dell'eccesso tolta a ogni passo e massimo per coppia e per passo
+  // (0,4 a 20 Hz = 8 unità/s), divisi fra i due corpi in base alla massa.
+  contactDeep: 6,
+  contactShare: 0.2,
+  contactMaxCorrection: 0.4,
+  // Quanto l'urto fra membrane deforma il corpo (soft.ts deform).
+  contactImpact: 0.2,
   thinkEvery: 5,
   vision: 120,
   visionBonus: 10,
@@ -241,8 +255,6 @@ export const ecology = {
   maturitySpread: 32,
   recovery: 38,
   divisionRadius: 24,
-  spacing: 53,
-  repulsion: 0.32,
   cooldownSeconds: { observe: 0, feed: 3, touch: 2, seed: 8, climate: 15 },
   predatorChance: 0.2,
   eggChance: 0.5,

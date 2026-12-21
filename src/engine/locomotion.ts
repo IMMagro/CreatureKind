@@ -224,16 +224,20 @@ export function locomote(
  * stanno avvicinando, un impulso uguale e opposto annulla la velocità relativa lungo la normale e ne
  * restituisce solo la frazione `restitution`: le membrane assorbono quasi tutto. La quantità di moto
  * totale si conserva, la componente tangenziale non cambia. Un corpo pesante che investe uno leggero
- * gli cede molta velocità e ne perde poca. Restituisce l'impulso scambiato (massa · unità/s).
+ * gli cede molta velocità e ne perde poca. `bias` (unità/s) è la velocità minima di separazione che la
+ * membrana compressa impone, come una molla: con membrane compenetrate i corpi si allontanano anche se
+ * erano fermi, sempre per quantità di moto e in proporzione inversa alla massa. Restituisce l'impulso
+ * scambiato (massa · unità/s).
  */
-export function collide(a: Velocity, ma: number, b: Velocity, mb: number, nx: number, ny: number) {
+export function collide(a: Velocity, ma: number, b: Velocity, mb: number, nx: number, ny: number, bias = 0) {
   const length = Math.hypot(nx, ny)
   if (!length || !(ma > 0) || !(mb > 0)) return 0
   nx /= length
   ny /= length
   const approach = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
-  if (approach >= 0) return 0
-  const impulse = (-(1 + E.restitution) * approach) / (1 / ma + 1 / mb)
+  if (approach >= bias) return 0
+  const target = Math.max(approach < 0 ? -E.restitution * approach : 0, bias)
+  const impulse = (target - approach) / (1 / ma + 1 / mb)
   a.vx += (impulse / ma) * nx
   a.vy += (impulse / ma) * ny
   b.vx -= (impulse / mb) * nx

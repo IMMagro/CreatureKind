@@ -109,8 +109,10 @@ type State = {
   counts: Partial<Record<Kind, number>>
   biteAt: number
   signalAt: number
-  pushX: number
-  pushY: number
+  // Urto ricevuto dalle membrane nell'ultimo passo, nel riferimento del mondo: serve solo a deformare il
+  // corpo (soft.ts deform), non lo sposta. Assente nei salvataggi più vecchi.
+  impactX: number
+  impactY: number
   // Velocità del corpo nel mondo (unità/s): persiste fra un passo e l'altro. Assente nei salvataggi più vecchi.
   vx: number
   vy: number
@@ -563,8 +565,8 @@ export class Simulation {
       mood: 'Calma',
       [state]: {
         motion,
-        pushX: 0,
-        pushY: 0,
+        impactX: 0,
+        impactY: 0,
         vx: 0,
         vy: 0,
         brain: new Brain(
@@ -1093,52 +1095,87 @@ export class Simulation {
     }
   }
 
-  // Membrane elastiche. Ogni individuo riceve una piccola spinta dal gruppo,
-  // anche quando il vicino si trova dall'altro lato della mappa.
-  private separate(c: Animal, cell: number) {
-    let pushX = 0,
-      pushY = 0
-    for (const bucket of this.animalGrid.nearby[cell]) {
-      for (const other of bucket) {
-        if (other === c) continue
-        const x = delta(c.x - other.x, W),
-          y = delta(c.y - other.y, H)
-        const d2 = x * x + y * y
-        // Il raggio di ricerca comprende anche cellule lontane dal nucleo.
-        const reach = 15 * (c[state].motion.reach * c.growth + other[state].motion.reach * other.growth)
-        if (d2 < reach * reach) {
-          const hit = contactImpulse(c.cells, c[state].motion, c.angle, c.growth, other, x, y)
-          pushX += hit.x
-          pushY += hit.y
-          // Membrane a contatto: urto anelastico lungo la normale del contatto fra le cellule.
-          if (hit.x || hit.y) this.bump(c, other, hit.x, hit.y)
+  /**
+   * Contatti fra membrane, controllati a ogni passo per ogni coppia una sola volta (dal più giovane id al più
+   * vecchio, nell'ordine delle creature: deterministico). Nessuna forza a distanza: due corpi interagiscono
+   * solo se le loro membrane si compenetrano davvero. In quel caso (a) si scambiano quantità di moto lungo la
+   * normale del contatto (bump): l'urto e la membrana compressa, che li separa come una molla, agiscono sulle
+   * velocità, quindi contano massa, attrito del mezzo e muscoli; (b) solo una compenetrazione profonda (nascite,
+   * crescita) riceve anche una correzione di posizione, divisa in proporzione inversa alla massa e limitata.
+   */
+  private contacts() {
+    // Settore di partenza di chi viene spostato: la griglia si aggiorna dopo, per non cambiarla mentre la si
+    // percorre.
+    const moved = new Map<Animal, number>()
+    for (const c of this.creatures) {
+      const a = c[state]
+      for (const bucket of this.animalGrid.nearby[sector(c)]) {
+        for (const other of bucket) {
+          if (other.id <= c.id) continue
+          const b = other[state]
+          const x = delta(c.x - other.x, W),
+            y = delta(c.y - other.y, H)
+          // Il raggio di ricerca comprende anche cellule lontane dal nucleo.
+          const reach = 15 * (a.motion.reach * c.growth + b.motion.reach * other.growth)
+          if (x * x + y * y >= reach * reach) continue
+          const hit = contactImpulse(c.cells, a.motion, c.angle, c.growth, other, x, y)
+          if (!hit.depth) continue
+          // Anche l'altra membrana si deforma, dalla sua parte.
+          const back = contactImpulse(other.cells, b.motion, other.angle, other.growth, c, -x, -y)
+          a.impactX += hit.x * E.contactImpact
+          a.impactY += hit.y * E.contactImpact
+          b.impactX += back.x * E.contactImpact
+          b.impactY += back.y * E.contactImpact
+          // Normale del contatto, dall'altro verso c: la direzione media delle cellule che si toccano; se si
+          // annulla, la congiungente dei centri; se coincidono, una direzione fissa.
+          let nx = hit.x - back.x,
+            ny = hit.y - back.y
+          if (!nx && !ny) {
+            nx = x
+            ny = y
+          }
+          if (!nx && !ny) nx = -1
+          const length = Math.hypot(nx, ny)
+          nx /= length
+          ny /= length
+          const depth = 15 * hit.depth
+          const bias = Math.min(E.contactMaxSpeed, Math.max(0, depth - E.contactSlop) * E.contactStiffness)
+          this.bump(c, other, nx, ny, bias)
+          const correction = Math.min(
+            E.contactMaxCorrection,
+            Math.max(0, depth - E.contactDeep) * E.contactShare,
+          )
+          if (correction <= 0) continue
+          const ia = 1 / a.hull!.mass,
+            ib = 1 / b.hull!.mass
+          const share = ia / (ia + ib)
+          if (!moved.has(c)) moved.set(c, sector(c))
+          if (!moved.has(other)) moved.set(other, sector(other))
+          c.x = wrap(c.x + nx * correction * share, W)
+          c.y = wrap(c.y + ny * correction * share, H)
+          other.x = wrap(other.x - nx * correction * (1 - share), W)
+          other.y = wrap(other.y - ny * correction * (1 - share), H)
         }
-        if (d2 >= E.spacing ** 2) continue
-        if (d2 === 0) {
-          pushX += c.id > other.id ? 1 : -1
-          continue
-        }
-        const force = E.repulsion * (E.spacing / Math.sqrt(d2) - 1)
-        pushX += force * x
-        pushY += force * y
       }
     }
-    c[state].pushX = pushX / E.thinkEvery
-    c[state].pushY = pushY / E.thinkEvery
+    for (const [c, before] of moved)
+      if (before !== sector(c)) {
+        this.animalGrid.remove(c, before)
+        this.animalGrid.add(c)
+      }
   }
 
   /**
    * Scambio di quantità di moto fra due corpi le cui membrane si toccano; (nx, ny) punta da `other` verso
-   * `c`. Le masse vengono dal corpo (locomotion.ts hull). Il contatto si controlla nel turno di separazione
-   * di ciascuno dei due: dopo il primo urto i corpi si allontanano lungo la normale e il secondo non trova
-   * più niente da scambiare, quindi la coppia non viene contata due volte.
+   * `c`. Le masse vengono dal corpo (locomotion.ts hull). Ogni coppia a contatto passa di qui una sola volta
+   * per passo (contacts); se i corpi già si allontanano lungo la normale non si scambia niente.
    */
-  private bump(c: Animal, other: Animal, nx: number, ny: number) {
+  private bump(c: Animal, other: Animal, nx: number, ny: number, bias = 0) {
     const a = c[state],
       b = other[state]
     a.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic)
     b.hull ??= hull(other.genome.slice(0, other.cells.length), other.aquatic)
-    collide(a, a.hull.mass, b, b.hull.mass, nx, ny)
+    collide(a, a.hull.mass, b, b.hull.mass, nx, ny, bias)
   }
 
   private advance(c: Animal) {
@@ -1279,7 +1316,6 @@ export class Simulation {
                           ? 'Riposa'
                           : 'Calma'
     const before = sector(c)
-    if ((this.tick + c.id) % E.thinkEvery === 0) this.separate(c, before)
     if (!fear && !s.sleeping) c.angle += (brain.turn * E.turnSpeed) / HZ
     // Spostamento dovuto alla velocità (calcolato con la direzione prima della virata di questo passo).
     const dx = velocity.vx / HZ,
@@ -1293,9 +1329,12 @@ export class Simulation {
       const best = Math.max(terminal(s.hull, 0), terminal(s.hull, 3))
       if (best > 0) c.angle += (E.torqueTurn * s.spin * step) / best
     }
-    deform(c.cells, c.genome, s.motion, c.angle, step, this.tick, s.pushX, s.pushY)
-    c.x = wrap(c.x + s.pushX + dx, W)
-    c.y = wrap(c.y + s.pushY + dy, H)
+    // L'urto del passo precedente deforma il corpo; poi si azzera e contacts() lo riaccumula.
+    deform(c.cells, c.genome, s.motion, c.angle, step, this.tick, s.impactX, s.impactY)
+    s.impactX = s.impactY = 0
+    // Il corpo si sposta solo per la propria velocità; i contatti agiscono dopo, in contacts().
+    c.x = wrap(c.x + dx, W)
+    c.y = wrap(c.y + dy, H)
     if (before !== sector(c)) {
       this.animalGrid.remove(c, before)
       this.animalGrid.add(c)
@@ -1356,6 +1395,7 @@ export class Simulation {
         this.lifetimes += c.age
       }
     }
+    this.contacts()
     if (this.tick % HZ === 0) {
       this.soil.recover(E.soilRecovery)
       if (this.laws >= 3) this.dissolved()
@@ -1588,6 +1628,12 @@ export class Simulation {
       // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.
       internal.vx ??= 0
       internal.vy ??= 0
+      // Mondi salvati con la vecchia repulsione a distanza: lo spostamento salvato non serve più.
+      const pushed = internal as { pushX?: number; pushY?: number }
+      delete pushed.pushX
+      delete pushed.pushY
+      internal.impactX ??= 0
+      internal.impactY ??= 0
       // Mondi salvati prima della fisica del corpo: occhi orientati e rotazione si ricavano dal corpo.
       if (!internal.eyes) {
         const { eyes, spin } = anatomy(animal.cells)
