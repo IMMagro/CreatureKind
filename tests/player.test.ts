@@ -79,4 +79,13 @@ test('il registro degli antenati segue nascite e morti e si pota', () => {
   assert.ok(lineage.has(1) && lineage.has(2))
   prune(lineage, [], 0)
   assert.ok(!lineage.has(1) && lineage.has(3))
+  // Nel terrario non è morta; liberata, torna viva e resta tra gli antenati.
+  lineage.get(3)!.caught = true
+  record(lineage, [c(4, 3)], 80)
+  assert.equal(lineage.get(3)!.died, undefined)
+  prune(lineage, [], 0)
+  assert.ok(lineage.has(3))
+  record(lineage, [c(3, 1, 2), c(4, 3)], 100)
+  assert.equal(lineage.get(3)!.caught, undefined)
+  assert.equal(lineage.get(3)!.died, undefined)
 })

@@ -255,7 +255,7 @@ function release(id: number, x: number, y: number) {
   if (!captive) return
   const ok =
     !!captive.source &&
-    !!(sim as unknown as Net).release?.({ ...(captive.source as object), kind: captive.kind }, x, y)
+    !!(sim as unknown as Net).release?.({ at: captive.caught, ...(captive.source as object), kind: captive.kind }, x, y)
   if (ok) {
     player.terrarium.splice(index, 1)
     const node = lineage.get(id)

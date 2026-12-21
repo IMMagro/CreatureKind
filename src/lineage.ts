@@ -33,6 +33,9 @@ export function record(lineage: Lineage, creatures: readonly Specimen[], tick: n
       // Una varietà confermata come specie cambia nome e colore a tutti i suoi individui.
       known.species = c.species
       known.color = c.color
+      // È nel mondo: se era nel terrario è stata liberata (ripara anche i vecchi salvataggi).
+      delete known.died
+      delete known.caught
       continue
     }
     lineage.set(c.id, {
@@ -46,7 +49,8 @@ export function record(lineage: Lineage, creatures: readonly Specimen[], tick: n
       born: Math.max(0, Math.round(tick - c.age * HZ)),
     })
   }
-  for (const a of lineage.values()) if (a.died === undefined && !alive.has(a.id)) a.died = tick
+  for (const a of lineage.values())
+    if (a.died === undefined && !a.caught && !alive.has(a.id)) a.died = tick
 }
 
 // Tiene solo gli antenati dei vivi (e di chi è protetto) entro un certo numero di generazioni.

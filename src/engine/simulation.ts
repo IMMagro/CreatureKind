@@ -1115,7 +1115,7 @@ export class Simulation {
     return structuredClone({ creature: { ...c }, internal: c[state] })
   }
   // Retino su un uovo: l'uovo sparisce e il nascituro viene restituito con esso.
-  captureEgg(id: number): (Captured & { egg: Egg }) | undefined {
+  captureEgg(id: number): (Captured & { egg: Egg; at: number }) | undefined {
     const egg = this.eggs.find((e) => e.id === id)
     const c = this.young.get(id)
     if (!egg || !c) return
@@ -1123,12 +1123,17 @@ export class Simulation {
     this.eggGrid.remove(egg)
     this.young.delete(id)
     this.captures++
-    return structuredClone({ egg, creature: { ...c }, internal: c[state] })
+    // `at` è il tick della raccolta: al rilascio l'incubazione riprende da qui.
+    return structuredClone({ egg, at: this.tick, creature: { ...c }, internal: c[state] })
   }
 
   // Rilascio dal terrario: la creatura (o l'uovo) torna nel mondo nel punto dato,
   // se c'è posto ed energia. Se il suo id è già in uso ne riceve uno nuovo.
-  release(captive: Captured & { kind?: 'creature' | 'egg'; egg?: Egg }, x: number, y: number) {
+  release(
+    captive: Captured & { kind?: 'creature' | 'egg'; egg?: Egg; at?: number },
+    x: number,
+    y: number,
+  ) {
     const body = captive.creature
     const internal = structuredClone(captive.internal) as State
     const energy = Math.max(0, body.energy) + body.reserve + E.cellEnergy * body.genome.length
@@ -1150,7 +1155,9 @@ export class Simulation {
     else this.families.push(internal.lineage)
     animal[state] = internal
     if (captive.kind === 'egg' || captive.egg) {
-      const incubation = captive.egg ? captive.egg.hatch - captive.egg.born : 0
+      // L'attesa già fatta prima della raccolta resta valida: mancano solo i tick rimasti.
+      const total = captive.egg ? captive.egg.hatch - captive.egg.born : 0
+      const done = captive.egg ? Math.max(0, Math.min(total, (captive.at ?? captive.egg.born) - captive.egg.born)) : 0
       const egg: Egg = {
         id: animal.id,
         x: animal.x,
@@ -1159,8 +1166,8 @@ export class Simulation {
         color: animal.color,
         parent: animal.parent,
         father: animal.father,
-        born: this.tick,
-        hatch: this.tick + Math.max(1, incubation),
+        born: this.tick - done,
+        hatch: this.tick + Math.max(1, total - done),
       }
       let at = this.eggs.length
       while (at > 0 && this.eggs[at - 1].hatch > egg.hatch) at--

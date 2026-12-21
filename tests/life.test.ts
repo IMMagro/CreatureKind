@@ -160,9 +160,15 @@ test('Una creatura catturata si può rilasciare nel mondo, anche come uovo', () 
   assert.deepEqual(back.genome, target.genome)
   for (let i = 0; i < HZ; i++) sim.step()
   const egg = sim.eggs[0]
+  while (sim.tick - egg.born < 3) sim.step()
+  const remaining = egg.hatch - sim.tick,
+    total = egg.hatch - egg.born
   const nest = sim.captureEgg(egg.id)!
   assert.ok(sim.release({ ...nest, kind: 'egg' }, 500, 500))
-  assert.ok(sim.eggs.some((e) => e.id === egg.id))
+  // L'incubazione riprende da dove era: stessa attesa rimasta, stessa durata totale.
+  const laid = sim.eggs.find((e) => e.id === egg.id)!
+  assert.equal(laid.hatch - sim.tick, remaining)
+  assert.equal(laid.hatch - laid.born, total)
   assert.equal(sim.releases, 2)
   const restored = Simulation.restore(terrain, structuredClone(sim.exportState()))
   for (let i = 0; i < HZ * 5; i++) {
