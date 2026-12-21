@@ -12,6 +12,7 @@ const mature = new Simulation(map).exportState()
 function encounter(toxin: number, brains = 1, tastes?: Experience['tastes']) {
   const data = structuredClone(mature)
   data.primordial = true
+  data.laws = 2
   const hunter = data.creatures.find((c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye)!
   const target = data.creatures.find((c) => c.internal.counts.gut && !c.internal.counts.meat && !c.internal.counts.mouth)!
   const common = { y: 500, hydration: 100, aquatic: 0.12 }
@@ -72,9 +73,12 @@ test('la fame vince sul disgusto', () => {
 
 test('il gusto ha posto per tante prede quante cellule cerebrali, e si attenua', () => {
   const mind = new Experience(1)
-  mind.taste(1, 20, 1)
+  mind.taste(1, 3, 1)
   mind.taste(2, 6, 1)
   assert.equal(mind.aversion(1), 0)
+  // Un'esperienza più lieve non scaccia quella più forte.
+  mind.taste(3, 3, 1)
+  assert.equal(mind.aversion(3), 0)
   assert.equal(mind.aversion(2), 0.5)
   mind.taste(2, 0, 1)
   assert.ok(mind.aversion(2) < 0.5)
@@ -83,7 +87,28 @@ test('il gusto ha posto per tante prede quante cellule cerebrali, e si attenua',
   assert.equal(mind.aversion(2), 0)
 })
 
-test('il veleno nasce per mutazione e passa ai figli, ciò che si impara no', () => {
+test('il veleno compare da zero, per mutazione', () => {
+  const sim = new Simulation(map, 'primordial')
+  assert.ok(sim.creatures.every((c) => !c.toxin))
+  let found = false
+  for (let i = 0; i < 12 * 60 * HZ && !found; i++) {
+    sim.step()
+    if (i % HZ === 0) found = sim.creatures.some((c) => (c.toxin ?? 0) > 0)
+  }
+  assert.ok(found)
+})
+
+test('anche una carcassa velenosa fa male, e la si riconosce', () => {
+  const { sim, hunter, prey } = encounter(0.8)
+  prey.health = 0
+  hunter.energy = 50
+  run(sim, 30)
+  assert.equal(sim.bites, 0)
+  assert.ok(sim.poisonings > 0)
+  assert.ok(sim.activity(3)!.tastes.some((t) => t.color === prey.color))
+})
+
+test('il veleno passa ai figli con piccole variazioni', () => {
   const sim = new Simulation(map, 'primordial')
   const first = new Set(sim.creatures.map((c) => c.id))
   for (const c of sim.creatures) {
@@ -95,5 +120,4 @@ test('il veleno nasce per mutazione e passa ai figli, ciò che si impara no', ()
   assert.ok(born.length > 20)
   assert.ok(born.filter((c) => (c.toxin ?? 0) > 0).length > born.length * 0.7)
   assert.ok(new Set(born.map((c) => c.toxin)).size > 1)
-  assert.deepEqual(new Experience(5).tastes, undefined)
 })

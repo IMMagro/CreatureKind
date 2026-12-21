@@ -66,7 +66,8 @@ type Lineage = {
   // Habitat dei fondatori di questa stirpe (solo per la prima generazione).
   aquatic?: number
 }
-export type Remains = Point & { energy: number; initial: number; born: number }
+// Di chi era: il veleno resta nella carne e il colore la rende riconoscibile. Assenti nei mondi più vecchi.
+export type Remains = Point & { energy: number; initial: number; born: number; toxin?: number; color?: number }
 type Alga = Point & { index: number; born?: number }
 type State = {
   experience: Experience
@@ -256,6 +257,9 @@ export class Simulation {
 
   /** Il mondo è nato da forme semplici: i corpi piccoli mutano più in fretta. I salvataggi precedenti no. */
   primordial = false
+  /** Versione delle leggi con cui è nato il mondo: chi è già salvato tiene le sue. Dalla 2 ci sono veleno e disgusto,
+   * mutazione ereditabile, zone energetiche, cicli lunghi, acqua e terra senza soglie. */
+  laws = 1
 
   /** Quante piante può ancora accogliere ogni zona energetica: si ricalcola una volta al secondo. */
   private vacancy: number[] = []
@@ -267,6 +271,7 @@ export class Simulation {
     this.random = rng(map.seed ^ 0x99acdd)
     if (start === 'empty') return
     this.primordial = start === 'primordial'
+    if (this.primordial) this.laws = 2
     // I mondi già evoluti non consumano questo numero casuale: restano identici a prima.
     const side = this.primordial && this.random() < 0.5 ? 1 : -1
     for (let i = 0; this.primordial && i < E.primordialLineages; i++) {
@@ -378,14 +383,14 @@ export class Simulation {
     }
   }
 
-  private mutate(parent: Creature, mate?: Creature, rate: number = E.bodyMutation) {
+  private mutate(parent: Creature, mate?: Creature, rate?: number) {
     // Conserva la struttura materna e incrocia i tipi nei loci omologhi.
     const cells = parent.genome.map((c) => {
       const other = mate?.genome.find((d) => c.x === d.x && c.y === d.y)
       return other && this.random() < 0.5 ? other : c
     })
     const simple = this.primordial && cells.length < E.simpleUntil
-    if (this.random() < rate)
+    if (this.random() < (rate ?? (simple ? E.simpleMutation : E.bodyMutation)))
       if (simple)
         mutate(cells, this.random, this.random(), E.simpleAddUntil, E.simpleRemoveUntil, E.primordialDiet)
       else if (this.primordial)
@@ -418,7 +423,7 @@ export class Simulation {
 
   // Il tasso con cui un figlio muta è già il suo, ereditato e appena variato.
   private mutability(parent?: Animal, mate?: Animal) {
-    if (!this.primordial) return
+    if (this.laws < 2) return
     if (!parent) return E.founderMutability
     const own = (c: Animal) => c.mutability ?? E.founderMutability
     const base = mate ? (own(parent) + own(mate)) / 2 : own(parent)
@@ -428,7 +433,7 @@ export class Simulation {
 
   // Anche il veleno viene da un genitore; compare da zero e cambia per mutazione.
   private venom(parent?: Animal, mate?: Animal) {
-    if (!parent || !this.primordial) return 0
+    if (!parent || this.laws < 2) return 0
     const base = (mate && this.random() < 0.5 ? mate : parent).toxin ?? 0
     if (this.random() >= E.toxinMutation) return base
     return Math.min(1, Math.max(0, base + gaussian(this.random) * E.toxinSigma))
@@ -506,6 +511,8 @@ export class Simulation {
           longevity ** E.longevityMaturity,
         digestUntil: 0,
         fleeUntil: 0,
+        // Chi nasce sotto il ghiaccio, anche da un uovo, è sotto come la madre.
+        under: parent?.[state].under,
       },
     }
     animal.maxAge = animal[state].life
@@ -641,8 +648,8 @@ export class Simulation {
     c.energy = Math.min(100, available)
   }
   // Il male di un pasto: il veleno agisce nei secondi dopo, ma chi ha un cervello collega subito il male alla preda.
-  private suffer(c: Animal, prey: Animal, amount: number, wound = 0) {
-    if (!this.primordial) return
+  private suffer(c: Animal, prey: { toxin?: number; color: number }, amount: number, wound = 0) {
+    if (this.laws < 2) return
     const dose = ((E.toxinDamage * amount) / E.biteEnergy) * (prey.toxin ?? 0) * (1 - (c.toxin ?? 0))
     const s = c[state]
     if (dose > 0) {
@@ -656,6 +663,9 @@ export class Simulation {
     if (c[state].experience.aversion(color) <= 1 - c.energy / 100) return false
     this.refusals++
     return true
+  }
+  private flesh(c: Animal) {
+    return this.laws < 2 ? {} : { color: c.color, ...(c.toxin && { toxin: c.toxin }) }
   }
   private scavenge(c: Animal) {
     for (const bucket of this.eggGrid.nearby[sector(c)])
@@ -671,7 +681,7 @@ export class Simulation {
         this.young.delete(egg.id)
         this.eggsEaten++
         if (energy > amount) {
-          const r = { x: egg.x, y: egg.y, energy: energy - amount, initial: energy - amount, born: this.tick }
+          const r = { x: egg.x, y: egg.y, energy: energy - amount, initial: energy - amount, born: this.tick, ...this.flesh(young) }
           this.remains.push(r)
           this.remainsGrid.add(r)
         }
@@ -683,11 +693,13 @@ export class Simulation {
     for (const bucket of this.remainsGrid.nearby[sector(c)])
       for (const r of bucket) {
         if (!r.energy || d2(c, r) > E.meatRange ** 2) continue
+        if (r.color !== undefined && this.disgusted(c, r.color)) continue
         const amount = Math.min(r.energy, E.meatMeal)
         // Riduci anche la massa di riferimento per evitare che ricompaia al tick successivo.
         r.initial *= 1 - amount / r.energy
         r.energy -= amount
         this.absorb(c, amount * (c[state].guts ? E.mixedMeatEfficiency : 1))
+        if (r.color !== undefined) this.suffer(c, { toxin: r.toxin, color: r.color }, amount)
         c[state].digestUntil = this.tick + E.digestionSeconds * HZ
         return
       }
@@ -903,16 +915,17 @@ export class Simulation {
     const ground = this.map.at(c.x, c.y)
     // L'acqua bassa ghiacciata si attraversa come la sabbia e non si beve;
     // chi è acquatico nuota sotto il ghiaccio.
-    // Nei mondi primordiali non decide un numero ma da dove si arriva: chi nuotava resta sotto, chi viene da terra sopra.
-    const free = this.primordial
-    const above = free ? !s.under : c.aquatic < 0.5
+    // Dalle leggi 2 non decide un numero ma da dove si arriva: chi nuotava resta sotto, chi viene da terra sopra.
+    const free = this.laws >= 2
+    // Chi non è mai stato in nessuno dei due posti (appena liberata) si comporta come chi nuota.
+    const above = free ? s.under === false : c.aquatic < 0.5
     const biome = ground === 1 && zone.ice && above ? 2 : ground
     if (free) s.under = biome <= 1
     const fear = this.tick < s.fleeUntil
     const wet = biome <= 1,
       aquatic = c.aquatic
     // Le acquatiche si idratano nuotando; le altre si fermano a bere in acqua bassa.
-    // Nei mondi primordiali tutte assorbono acqua, quanto permette il gene: chi ne assorbe abbastanza non deve fermarsi.
+    // Dalle leggi 2 tutte assorbono acqua, quanto permette il gene: chi ne assorbe abbastanza non deve fermarsi.
     const soak = !free && wet && aquatic >= 0.5
     if (free && wet)
       c.hydration = Math.min(100, c.hydration + (E.drinkPerSecond * aquatic ** E.soakPower) / HZ)
@@ -1065,7 +1078,7 @@ export class Simulation {
       const c = this.creatures[i]
       if (!this.advance(c)) {
         const energy = Math.max(0, c.energy) + c.reserve + E.cellEnergy * c.genome.length
-        const r = { x: c.x, y: c.y, energy, initial: energy, born: this.tick }
+        const r = { x: c.x, y: c.y, energy, initial: energy, born: this.tick, ...this.flesh(c) }
         this.remains.push(r)
         this.remainsGrid.add(r)
         this.animalGrid.remove(c)
@@ -1078,8 +1091,8 @@ export class Simulation {
     if (this.tick % HZ === 0) {
       this.soil.recover(E.soilRecovery)
       this.weather.update(this.tick, this.random, (i) => this.zoneFertility(i),
-        this.primordial ? epoch(this.map.seed, this.tick) : undefined)
-      if (this.primordial) this.survey()
+        this.laws >= 2 ? epoch(this.map.seed, this.tick) : undefined)
+      if (this.laws >= 2) this.survey()
     }
     this.growth += (E.algaePerSecond * (E.minGrowth + light(this.tick) * E.sunBonus)) / HZ
     const limit = this.capacity()
@@ -1176,6 +1189,7 @@ export class Simulation {
       families: this.families,
       nextId: this.nextId,
       primordial: this.primordial,
+      laws: this.laws,
       vacancy: this.vacancy,
       growth: this.growth,
       destination: this.destination,
@@ -1222,6 +1236,7 @@ export class Simulation {
     sim.refusals ??= 0
     // I mondi salvati prima dell’inizio primordiale tengono le loro regole di mutazione.
     sim.primordial ??= false
+    sim.laws = data.laws ?? 1
     sim.vacancy ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
       Brain.restore(internal.brain)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -12,7 +12,7 @@ import { rules } from '../src/player.ts'
 import { WorldHost } from '../server/world.ts'
 import { inside, frame } from '../server/view.ts'
 import { serve, start } from '../server/main.ts'
-import { local } from '../server/renew.ts'
+import { local, shelve } from '../server/renew.ts'
 
 test('L’orologio globale decide il tick e il recupero è a rate', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
@@ -319,6 +319,27 @@ test('Solo chi ospita il mondo può farlo ripartire', () => {
   assert.ok(!local('127.0.0.1', 'https://esempio.it'))
   assert.ok(!local('127.0.0.1', 'null'))
   assert.ok(!local(undefined, undefined))
+})
+
+test('L’archivio tiene i nomi dei file anche senza cartella, e se fallisce rimette tutto a posto', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const here = process.cwd()
+  try {
+    process.chdir(dir)
+    await writeFile('w.bin', 'mondo')
+    await writeFile('w.db', 'giocatori')
+    assert.deepEqual((await readdir(await shelve('w.bin', 'w.db'))).sort(), ['w.bin', 'w.db'])
+    await writeFile('w.bin', 'mondo')
+    // Una cartella con lo stesso nome già occupata impedisce di spostare il secondo file.
+    await writeFile('w.db', 'giocatori')
+    const now = new Date(5)
+    await mkdir(join('archivio', now.toISOString().replace(/[:.]/g, '-'), 'w.db', 'x'), { recursive: true })
+    await assert.rejects(shelve('w.bin', 'w.db', now))
+    assert.ok((await readdir('.')).includes('w.bin'))
+  } finally {
+    process.chdir(here)
+    await rm(dir, { recursive: true })
+  }
 })
 
 test('Il mondo nuovo archivia il precedente e riparte da pochi fondatori', async () => {

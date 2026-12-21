@@ -65,7 +65,9 @@ export class Experience {
     } else if (room > 0) {
       if (!known) {
         if (this.tastes.length >= room) {
+          // Un ricordo più forte non lascia il posto a uno più debole.
           const weakest = this.tastes.reduce((a, b) => (b.aversion < a.aversion ? b : a))
+          if (weakest.aversion >= Math.min(1, harm / C.tasteScale)) return
           this.tastes.splice(this.tastes.indexOf(weakest), 1)
         }
         this.tastes.push((known = { color, aversion: 0 }))

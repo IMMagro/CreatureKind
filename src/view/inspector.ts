@@ -34,7 +34,7 @@ function tags(c: Creature) {
       aquatic > 0.6
         ? ['water', 'Acquatica', 'Vive in acqua: sulla terra si secca in fretta']
         : aquatic < 0.4
-          ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda annega']
+          ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda le manca il respiro']
           : ['both', 'Anfibia', 'Se la cava sia in acqua sia sulla terra'],
     )
   if (c.hybrid)

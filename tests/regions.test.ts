@@ -20,15 +20,25 @@ test('una zona senza posto non riceve piante nuove, le altre sì', () => {
   for (let i = 0; i < HZ; i++) sim.step()
   // Una zona è piena di energia: una carcassa enorme vale più di tutta la sua parte.
   const full = 0
+  // Le piante sono poche ovunque: il limite del mondo intero è lontano e a fermarle può essere solo la zona.
+  const kept = sim.food.filter((_, i) => i % 6 === 0)
+  for (const f of sim.food) sim['foodGrid'].remove(f)
+  sim.food = kept
+  kept.forEach((f, i) => {
+    f.index = i
+    sim['foodGrid'].add(f)
+  })
   const energy = (1.4 * E.energyBudget) / E.regions ** 2
   const carcass = { x: 10, y: 10, energy, initial: energy, born: sim.tick }
   sim.remains.push(carcass)
   sim.remainsGrid.add(carcass)
   for (let i = 0; i < HZ; i++) sim.step()
   const plants = () => sim.food.filter((f) => region(f) === full).length
-  const before = plants()
+  const before = plants(),
+    others = sim.food.length - before
   for (let i = 0; i < 20 * HZ; i++) sim.step()
   assert.ok(plants() <= before)
+  assert.ok(sim.food.length - plants() > others + 100, `${others} → ${sim.food.length - plants()}`)
   assert.ok(sim.storedEnergy() + sim.food.length * E.algaeEnergy <= E.energyBudget)
 })
 

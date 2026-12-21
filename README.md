@@ -1,6 +1,6 @@
 # CreatureKind
 
-Simulazione locale di vita artificiale in pixel art. Ogni mondo nuovo nasce da 6 stirpi acquatiche di 3 o 4 cellule (nucleo, motore, stomaco e al massimo una quarta), che si guadagnano vista, armi, corazze e riproduzione sessuata mutando. I mondi salvati prima di questa regola continuano come sono. Si parte con 500 creature e 3.000 alghe in un mondo toroidale di 6.400 × 3.600 unità.
+Simulazione locale di vita artificiale in pixel art. Ogni mondo nuovo nasce da 6 stirpi acquatiche di 3 o 4 cellule (nucleo, motore, stomaco e al massimo una quarta), che si guadagnano vista, armi, corazze e riproduzione sessuata mutando. I mondi salvati prima di questa regola continuano come sono. Si parte con 16 creature in acqua, divise fra quattro zone, e 3.000 alghe in un mondo toroidale di 6.400 × 3.600 unità.
 
 ## Avvio
 
@@ -55,13 +55,24 @@ L'uovo si schiude dopo circa il 5% della vita del nascituro. I carnivori di altr
 
 ## Acqua e terra
 
-Il gene `aquatic` (da 0 a 1) decide come respira e come si muove una creatura. Sotto 0,4 è terrestre: cammina veloce, beve fermandosi in acqua bassa e in acqua profonda annega. Sopra 0,6 è acquatica: nuota veloce, si idrata stando in acqua e sulla terra si secca in fretta. In mezzo è anfibia, discreta ovunque. Il gene si eredita con una piccola mutazione; le stirpi fondatrici sono terrestri, anfibie o acquatiche e nascono nel loro ambiente.
+Il gene `aquatic` (da 0 a 1) decide come respira e come si muove una creatura. Sotto 0,4 è terrestre: cammina veloce, beve fermandosi in acqua bassa e in acqua profonda annega. Sopra 0,6 è acquatica: nuota veloce, si idrata stando in acqua e sulla terra si secca in fretta. In mezzo è anfibia, discreta ovunque. Nei mondi con le leggi 2 (vedi sotto) non ci sono soglie: branchie, sete e respiro cambiano in modo continuo con il gene, e i tre nomi servono solo a descriverle. Sotto il ghiaccio resta chi nuotava, sopra chi arriva da terra. Il gene si eredita con una piccola mutazione; le stirpi fondatrici sono terrestri, anfibie o acquatiche e nascono nel loro ambiente.
 
 ## Vegetazione e clima
 
 Le alghe nascono dai semi dei cespugli vicini (un'alga diventa germoglio dopo 10 secondi biologici e cespuglio dopo 40), dove il terreno è fertile e non troppo affollato; le spore lungo le rive ripopolano le zone vuote e gli erbivori lasciano semi dove passano: una creatura su quattro, dopo un pasto, porta un seme per circa 18 secondi (`carryingSeed`, visibile come germoglio sotto il corpo e nella scheda) e lo lascia dove si trova. Il pascolo impoverisce il terreno (`soil.ts`, caselle di 40 unità), che torna piano alla fertilità naturale del bioma; le carcasse lo concimano. La quantità totale di cibo resta quella del bilancio energetico: la vegetazione decide dove cresce.
 
 Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidità che dipendono da latitudine, acqua vicina, stagione (6 giorni ciascuna), giorno e notte e perturbazioni di passaggio, che portano pioggia o neve. Sotto zero l'acqua bassa ghiaccia: le terrestri la attraversano ma non possono bere, le acquatiche nuotano sotto. Le piante non crescono dove gela e crescono meglio tra 15 e 28 °C con umidità alta. Il freddo costa energia (meno a chi ha riserve e un corpo grande), il caldo fa venire sete. Per la grafica `sim.environment()` restituisce `{ cols, rows, zones, plants }`.
+
+## Leggi del mondo
+
+Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità valgono per quelli nuovi. Con le leggi 2:
+
+- **Veleno** (`toxin`, da 0 a 1): compare e cambia per mutazione e costa energia. Chi mangia carne, uova o carcasse velenose si ammala nei secondi dopo. Chi ha cellule cerebrali collega il male al colore della preda e la evita finché la fame non vince: ogni cellula cerebrale ricorda una preda. Il disgusto non passa ai figli.
+- **Tasso di mutazione** (`mutability`): parte da 0,4 (un figlio mutato ogni 2,5), si eredita e muta. Vale in proporzione anche per i pesi del cervello. Copiare con precisione costa energia al figlio.
+- **Zone energetiche**: il mondo è diviso in quattro, ognuna con la propria parte di energia per le piante. A separarle è solo la distanza.
+- **Cicli lunghi**: siccità ed epoche calde o fredde con periodi non allineati all'anno. Dipendono solo da seme e tempo e compaiono nel diario.
+
+Il disegno completo e i passi futuri sono in `docs/evoluzione.md`.
 
 ## Ritmo della vita
 
@@ -70,6 +81,8 @@ Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidi
 ## Mondo condiviso (Fase 3)
 
 `npm run server -- [porta] [file] [seme]` avvia l'unico mondo condiviso (predefiniti: 8787, `data/world.bin`, 42). Il mondo avanza con un orologio globale: il tick è sempre quello che corrisponde al tempo reale trascorso dalla sua nascita, uguale per tutti, senza pausa né accelerazione. Si salva su disco ogni 30 secondi e alla chiusura; dopo un riavvio recupera il tempo perso simulandolo, al massimo 30 secondi di mondo ogni ventesimo di secondo. `http://localhost:8787/` restituisce lo stato in JSON.
+
+In Impostazioni, **Nuovo mondo** (messaggio `{ renew: true }`) spegne il mondo, sposta file e database in `data/archivio/<data>/` e ne fa nascere uno con un altro seme. Con il mondo si archiviano anche giocatori, terrari e scoperte; non si cancella nulla. Lo può fare solo chi gioca dal computer del server. Per riaprire un mondo archiviato si ferma il server e si rimettono i due file in `data/`.
 
 Per giocarci si apre il gioco con `?mondo=ws://localhost:8787/world`. Senza quel parametro il mondo gira nel browser, senza server, e serve solo per le prove. In entrambi i casi le regole del retino sono quelle di `src/player.ts`; nel mondo condiviso le applica il server.
 
@@ -103,9 +116,9 @@ Giocatori, terrari, enciclopedia e genealogia sono in SQLite (`data/world.db`). 
 
 Il genoma può contenere fino a 16 cellule di 11 tipi. La digestione vegetale consente di mangiare alghe, quella carnivora di consumare carcasse. Con la bocca e la digestione carnivora si può mordere una preda. Le corazze attenuano il danno e riducono la velocità. Nei mondi primordiali può comparire per mutazione il gene delle spine (`spines`), che passa ai figli e costa un po' di energia: chi morde una creatura spinosa le fa il 40% di danno in meno e perde 10 punti di salute (meno se ha la corazza). Le riserve accumulano il cibo in eccesso. Le cellule comunicative trasmettono impulsi il cui valore dipende dalla rete. Dolore, paura, sete e stanchezza cambiano lo stato della creatura.
 
-La divisione rimane disponibile. Due individui maturi e compatibili con cellule riproduttive possono deporre due uova. I figli incrociano i pesi dei genitori e i tipi di cellula nelle posizioni condivise. Le uova si schiudono dopo otto secondi simulati. I piccoli nati dalle uova partono dall’80% della taglia e aggiungono cellule adiacenti se hanno abbastanza energia.
+La divisione rimane disponibile. Due individui maturi e compatibili con cellule riproduttive possono deporre due uova. I figli incrociano i pesi dei genitori e i tipi di cellula nelle posizioni condivise. I piccoli nati dalle uova partono dall’80% della taglia e aggiungono cellule adiacenti se hanno abbastanza energia.
 
-Gli onnivori assimilano il 46% della resa vegetale, il 30% della resa delle carcasse e il 10% della resa dei morsi rispetto agli specialisti. La soglia di distanza tra specie è 8. Una forma che supera la soglia nasce come varietà della specie madre (stesso nome e colore) e diventa una specie nuova, con nome, colore e voce in enciclopedia, solo quando almeno 6 individui restano vivi insieme per 120 secondi simulati di fila. Ci si accoppia con la propria specie se la distanza dei corpi è al massimo 8. Tra specie affini, con corpi a distanza al massimo 4, l'incrocio riesce solo nel 10% degli incontri; gli ibridi si riproducono a loro volta solo nel 40% dei casi. La probabilità di mutazione dei pesi è 0,09 con sigma 0,11.
+Gli onnivori assimilano il 46% della resa vegetale, il 30% della resa delle carcasse e il 10% della resa dei morsi rispetto agli specialisti. La soglia di distanza tra specie è 8. Una forma che supera la soglia nasce come varietà della specie madre (stesso nome e colore) e diventa una specie nuova, con nome, colore e voce in enciclopedia, solo quando almeno 5 individui restano vivi insieme per 90 secondi simulati di fila. Ci si accoppia con la propria specie se la distanza dei corpi è al massimo 8. Tra specie affini, con corpi a distanza al massimo 4, l'incrocio riesce solo nel 10% degli incontri; gli ibridi si riproducono a loro volta solo nel 40% dei casi. La probabilità di mutazione dei pesi è 0,09 con sigma 0,11 (con le leggi 2 segue il tasso ereditabile).
 
 ## Comportamento e memoria
 

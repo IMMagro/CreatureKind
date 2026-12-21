@@ -18,6 +18,8 @@ export const ecology = {
   primordialLineages: 6,
   primordialAquatic: [0.55, 0.8, 0.65],
   simpleUntil: 7,
+  // Probabilità di mutazione dei corpi semplici nei mondi nati prima del tasso ereditabile.
+  simpleMutation: 0.4,
   simpleAddUntil: 0.58,
   simpleRemoveUntil: 0.66,
   // Distanza di specie per corpi piccoli: numero di cellule della stirpe più questo, fino a speciesDistance.

@@ -47,8 +47,8 @@ export class Chronicle {
 
   // I grandi periodi del clima si annunciano quando cominciano: si confronta l'alba di oggi con quella di ieri.
   private weather() {
-    const { primordial, worldSeed: seed, tick } = this.sim
-    if (!primordial) return
+    const { laws, worldSeed: seed, tick } = this.sim
+    if (laws < 2) return
     const now = epoch(seed, tick),
       before = epoch(seed, tick - HZ * DAY)
     const begins = (value: (e: typeof now) => number, limit: number) => value(now) >= limit && value(before) < limit

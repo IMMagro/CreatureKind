@@ -1,17 +1,23 @@
 import { mkdir, rename } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 /** Mette da parte un mondo spento: sposta il file del mondo e il suo database in una cartella
- * con la data, senza cancellare nulla. Restituisce la cartella. */
+ * con la data, senza cancellare nulla. O tutti i file o nessuno: se uno non si sposta, gli altri tornano
+ * al loro posto. Restituisce la cartella. */
 export async function shelve(file: string, database: string, now = new Date()) {
   const folder = join(dirname(file), 'archivio', now.toISOString().replace(/[:.]/g, '-'))
   await mkdir(folder, { recursive: true })
   // I file -wal e -shm esistono solo se il database è stato chiuso male.
+  const moved: [string, string][] = []
   for (const path of [file, database, database + '-wal', database + '-shm'])
     try {
-      await rename(path, join(folder, path.slice(dirname(path).length + 1)))
+      const kept = join(folder, basename(path))
+      await rename(path, kept)
+      moved.push([path, kept])
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      for (const [from, to] of moved) await rename(to, from)
+      throw error
     }
   return folder
 }

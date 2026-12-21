@@ -45,6 +45,33 @@ test('più branchie, meno danno in acqua profonda e più sete a terra, senza sal
   assert.ok(health[0] < 75 && health[10] === 100)
 })
 
+test('chi nasce sotto il ghiaccio resta sotto, come la madre', () => {
+  const data = structuredClone(world)
+  const mother = data.creatures[0]
+  Object.assign(mother.animal, spot(1), { hydration: 60, aquatic: 0.8, energy: 90, age: 500 })
+  mother.internal.matureAt = 0
+  mother.internal.life = 5000
+  data.creatures = [mother]
+  data.animalOrder = [mother.animal.id]
+  data.food = data.foodOrder = []
+  const sim = Simulation.restore(map, data)
+  const freeze = () => {
+    for (const z of sim.weather.zones) Object.assign(z, { temperature: -5, ice: true })
+  }
+  for (let i = 0; i < 20 * HZ && sim.creatures.length < 2; i++) {
+    freeze()
+    sim.step()
+  }
+  const child = sim.creatures.find((c) => c.id !== mother.animal.id)!
+  assert.ok(child)
+  if (map.at(child.x, child.y) <= 1) {
+    freeze()
+    sim.step()
+    const saved = sim.exportState().creatures.find((c) => c.animal.id === child.id)!
+    assert.equal(saved.internal.under, true)
+  }
+})
+
 test('chi nuota resta sotto il ghiaccio, chi arriva da terra ci cammina sopra', () => {
   const data = structuredClone(world)
   const place = spot(1)

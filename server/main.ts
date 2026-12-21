@@ -115,7 +115,10 @@ export async function start(
   const visible = <T extends { x: number; y: number }>(c: Client, p: T | undefined): p is T =>
     !!p && !!c.view && inside(p, c.view, 200)
 
+  let closing = false
   function handle(c: Client, m: Record<string, any>) {
+    // Un messaggio ancora in viaggio non deve toccare un mondo già salvato.
+    if (closing) return
     if (m.view && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(m.view[k]))) {
       const { x, y, w, h } = m.view
       c.view = { x, y, w, h }
@@ -233,7 +236,9 @@ export async function start(
   wss.on('connection', (socket, request) => {
     const client: Client = {
       socket,
-      local: local(request.socket.remoteAddress, request.headers.origin),
+      // Dietro un proxy tutti sembrano locali: in quel caso nessuno lo è.
+      local: !request.headers['x-forwarded-for'] && !request.headers.forwarded &&
+        local(request.socket.remoteAddress, request.headers.origin),
       focus: 0,
       encoder: new Encoder(),
       species: new Encoder(),
@@ -314,6 +319,7 @@ export async function start(
   ]
   await new Promise<void>((resolve) => http.listen(port, resolve))
   const close = async () => {
+    closing = true
     for (const t of timers) clearInterval(t)
     for (const c of clients) c.socket.close()
     wss.close()
@@ -341,13 +347,18 @@ export async function serve(port = 8787, file = 'data/world.bin', seed = 42) {
   let changing: Promise<void> | undefined
   const open = (chosen: number) => start(port, file, chosen, undefined, renew)
   const replace = async () => {
+    const old = current.host.seed
     await current.stop()
+    let failed = false
     try {
       console.log('Mondo archiviato in ' + (await shelve(file, databaseOf(file))))
     } catch (error) {
+      failed = true
       console.error('Archiviazione non riuscita:', error)
     }
-    current = await open(randomInt(2 ** 32))
+    // Se l'archivio non riesce si riapre il mondo di prima, e il diario lo dice.
+    current = await open(failed ? old : randomInt(2 ** 32))
+    if (failed) current.host.chronicle.note('Il mondo nuovo non è nato: quello attuale non si è potuto archiviare.')
     port = current.port
   }
   // Un secondo clic mentre il mondo sta cambiando non ne crea un altro.
