@@ -1189,6 +1189,10 @@ output {
   }
 }
 
+.tags [data-kind='spines'] {
+  background: #5a3140;
+  color: #ffc4c9;
+}
 .tags [data-kind='water'] {
   background: #1f4a66;
   color: #a9f3ff;

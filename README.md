@@ -101,7 +101,7 @@ Giocatori, terrari, enciclopedia e genealogia sono in SQLite (`data/world.db`). 
 
 ## Alimentazione e discendenza
 
-Il genoma può contenere fino a 16 cellule di 11 tipi. La digestione vegetale consente di mangiare alghe, quella carnivora di consumare carcasse. Con la bocca e la digestione carnivora si può mordere una preda. Le corazze attenuano il danno e riducono la velocità. Le riserve accumulano il cibo in eccesso. Le cellule comunicative trasmettono impulsi il cui valore dipende dalla rete. Dolore, paura, sete e stanchezza cambiano lo stato della creatura.
+Il genoma può contenere fino a 16 cellule di 11 tipi. La digestione vegetale consente di mangiare alghe, quella carnivora di consumare carcasse. Con la bocca e la digestione carnivora si può mordere una preda. Le corazze attenuano il danno e riducono la velocità. Nei mondi primordiali può comparire per mutazione il gene delle spine (`spines`), che passa ai figli e costa un po' di energia: chi morde una creatura spinosa le fa il 40% di danno in meno, perde 14 punti di salute (meno se ha la corazza) e aspetta il doppio prima di riprovarci. Le riserve accumulano il cibo in eccesso. Le cellule comunicative trasmettono impulsi il cui valore dipende dalla rete. Dolore, paura, sete e stanchezza cambiano lo stato della creatura.
 
 La divisione rimane disponibile. Due individui maturi e compatibili con cellule riproduttive possono deporre due uova. I figli incrociano i pesi dei genitori e i tipi di cellula nelle posizioni condivise. Le uova si schiudono dopo otto secondi simulati. I piccoli nati dalle uova partono dall’80% della taglia e aggiungono cellule adiacenti se hanno abbastanza energia.
 

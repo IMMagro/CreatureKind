@@ -39,6 +39,8 @@ function tags(c: Creature) {
     )
   if (c.hybrid)
     list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])
+  if (c.spines)
+    list.push(['spines', 'Spinosa', 'Chi la morde si ferisce e ci mette di più a riprovarci'])
   if (c.carryingSeed)
     list.push(['seed', 'Porta un seme', 'Ha mangiato una pianta: tra poco ne lascerà il seme dove si trova'])
   const key = list.map((t) => t[0]).join()

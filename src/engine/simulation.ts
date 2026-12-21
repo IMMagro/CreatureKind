@@ -44,6 +44,8 @@ export type Creature = Point & {
   mood: string
   // Porta il seme di una pianta mangiata: lo lascerà dove si trova tra qualche secondo.
   carryingSeed?: boolean
+  // Gene delle spine: ferisce chi la morde.
+  spines?: boolean
 }
 
 // Una forma nuova resta una varietà della specie madre (stesso nome e colore)
@@ -85,6 +87,8 @@ type State = {
   fleeUntil: number
   // Tick in cui lascerà il seme di un'alga mangiata (0 = nessuno).
   seedAt?: number
+  // Fino a questo tick non morde più: si è punta su una preda spinosa.
+  recoilUntil?: number
 }
 // I Symbol non entrano nello structured clone del messaggio dal worker.
 const state = Symbol('metabolism')
@@ -195,6 +199,8 @@ export class Simulation {
   signals: Signal[] = []
   private signalGrid = new Grid<Signal>()
   bites = 0
+  /** Morsi finiti sulle spine. */
+  pricks = 0
   hatches = 0
   /** Uova nate da due specie diverse (ibridi). */
   hybrids = 0
@@ -376,6 +382,14 @@ export class Simulation {
     return Math.min(1, Math.max(0, base + gaussian(this.random) * sigma))
   }
 
+  // Le spine si ereditano da un genitore; di rado compaiono o si perdono. I mondi già evoluti
+  // non le sviluppano e non consumano numeri casuali: la loro storia resta la stessa.
+  private thorns(parent?: Animal, mate?: Animal) {
+    if (!parent || !this.primordial) return false
+    const has = !!(mate && this.random() < 0.5 ? mate : parent).spines
+    return this.random() < (has ? E.spineLoss : E.spineGain) ? !has : has
+  }
+
   private spawn(position: Point, energy: number, parent?: Animal, mate?: Animal, founder?: Lineage) {
     let lineage = parent ? parent[state].lineage : (founder ?? this.families[Math.floor(this.random() * E.lineages)])
     const cells = growthOrder(parent ? this.mutate(parent, mate) : [...lineage.cells])
@@ -387,6 +401,7 @@ export class Simulation {
     const color = lineage.color
     const longevity = this.inherit(parent, mate)
     const aquatic = this.habitat(lineage, parent, mate)
+    const spines = this.thorns(parent, mate)
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
     const visible = parent ? cells.slice(0, Math.ceil(cells.length * (mate ? E.eggGrowth : 0.5))) : cells
     const animal: Animal = {
@@ -415,6 +430,7 @@ export class Simulation {
       age: 0,
       longevity,
       aquatic,
+      ...(spines && { spines }),
       hybrid: !!mate && !!parent && mate.species !== parent.species,
       stage: 'Giovane',
       vigor: E.youthVigor,
@@ -426,7 +442,7 @@ export class Simulation {
         brain: new Brain(count('brain'), this.random, parent?.[state].brain, mate?.[state].brain, !!count('meat')),
         lineage,
         life: E.lifespan * longevity * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
-        upkeep: E.basalCost * E.longevityCost * (longevity - 1),
+        upkeep: E.basalCost * E.longevityCost * (longevity - 1) + (spines ? E.spineCost : 0),
         ...traits(visible),
         experience: new Experience(this.map.seed ^ Math.imul(this.nextId - 1, 0x9e3779b1)),
         escaping: false,
@@ -589,7 +605,8 @@ export class Simulation {
         if (c.power <= prey.power || prey.energy <= E.biteCost) continue
         const damage =
           (E.biteDamage * c.vigor * (1 + E.frailty * (1 - prey.vigor))) /
-          (1 + E.armorShield * (prey[state].counts.armor ?? 0))
+          (1 + E.armorShield * (prey[state].counts.armor ?? 0)) *
+          (prey.spines ? 1 - E.spineShield : 1)
         prey.health = Math.max(0, prey.health - damage)
         prey.pain = Math.min(100, prey.pain + damage)
         prey[state].experience.remember('attacker', c, c.id)
@@ -606,6 +623,15 @@ export class Simulation {
         this.bites++
         s.biteAt = this.tick + E.biteInterval * HZ
         c.biting = true
+        if (prey.spines) {
+          // La corazza di chi morde attenua anche le punture.
+          const wound = E.spineWound / (1 + E.armorShield * (s.counts.armor ?? 0))
+          c.health = Math.max(0, c.health - wound)
+          c.pain = Math.min(100, c.pain + wound)
+          s.brain.reward(C.painReward)
+          s.recoilUntil = this.tick + E.spineRecoil * E.biteInterval * HZ
+          this.pricks++
+        }
         return
       }
   }
@@ -727,6 +753,7 @@ export class Simulation {
         c.energy < E.huntBelow &&
         brain.outputs[4] > (1 - personality.aggression) * C.aggressionThreshold &&
         this.tick >= s.biteAt &&
+        this.tick >= (s.recoilUntil ?? 0) &&
         this.tick >= s.digestUntil
       )
         this.bite(c)
@@ -988,6 +1015,7 @@ export class Simulation {
       captures,
       releases,
       bites,
+      pricks,
       peakPopulation,
       peakGeneration,
       speciations,
@@ -1008,6 +1036,7 @@ export class Simulation {
       captures,
       releases,
       bites,
+      pricks,
       peakPopulation,
       peakGeneration,
       speciations,
@@ -1061,6 +1090,7 @@ export class Simulation {
       sim.weather.storms = weather.storms
     }
     sim.dropped ??= []
+    sim.pricks ??= 0
     // I mondi salvati prima dell’inizio primordiale tengono le loro regole di mutazione.
     sim.primordial ??= false
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {

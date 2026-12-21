@@ -149,6 +149,14 @@ export const ecology = {
   climateRadius: 190,
   armorDrag: 0.14,
   armorShield: 0.5,
+  // Spine (solo nei mondi primordiali): chi morde si ferisce, affonda meno e impiega di più a riprovarci.
+  // Portarle costa energia; compaiono e si perdono per mutazione alla nascita.
+  spineGain: 0.004,
+  spineLoss: 0.02,
+  spineCost: 0.03,
+  spineWound: 14,
+  spineShield: 0.4,
+  spineRecoil: 2,
   biteDamage: 24,
   biteInterval: 3,
   biteReach: 64,
@@ -268,6 +276,7 @@ const slowKeys = [
 const rateKeys = [
   'algaePerSecond',
   'basalCost',
+  'spineCost',
   'movementCost',
   'thirstPerSecond',
   'fatigueRate',

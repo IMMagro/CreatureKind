@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
 import { HZ } from '../src/engine/config.ts'
-import { W } from '../src/engine/terrain.ts'
+import { Simulation } from '../src/engine/simulation.ts'
+import { Terrain, W } from '../src/engine/terrain.ts'
 import { Decoder, Encoder } from '../src/delta.ts'
 import { rules } from '../src/player.ts'
 import { WorldHost } from '../server/world.ts'
@@ -224,10 +225,18 @@ test('Un uovo raccolto dal server riprende l’attesa dove era e costa meno di u
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
   const server = await start(0, join(dir, 'w.bin'), 42)
   const { sim } = server.host
-  // Il mondo corre avanti fino al primo uovo, poi aspetta l'orologio globale: resta fermo durante la prova.
-  let egg
-  while (!(egg = sim.eggs.find((e) => sim.tick - e.born > 40)) && sim.tick < HZ * 600) sim.step()
-  assert.ok(egg)
+  // Nei mondi primordiali il primo uovo arriva quando capita: ne prendiamo uno da un mondo già evoluto.
+  // Il mondo del server corre avanti e poi aspetta l'orologio globale: resta fermo durante la prova.
+  const nursery = new Simulation(new Terrain(42))
+  let laid
+  while (!(laid = nursery.eggs.find((e) => nursery.tick - e.born > 40)) && nursery.tick < HZ * 600) nursery.step()
+  while (sim.tick < HZ * 120) sim.step()
+  const before = new Set(sim.eggs.map((e) => e.id))
+  // Di una specie comune, altrimenti la cattura sarebbe gratuita.
+  const taken = nursery.captureEgg(laid!.id)!
+  taken.egg.species = taken.creature.species = sim.creatures[0].species
+  assert.ok(sim.release({ kind: 'egg', ...taken }, sim.creatures[0].x, sim.creatures[0].y))
+  const egg = sim.eggs.find((e) => !before.has(e.id))!
   const remaining = egg.hatch - sim.tick
   const anna = await player(server.port)
   await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)

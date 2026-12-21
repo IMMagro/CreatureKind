@@ -26,7 +26,9 @@ for (const seed of seeds) {
     'bocca %': share('mouth'),
     'riproduttive %': share('repro'),
     'corazza %': share('armor'),
+    'spine %': Math.round((100 * sim.creatures.filter((c) => c.spines).length) / sim.creatures.length),
     morsi: sim.bites,
+    punture: sim.pricks,
   })
   const rows = [row()]
   let min = sim.creatures.length
