@@ -82,7 +82,33 @@ export const ecology = {
   soilRecovery: 0.004,
   manure: 0.004,
   seedDrop: 0.25,
-  seedDelay: 6,
+  // Nutrienti disciolti (leggi 3, mondi primordiali). Le prime creature non hanno stomaco: assorbono
+  // dall'acqua attraverso la superficie esposta, al secondo nutrientUptake × superficie × quantità della casella.
+  // Fonte esterna del mondo: le alghe in acqua rilasciano essudati (nutrientExudation al secondo per alga,
+  // con la luce come la loro crescita), sempre entro energyBudget. Le carcasse in acqua sciolgono nel campo
+  // decayDissolve dell'energia che perdono decomponendosi, il resto è calore dei decompositori. Il campo si
+  // diffonde fra caselle bagnate vicine (nutrientDiffusion al secondo) e i batteri ne degradano nutrientLoss
+  // al secondo. Ogni casella bagnata parte con nutrientInitial.
+  nutrientUptake: 0.3,
+  nutrientExudation: 0.1,
+  nutrientLoss: 0.015,
+  nutrientDiffusion: 0.3,
+  nutrientInitial: 2,
+  decayDissolve: 0.6,
+  // Semi portati dagli animali: a volte un seme di cespuglio attraversa intero l'intestino, più di rado uno si
+  // attacca al corpo di chi sfiora la pianta (probabilità al secondo). Cadono dove l'animale si trova in quel momento.
+  seedSurvival: 0.2,
+  seedTransit: 8,
+  seedCling: 0.01,
+  seedClingTime: 5,
+  maxCarried: 4,
+  // Escrementi: la parte non digerita del pasto si accumula ed esce quando supera dungPerCell × cellule. Decomponendosi
+  // restituisce energia al bilancio e fertilità al terreno, in proporzione all'energia persa.
+  undigestedPlant: 0.15,
+  undigestedMeat: 0.05,
+  dungPerCell: 1.5,
+  dungSeconds: 35,
+  dungManure: 0.004,
   maxDropped: 300,
   // Un'alga diventa germoglio e poi cespuglio; solo i cespugli fanno semi.
   // Clima: temperatura media del mondo, differenza tra fasce calde e fredde,
@@ -307,7 +333,9 @@ const slowKeys = [
   'biteInterval',
   'mateRecovery',
   'growSeconds',
-  'seedDelay',
+  'seedTransit',
+  'dungSeconds',
+  'seedClingTime',
   'sproutSeconds',
   'bushSeconds',
 ] as const
@@ -328,6 +356,10 @@ const rateKeys = [
   // Probabilità per incontro: gli incontri sono più frequenti nell'arco di una vita.
   'hybridChance',
   'soilRecovery',
+  'nutrientUptake',
+  'nutrientExudation',
+  'nutrientLoss',
+  'nutrientDiffusion',
   'coldCost',
   'heatThirst',
 ] as const

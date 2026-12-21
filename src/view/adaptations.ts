@@ -9,7 +9,6 @@ export type Adaptations = {
   spines?: boolean
   venom?: boolean
   courting?: boolean
-  carryingSeed?: boolean
 }
 
 const colors = {
@@ -113,14 +112,15 @@ export const adaptationArt: Record<string, HTMLCanvasElement> = Object.fromEntri
 )
 
 export function hasTraits(a: Adaptations) {
-  return !!(a.spines || a.sick || a.parasite || a.venom || a.courting || a.carryingSeed)
+  return !!(a.spines || a.sick || a.parasite || a.venom || a.courting)
 }
 
 // La scena lascia trasparire il terreno. Nei ritratti i colori restano leggibili.
 export function camouflageDraw(draw: Draw, a: Adaptations): Draw {
   if (!a.camouflage || a.camouflage <= 0) return draw
   const opacity = 1 - 0.82 * Math.min(a.camouflage, 1)
-  return (key, x, y, scale, color, alpha = 1) => draw(key, x, y, scale, color, alpha * opacity)
+  return (key, x, y, scale, color, alpha = 1, rotation, surface) =>
+    draw(key, x, y, scale, color, alpha * opacity, rotation, surface)
 }
 
 // I segni si ancorano al margine delle cellule, anche su corpi asimmetrici.
@@ -137,11 +137,15 @@ export function drawTraits(
 ): void {
   if (!hasTraits(a)) return
   const radius = Math.max(6, span)
-  let left = -radius + 6, right = radius - 6, top = left, bottom = right
+  let left = -radius + 6,
+    right = radius - 6,
+    top = left,
+    bottom = right
   if (parts?.length) {
     left = right = top = bottom = 0
     for (const p of parts) {
-      const px = (p.x - x) / z, py = (p.y - y) / z
+      const px = (p.x - x) / z,
+        py = (p.y - y) / z
       left = Math.min(left, px)
       right = Math.max(right, px)
       top = Math.min(top, py)
@@ -155,7 +159,7 @@ export function drawTraits(
     if (parts)
       for (const p of parts) {
         const d = Math.abs((p.x - x) / z - dx)
-        if (d <= 6) edge = Math.max(edge, side * (p.y - y) / z + (d <= 3 ? 6 : d <= 5 ? 5 : 3))
+        if (d <= 6) edge = Math.max(edge, (side * (p.y - y)) / z + (d <= 3 ? 6 : d <= 5 ? 5 : 3))
       }
     return edge === -Infinity ? side * radius : side * edge
   }
@@ -175,8 +179,7 @@ export function drawTraits(
   const frame = Math.floor(seconds * 5)
   if (a.sick) {
     const y0 = top - (a.spines ? 16 : 11)
-    for (let i = 0; i < 3; i++)
-      place('fever', left - 5 + i * 5, y0 - ((frame + i * 2) % 4))
+    for (let i = 0; i < 3; i++) place('fever', left - 5 + i * 5, y0 - ((frame + i * 2) % 4))
     dot(left - 4, contour(left - 4, -1), 0xff883f, 2)
     dot(left - 5, contour(left - 4, -1) + 1, 0xffef89)
   }
@@ -187,17 +190,13 @@ export function drawTraits(
     dot(dx - 8, dy, 0xff98c2)
     dot(dx + 5, dy + 7, 0xff98c2)
   }
-  if (a.carryingSeed) {
-    const dx = left - 4
-    place('sprout', dx, contour(dx, 1) + 1)
-  }
   if (a.parasite) {
     const dx = right + 4
     place('tickBug', dx, contour(dx, 1) + (frame % 5 === 1 ? 1 : 0))
   }
   if (a.venom) {
     const dx = a.parasite ? (left + right) / 2 : right + 2
-    const dy = a.parasite || a.carryingSeed ? bottom + 12 : contour(dx, 1) + 3
+    const dy = a.parasite ? bottom + 12 : contour(dx, 1) + 3
     place('toxin', dx, dy)
     const drip = dy + 6 + (frame % 4)
     dot(dx, drip, 0xa747e2, 2)

@@ -43,10 +43,9 @@ export function look(
   others: Grid<Visible>,
   inputs: Float32Array,
   recognize?: (id: number) => number,
+  eyes: readonly number[] = [0],
   // Disgusto imparato: una preda che ha fatto male attira meno.
   aversion?: (color: number) => number,
-  // Direzione di ogni occhio rispetto al muso.
-  eyes: readonly number[] = [0],
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)

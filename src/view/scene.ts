@@ -1,7 +1,7 @@
 import { drawViewport } from './viewport.ts'
 import { anatomy } from '../engine/body.ts'
 import { rayAngles } from '../engine/brain.ts'
-import { Application, RendererType, Sprite, Texture } from 'pixi.js'
+import { Application, Rectangle, RendererType, Sprite, Texture } from 'pixi.js'
 import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/terrain.ts'
 import { light, HZ, ecology } from '../engine/config.ts'
 import type { Creature, Egg } from '../engine/simulation.ts'
@@ -101,6 +101,8 @@ export class Scene {
   textures: Record<string, Texture> = { pixel: Texture.WHITE }
   private pool: Sprite[] = []
   private used = 0
+  private gels = new Map<HTMLCanvasElement, Texture>()
+  private visibleGels = new Set<HTMLCanvasElement>()
   private mapBase = document.createElement('canvas')
   private lastMini = 0
   private prev = new Map<number, Creature>()
@@ -109,7 +111,15 @@ export class Scene {
   private hits: { x: number; y: number; id: number }[] = []
   private marker = document.querySelector<HTMLElement>('#marker')!
   private mini = document.querySelector<HTMLCanvasElement>('#mini')!
-  private flashes: { x: number; y: number; color: number; time: number; kind?: 'shell' | 'net'; guest?: Captive; to?: Point }[] = []
+  private flashes: {
+    x: number
+    y: number
+    color: number
+    time: number
+    kind?: 'shell' | 'net'
+    guest?: Captive
+    to?: Point
+  }[] = []
   private eggHits: { x: number; y: number; id: number }[] = []
   private prevEggs = new Map<number, Egg>()
   // Uova tolte dal retino: spariscono senza frammenti.
@@ -145,13 +155,35 @@ export class Scene {
       if (map.at(p.x, p.y) < 2) this.water.push(p)
     }
     // I disegni di tratti, piante e meteo sono già caricati: si accendono quando il motore espone i dati.
+    // I fotogrammi delle appendici e i tessuti condividono la stessa sorgente
+    // sulla GPU. In Canvas manteniamo i ritagli separati per la tinta dei pixel.
+    const sprites = { ...art, ...adaptationArt, disc }
+    const software = this.app.renderer.type === RendererType.CANVAS
+    if (!software) {
+      const tiles = Object.entries(sprites)
+      const sheet = document.createElement('canvas')
+      const stride = 2 + Math.max(...tiles.map(([, image]) => Math.max(image.width, image.height)))
+      sheet.width = stride * 16
+      sheet.height = stride * Math.ceil(tiles.length / 16)
+      const ctx = sheet.getContext('2d')!
+      const atlas = Texture.from(sheet)
+      atlas.source.scaleMode = 'nearest'
+      tiles.forEach(([key, image], i) => {
+        const x = (i % 16) * stride + 1,
+          y = Math.floor(i / 16) * stride + 1
+        ctx.drawImage(image, x, y)
+        this.textures[key] = new Texture({
+          source: atlas.source,
+          frame: new Rectangle(x, y, image.width, image.height),
+        })
+      })
+      atlas.source.update()
+    }
     for (const [key, canvas] of Object.entries({
-      ...art,
+      ...(software ? sprites : {}),
       netArt,
-      ...adaptationArt,
       ...environmentArt,
       ...weatherArt,
-      disc,
       terrain,
       wave: waveTexture(),
     })) {
@@ -183,12 +215,14 @@ export class Scene {
     for (const c of s.creatures) {
       if (!gone.delete(c.id) && this.prev.size && (!s.left || c.age < 1)) this.flash(c, 0xecff82)
     }
-    for (const id of gone) if (!this.taken.delete(id) && !left.has(id)) this.flash(this.prev.get(id)!, 0xffab79)
+    for (const id of gone)
+      if (!this.taken.delete(id) && !left.has(id)) this.flash(this.prev.get(id)!, 0xffab79)
     // Un uovo che sparisce prima della schiusa è stato mangiato: il guscio va in frantumi.
     const eggs = new Map<number, Egg>()
     for (const egg of s.eggs) eggs.set(egg.id, egg)
     for (const [id, egg] of this.prevEggs)
-      if (!eggs.has(id) && !this.taken.delete(id) && !left.has(id) && s.tick < egg.hatch) this.flash(egg, egg.color, 'shell')
+      if (!eggs.has(id) && !this.taken.delete(id) && !left.has(id) && s.tick < egg.hatch)
+        this.flash(egg, egg.color, 'shell')
     this.prevEggs = eggs
   }
   flash(p: Point, color: number, kind?: 'shell' | 'net') {
@@ -197,7 +231,15 @@ export class Scene {
   captureEffect(guest: Captive) {
     const rect = document.getElementById('tank')!.getBoundingClientRect()
     const to = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-    this.flashes.push({ x: guest.x, y: guest.y, color: guest.color, time: performance.now(), kind: 'net', guest, to })
+    this.flashes.push({
+      x: guest.x,
+      y: guest.y,
+      color: guest.color,
+      time: performance.now(),
+      kind: 'net',
+      guest,
+      to,
+    })
   }
   nearest(x: number, y: number) {
     let best = this.reach ** 2
@@ -238,7 +280,7 @@ export class Scene {
     return id
   }
   // Il pool evita migliaia di allocazioni per fotogramma alla scala panoramica.
-  private draw: Draw = (key, x, y, scale, color = 0xffffff, alpha = 1) => {
+  private draw: Draw = (key, x, y, scale, color = 0xffffff, alpha = 1, rotation = 0, surface) => {
     if (this.used === this.pool.length) {
       const s = this.app.stage.addChild(new Sprite())
       s.anchor.set(0.5)
@@ -246,7 +288,17 @@ export class Scene {
     }
     const s = this.pool[this.used++]
     s.visible = true
-    s.texture = this.textures[key]
+    s.rotation = rotation
+    if (surface) {
+      let texture = this.gels.get(surface)
+      if (!texture) {
+        texture = Texture.from(surface, true)
+        texture.source.scaleMode = 'nearest'
+        this.gels.set(surface, texture)
+      }
+      this.visibleGels.add(surface)
+      s.texture = texture
+    } else s.texture = this.textures[key]
     s.x = Math.round(x)
     s.y = Math.round(y)
     s.tint = color
@@ -276,7 +328,9 @@ export class Scene {
       this.app.renderer.resize(innerWidth, innerHeight, resolution)
     const time = tick / HZ,
       sun = light(tick)
-    const t = paused ? 1 : Math.max(0, Math.min(1, ((now - this.arrival) * HZ) / 1000 / (this.current.span ?? 1)))
+    const t = paused
+      ? 1
+      : Math.max(0, Math.min(1, ((now - this.arrival) * HZ) / 1000 / (this.current.span ?? 1)))
     const lerp = (c: Creature) => {
       const old = this.prev.get(c.id) ?? c
       return { x: old.x + t * delta(c.x - old.x, W), y: old.y + t * delta(c.y - old.y, H) }
@@ -289,6 +343,7 @@ export class Scene {
     }
     const w = innerWidth,
       h = innerHeight
+    this.visibleGels.clear()
     this.used = 0
     const canvas = this.app.renderer.type === RendererType.CANVAS
     // Il renderer software non deve duplicare la texture per ogni tonalità del cielo.
@@ -369,12 +424,13 @@ export class Scene {
       const biome = Math.max(0, (this.map?.at(a.x, a.y) ?? 3) - 1)
       // Dimensione e varietà dipendono dal punto, così la pianta non lampeggia.
       const hash = (Math.imul(Math.floor(a.x), 73856093) ^ Math.imul(Math.floor(a.y), 19349663)) >>> 0
-      const stage = age < sprout ? 0 : age < bush ? 1 : 2 + hash % 3
+      const stage = age < sprout ? 0 : age < bush ? 1 : 2 + (hash % 3)
       const size = Math.max(1, Math.round(z * (hash % 4 === 0 ? 0.88 : 0.58)))
       this.draw(vegetation[biome][stage], x, y - size, size)
     }
     // Ghiaccio, terreno arido, pioggia e neve.
-    if (this.env && this.map) drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms)
+    if (this.env && this.map)
+      drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms)
     this.eggHits.length = 0
     this.marker.hidden = true
     for (const egg of this.current.eggs) {
@@ -396,13 +452,7 @@ export class Scene {
           const lit = progress * 5 >= i + 1
           const blink = Math.floor(progress * 5) === i && Math.sin(time * 6) > 0
           this.draw('pixel', x + (i - 2) * 2 * z, y + 8 * z, 2 * z, 0x0c1320)
-          this.draw(
-            'pixel',
-            x + (i - 2) * 2 * z,
-            y + 8 * z,
-            z,
-            blink ? 0xffe994 : lit ? 0x76edbd : 0x405465,
-          )
+          this.draw('pixel', x + (i - 2) * 2 * z, y + 8 * z, z, blink ? 0xffe994 : lit ? 0x76edbd : 0x405465)
         }
       if (chosen) {
         this.marker.hidden = false
@@ -412,7 +462,8 @@ export class Scene {
     }
     // Stessi raggi e stessa portata del cervello: uno per settore coperto da un occhio.
     if (this.rays && target) {
-      const body = anatomy(target.cells)
+      // Raggi dalla forma a riposo: la deformazione non fa tremare la vista.
+      const body = anatomy(target.genome.slice(0, target.cells.length))
       const length = body.range * cam.scale
       const { x, y } = cam.screen(lerp(target))
       for (const a of rayAngles(body.eyes)) {
@@ -433,14 +484,20 @@ export class Scene {
     this.hits.length = 0
     for (const c of creatures) {
       const { x, y } = cam.screen(lerp(c))
-      if (x < -16 * z || y < -16 * z || x > w + 16 * z || y > h + 16 * z) continue
+      const margin = z < 1.6 ? 16 * z : z * (17 + 10 * c.cells.length)
+      if (x < -margin || y < -margin || x > w + margin || y > h + margin) continue
+      if (z >= 1.6 && (x < 0 || y < 0 || x > w || y > h)) {
+        const extent =
+          z * c.growth * (17 + 6 * c.cells.reduce((r, p) => Math.max(r, Math.hypot(p.x, p.y)), 0))
+        if (x < -extent || y < -extent || x > w + extent || y > h + extent) continue
+      }
       this.hits.push({ x, y, id: c.id })
       const old = this.prev.get(c.id)
       const moving = !!old && (old.x !== c.x || old.y !== c.y)
       drawCreature(this.draw, c, x, y, z, time, false, moving)
       if (!this.egg && c.id === (cam.selected || this.hover)) {
         this.marker.hidden = false
-        const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x + 3 * p.y, 5 * p.y)), 6)
+        const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x, 6 * p.y)), 6)
         this.marker.style.width = Math.max(22, z * (2 * span + 15) * c.growth) + 'px'
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
@@ -457,16 +514,21 @@ export class Scene {
         const size = 1 - travel * 0.78
         if (u < 0.58) {
           for (let i = 0; i < 16; i++) {
-            const a = i * Math.PI / 8 + u
+            const a = (i * Math.PI) / 8 + u
             const r = 64 - 34 * close
-            this.draw('pixel', x + Math.cos(a) * r, y + Math.sin(a) * r, 4,
-              i % 2 ? 0xffffff : 0x76edbd, Math.min(1, (0.58 - u) * 5))
+            this.draw(
+              'pixel',
+              x + Math.cos(a) * r,
+              y + Math.sin(a) * r,
+              4,
+              i % 2 ? 0xffffff : 0x76edbd,
+              Math.min(1, (0.58 - u) * 5),
+            )
           }
         }
         if (f.guest.kind === 'egg') this.draw('egg', cx, cy, 4 * size)
         else drawCreature(this.draw, f.guest, cx, cy, 2 * size, time, true)
-        this.draw('netArt', cx - 18 * size + 72 * (1 - close),
-          cy + 6 * size + 60 * (1 - close), 6 * size)
+        this.draw('netArt', cx - 18 * size + 72 * (1 - close), cy + 6 * size + 60 * (1 - close), 6 * size)
         continue
       }
       if (f.kind === 'shell') {
@@ -497,8 +559,19 @@ export class Scene {
           1 - u,
         )
     }
-    for (let i = this.used; i < this.pool.length && this.pool[i].visible; i++) this.pool[i].visible = false
+    for (let i = this.used; i < this.pool.length && this.pool[i].visible; i++) {
+      this.pool[i].visible = false
+      this.pool[i].texture = Texture.WHITE
+    }
     this.app.render()
+    // Evita che le texture delle stirpi scomparse restino sulla GPU.
+    if (this.gels.size > 512)
+      for (const [surface, texture] of this.gels) {
+        if (this.visibleGels.has(surface)) continue
+        this.gels.delete(surface)
+        texture.destroy(true)
+        if (this.gels.size <= 384) break
+      }
     if (now - this.lastMini > 80) {
       this.minimap(this.current.dots ?? creatures)
       this.lastMini = now

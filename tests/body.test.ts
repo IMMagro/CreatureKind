@@ -27,7 +27,8 @@ test('La distanza ignora l’ordine e la direzione cambia vista e propulsione', 
   assert.ok(anatomy(body).thrust > anatomy(reversed).thrust)
   // Girato al contrario l'occhio guarda indietro: stessa portata, direzione opposta.
   assert.equal(anatomy(body).range, anatomy(reversed).range)
-  assert.ok(Math.abs(Math.abs(anatomy(reversed).eyes[0]) - Math.PI) < 1e-9)
+  const turn = anatomy(reversed).eyes[0] - anatomy(body).eyes[0]
+  assert.ok(Math.abs(Math.cos(turn) + 1) < 1e-9)
 })
 test('Il colore identifica la specie anche dopo le divisioni', () => {
   const sim = new Simulation(new Terrain(42))

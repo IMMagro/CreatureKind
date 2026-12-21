@@ -28,13 +28,14 @@ let blocked = false,
   manualPending = false
 
 function send(extra: Partial<Snapshot> = {}) {
-  const { tick, creatures, food, remains, eggs, signals, climate, births, deaths, bites, hatches } = sim
+  const { tick, creatures, food, remains, droppings, eggs, signals, climate, births, deaths, bites, hatches } = sim
   const { eggsEaten, hybrids, speciations } = sim
   const frame: Snapshot = {
     tick,
     creatures,
     food,
     remains,
+    droppings,
     eggs,
     signals,
     climate,

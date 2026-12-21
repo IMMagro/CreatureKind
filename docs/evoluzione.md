@@ -2,7 +2,7 @@
 
 Questo documento conserva il piano deciso con Massi. Il principio guida è uno: **noi tocchiamo solo l'ambiente**. Scriviamo leggi fisiche, costi ed eventi, mai comportamenti o esiti: l'ecosistema si regola da solo.
 
-**Già presente** indica ciò che è nel codice. **In lavorazione** indica modifiche senza commit o affidate a un altro ramo. **Proposta** indica ciò che non esiste ancora: i suoi numeri sono punti di partenza da tarare.
+**Già presente** indica ciò che è nel codice. **Fatto** riassume come la proposta è entrata nel codice (leggi 2, solo mondi nuovi) e in cosa differisce. **Proposta** indica il disegno iniziale: dove c'è un **Fatto**, vale quello; altrove i numeri sono punti di partenza da tarare. "Già presente" descrive il codice prima di queste modifiche.
 
 I riferimenti fotografano il ramo `integrazione-fase3` al 21 dicembre 2026. `E` indica `ecology` in `src/engine/config.ts`. I costi sono in energia al secondo biologico: `applyPace` li divide per 3 nel mondo condiviso.
 
@@ -10,7 +10,7 @@ I riferimenti fotografano il ramo `integrazione-fase3` al 21 dicembre 2026. `E` 
 
 **Già presente.** `primordial()` in `body.ts` crea corpi di 3 o 4 cellule: nucleo, motore, stomaco e a volte una quarta. Le stirpi sono 6. `tests/survival-primordial.ts` simula 3 ore per tre semi e si ferma in caso di estinzione.
 
-**In lavorazione.** `E.primordialFounders` (modifica non ancora in un commit) porta i fondatori da 500 a 16. Il costruttore di `Simulation` li distribuisce a turno tra le stirpi, almeno due per ciascuna, e cerca per tutti un punto in acqua. La prova primordiale ora pretende che la popolazione non scenda sotto la metà dei fondatori.
+**Fatto.** `E.primordialFounders` porta i fondatori da 500 a 16. Il costruttore di `Simulation` li distribuisce a turno tra le stirpi, almeno due per ciascuna, e cerca per tutti un punto in acqua. La prova primordiale ora pretende che la popolazione non scenda sotto la metà dei fondatori.
 
 **Cosa vogliamo.** Un mondo che parte quasi vuoto e si riempie da solo, senza ripopolamenti nascosti.
 
@@ -38,6 +38,8 @@ Per Massi è un punto molto importante.
 2. I ricordi riguardano luoghi e aggressori, non il sapore di una preda.
 3. Quando morde una preda spinosa, il cacciatore riceve prima +1 (`absorb`) e subito dopo −1 (`bite`). Le due correzioni si annullano, salvo quando un peso è già al limite.
 
+**Fatto.** Gene `toxin` con costo, danno ritardato da carne, uova e carcasse, e disgusto personale legato al colore della preda: una preda ricordata per cellula cerebrale, mai ereditata. Il disgusto riduce l'attrazione della preda in `look()` e cede alla fame. **Mancano** i geni `resistance` e `hue`: il colore resta quello della specie, quindi non possono nascere imitatori.
+
 **Cosa vogliamo.** Chi morde una preda velenosa sta male. Se sopravvive, impara a evitare le prede che le somigliano. I figli devono impararlo da capo.
 
 **Meccanica proposta.**
@@ -56,6 +58,8 @@ Per Massi è un punto molto importante.
 ## 3. Tasso di mutazione ereditabile
 
 **Già presente.** Il tasso è scritto in `config.ts`. Nei mondi primordiali il corpo muta con probabilità 0,4 sotto le 7 cellule (`simpleMutation`), cioè una volta ogni 2,5 figli, poi 0,2 (`bodyMutation`). Alcuni tentativi non hanno effetto. A ogni nascita variano anche longevità e `aquatic`, e ogni peso del cervello muta con probabilità 0,09: circa 17 pesi su 188 nella rete più piccola.
+
+**Fatto.** Gene `mutability`, da 0,4, che muta e si eredita; la copia precisa costa energia. A differenza della proposta governa in proporzione anche i pesi del cervello.
 
 **Cosa vogliamo.** Un gene del tasso che muta anch'esso, partendo da circa una mutazione ogni 2-3 figli.
 
@@ -92,6 +96,8 @@ Per Massi è un punto molto importante.
 
 `swim()` **non** contiene soglie sul gene: usa tre rette diverse per acqua profonda, acqua bassa e terra. È però uno scambio deciso a mano. Altre soglie a 0,4 e 0,6 sono solo nella grafica (`src/view/cells.ts`, `inspector.ts`, `terrarium.ts`).
 
+**Fatto.** Le soglie del motore elencate sopra sono sostituite da curve continue del gene `aquatic`, e il ghiaccio è uno strato (chi sta sotto resta sotto, anche i nati lì). Resta un solo gene: `gills` e `lungs` separati, riserva di ossigeno e attrito **non** ci sono ancora.
+
 **Cosa vogliamo.** Nessun numero che dica "da qui sei terrestre". Le creature escono se il cibo o la sicurezza a terra valgono il costo di respirare e non seccarsi.
 
 **Meccanica proposta.**
@@ -109,6 +115,8 @@ Per Massi è un punto molto importante.
 ## 6. Fisica del corpo
 
 **Già presente.** `anatomy()` riduce il corpo a due numeri, portata visiva e spinta. Un motore non posteriore rende il 78% e **non fa ruotare**. La rotazione viene solo da `brain.turn`. Più occhi aumentano la portata, ma `look()` guarda sempre in avanti. Pinne e zampe sono un disegno: per le anfibie `src/view/cells.ts` le cambia secondo il luogo.
+
+**Fatto.** I motori fuori asse fanno ruotare il corpo, ogni occhio guarda dalla sua parte, pinne e zampe dipendono da corpo e gene. Vale anche per i mondi già salvati. Le pinne e le zampe non cambiano ancora la spinta.
 
 **Cosa vogliamo.** Se ne occupa un ramo separato; qui resta solo l'obiettivo. Un arto montato di lato deve produrre spinta e rotazione. Un occhio deve vedere nella direzione in cui è montato. Gli arti devono dipendere da corpo e geni, non dal luogo.
 
@@ -134,6 +142,8 @@ Per Massi è un punto molto importante.
 
 **Già presente.** Il mondo è un toro continuo. `climate.ts` lo divide in 32 × 18 zone climatiche, ma non sono barriere. Energia, crescita delle alghe e limite di popolazione sono globali.
 
+**Fatto.** Quattro zone (2 × 2), ognuna con la propria quota di energia per le piante; i fondatori sono divisi fra tutte. Le separa solo la distanza: **non** ci sono barriere fisiche.
+
 **Cosa vogliamo.** Una stirpe sfortunata, o una troppo forte, non deve cancellare tutto.
 
 **Meccanica proposta.** Il terreno forma 3 o 4 bacini separati da barriere fisiche: terra arida, acque profonde povere, fasce fredde. Attraversarle costa energia e acqua, ma è possibile. Ogni bacino ha la propria quota di bilancio energetico; altrimenti chi prospera in uno toglie cibo agli altri. I 16 fondatori si dividono tra i bacini.
@@ -146,6 +156,8 @@ Per Massi è un punto molto importante.
 
 **Già presente.** `season()` fa variare la temperatura: una stagione dura 6 giorni da 120 secondi, quindi un anno dura 48 minuti. Ci sono fino a 6 perturbazioni, con raggio tra 300 e 700 unità e durata tra 75 e 225 secondi. Portano pioggia o neve, umidità e 2 °C in meno. Il gelo ferma le piante e ghiaccia l'acqua bassa. Il ciclo delle stagioni è identico ogni anno e il livello dell'acqua non cambia mai.
 
+**Fatto.** Siccità ed epoche calde o fredde con periodi non allineati all'anno, dipendenti solo da seme e tempo. Il livello dell'acqua che sale e scende **non** c'è ancora.
+
 **Cosa vogliamo.** Cambiamenti che impediscano equilibri noiosi, senza bersagliare nessuno.
 
 **Meccanica proposta.** Cicli più lunghi dell'anno e non allineati con esso: siccità, periodi freddi, livello dell'acqua che sale e scende, fioriture di alghe. Agiscono solo su temperatura, umidità, acqua e fertilità. Il calendario dipende dal seme, con una sequenza casuale propria, e **non** guarda mai la popolazione. Costi e benefici passano dalle leggi esistenti: freddo, sete e cibo.
@@ -155,6 +167,8 @@ Per Massi è un punto molto importante.
 **Rischi.** Un evento forte durante l'inizio scarno può estinguere tutto. Se gli eventi sono troppo frequenti vincono solo i generalisti.
 
 ## Ordine di integrazione
+
+Stato: i punti 1, 2, 3, 5, 6, 7 e 8 dell'elenco sono nel codice, con le parti mancanti segnate sopra. Restano la scelta ereditabile tra divisione e accoppiamento (4) e le cellule a proprietà libere (9).
 
 Le modifiche di equilibrio entrano **una alla volta**. Ognuna ha un commit proprio e prove lunghe sugli stessi semi, confrontate con la versione precedente. Se una prova fallisce ci si ferma, senza abbassare i criteri.
 

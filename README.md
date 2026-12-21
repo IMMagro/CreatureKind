@@ -21,7 +21,7 @@ La riapertura di una partita attiva recupera al massimo 120 secondi di simulazio
 
 ## Prima esplorazione
 
-1. Clicca su una creatura con **Osserva**. Attiva **Segui** e **Vista**. Le linee mostrano direzione e portata dei cinque raggi, se la creatura ha occhi.
+1. Clicca su una creatura con **Osserva**. Attiva **Segui** e **Vista**. Le linee mostrano direzione e portata dei raggi, uno per ogni settore che gli occhi coprono.
 2. Avvicinati con la rotella. Controlla l'idratazione quando la creatura attraversa la fascia turchese di acqua bassa. Confronta le cellule dei figli con quelle dei genitori.
 3. Prova **Nutri** vicino alla riva. Se il mondo è pieno di alghe lo strumento sposta quelle esistenti. **Tocca** provoca una fuga e **Semina** aggiunge un individuo se ci sono risorse. La barra sotto ciascun pulsante mostra il tempo di ricarica.
 4. Accelera a 10× e apri il **Diario**. Un giorno dura 120 secondi simulati. Di notte rallenta la produzione di alghe. La disponibilità di alghe regola le nascite. La soglia tecnica di 3.000 individui è un arresto di sicurezza per la riproduzione.
@@ -41,7 +41,7 @@ La riapertura di una partita attiva recupera al massimo 120 secondi di simulazio
 
 ## Come leggere un individuo
 
-Il nucleo occupa l’origine di una griglia esagonale. I figli ereditano tipo e coordinate delle cellule. Un motore sul retro fornisce una spinta piena, mentre altrove contribuisce al 78%. Se nessun occhio è davanti, la portata scende al 78%. I colori delle membrane identificano le specie. Durante le pulsazioni il centro del nucleo indica lo stato.
+Il nucleo occupa l’origine di una griglia esagonale. I figli ereditano tipo e coordinate delle cellule. Un motore sul retro fornisce una spinta piena, mentre altrove contribuisce al 78%. La spinta agisce nel punto in cui sta il motore: se è lontana dal baricentro fa ruotare il corpo, tanto meno quanto il corpo è grande, e il cervello deve compensare. Ogni occhio guarda dalla parte in cui sta rispetto al nucleo, con un campo di 180°. Le acquatiche hanno pinne, le terrestri zampe, le anfibie pinne sui motori più arretrati: conta il gene, non il terreno sotto. Queste regole del corpo valgono anche per i mondi già salvati. I colori delle membrane identificano le specie. Durante le pulsazioni il centro del nucleo indica lo stato.
 
 Il cervello trasforma 39 segnali più un bias in sei azioni attraverso 4–24 neuroni ricorrenti. Le connessioni sono ereditabili, lo stato transitorio si azzera alla nascita. La rete propone la divisione e il motore verifica maturità e disponibilità di energia.
 
@@ -59,16 +59,17 @@ Il gene `aquatic` (da 0 a 1) decide come respira e come si muove una creatura. S
 
 ## Vegetazione e clima
 
-Le alghe nascono dai semi dei cespugli vicini (un'alga diventa germoglio dopo 10 secondi biologici e cespuglio dopo 40), dove il terreno è fertile e non troppo affollato; le spore lungo le rive ripopolano le zone vuote e gli erbivori lasciano semi dove passano: una creatura su quattro, dopo un pasto, porta un seme per circa 18 secondi (`carryingSeed`, visibile come germoglio sotto il corpo e nella scheda) e lo lascia dove si trova. Il pascolo impoverisce il terreno (`soil.ts`, caselle di 40 unità), che torna piano alla fertilità naturale del bioma; le carcasse lo concimano. La quantità totale di cibo resta quella del bilancio energetico: la vegetazione decide dove cresce.
+Le alghe nascono dai semi dei cespugli vicini (un'alga diventa germoglio dopo 10 secondi biologici e cespuglio dopo 40), dove il terreno è fertile e non troppo affollato; le spore lungo le rive ripopolano le zone vuote e gli animali spargono semi. Quando un erbivoro mangia un cespuglio, un seme su cinque sopravvive alla digestione ed esce con l'escremento successivo; tocca terra quando l'escremento si è decomposto. Nei mondi salvati prima delle leggi 3 cade invece da solo dopo 12–36 secondi. Più di rado un seme si attacca al corpo di chi sfiora un cespuglio e cade dopo 8–23 secondi. Sul corpo non si vede nulla. Chi muore lascia i semi che portava. Un seme caduto aspetta che finisca il gelo, poi ha una sola occasione: germoglia con una probabilità pari alla fertilità del terreno, corretta per temperatura e umidità, se non è troppo affollato; altrimenti va perso. Il pascolo impoverisce il terreno (`soil.ts`, caselle di 40 unità), che torna piano alla fertilità naturale del bioma; le carcasse lo concimano. La quantità totale di cibo resta quella del bilancio energetico: la vegetazione decide dove cresce.
 
 Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidità che dipendono da latitudine, acqua vicina, stagione (6 giorni ciascuna), giorno e notte e perturbazioni di passaggio, che portano pioggia o neve. Sotto zero l'acqua bassa ghiaccia: le terrestri la attraversano ma non possono bere, le acquatiche nuotano sotto. Le piante non crescono dove gela e crescono meglio tra 15 e 28 °C con umidità alta. Il freddo costa energia (meno a chi ha riserve e un corpo grande), il caldo fa venire sete. Per la grafica `sim.environment()` restituisce `{ cols, rows, zones, plants }`.
 
 ## Leggi del mondo
 
-Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità valgono per quelli nuovi. Con le leggi 2:
+Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 3. Dalle leggi 2 in poi:
 
 - **Veleno** (`toxin`, da 0 a 1): compare e cambia per mutazione e costa energia. Chi mangia carne, uova o carcasse velenose si ammala nei secondi dopo. Chi ha cellule cerebrali collega il male al colore della preda e la evita finché la fame non vince: ogni cellula cerebrale ricorda una preda. Il disgusto non passa ai figli.
 - **Tasso di mutazione** (`mutability`): parte da 0,4 (un figlio mutato ogni 2,5), si eredita e muta. Vale in proporzione anche per i pesi del cervello. Copiare con precisione costa energia al figlio.
+- **Escrementi** (dalle leggi 3): il 15% di ogni pasto vegetale e il 5% di ogni pasto di carne non viene digerito, più ciò che gli onnivori non assimilano. Si accumula nell'intestino e, quando supera 1,5 unità di energia per cellula, esce come entità nel mondo, grande quanto l'accumulo. In 105 secondi si decompone: l'energia persa torna disponibile per le piante e il terreno sotto diventa più fertile nella stessa proporzione. Chi muore lascia anche quello che aveva nell'intestino. Per la grafica, `droppings` nel fotogramma contiene `{ id, x, y, initial, energy, born, plant, seeds }`: `initial` è la dimensione, `plant` la quota vegetale da 0 a 1 (il resto è carne), `seeds` i semi contenuti e `1 − energy / initial` lo stato di decomposizione.
 - **Zone energetiche**: il mondo è diviso in quattro, ognuna con la propria parte di energia per le piante. A separarle è solo la distanza.
 - **Cicli lunghi**: siccità ed epoche calde o fredde con periodi non allineati all'anno. Dipendono solo da seme e tempo e compaiono nel diario.
 

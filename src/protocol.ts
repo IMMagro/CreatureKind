@@ -1,4 +1,4 @@
-import type { Creature, Remains, Egg, Signal, Simulation } from './engine/simulation.ts'
+import type { Creature, Dropping, Remains, Egg, Signal, Simulation } from './engine/simulation.ts'
 import type { Catalog } from './catalog.ts'
 import type { Point } from './engine/terrain.ts'
 import type { Captive, Kind, Player, Refusal } from './player.ts'
@@ -31,6 +31,7 @@ export type Snapshot = {
   climateZones?: { cols: number; rows: number; zones: Zone[] }
   storms: Storm[]
   remains: Remains[]
+  droppings: Dropping[]
   eggs: Egg[]
   signals: Signal[]
   climate: Point | null

@@ -40,23 +40,23 @@ test('Ogni occhio guarda dalla sua parte del corpo', () => {
   food.add({ x: 400, y: 300 + 40 }) // di lato, verso +y
   const input = new Float32Array(40)
   const front = anatomy([core, { type: 'eye', x: 1, y: 0 }]).eyes
-  look(me, 0, 100, map, food, others, input, undefined, undefined, front)
+  look(me, 0, 100, map, food, others, input, undefined, front)
   assert.ok(input[4] > 0, 'il lato a +90° rientra nel campo dell’occhio frontale')
   assert.equal(input[0] + input[1] + input[2] + input[3], 0, 'ciò che sta dietro non si vede')
   const back = anatomy([core, { type: 'eye', x: -1, y: 0 }]).eyes
   input.fill(0)
-  look(me, 0, 100, map, food, others, input, undefined, undefined, back)
+  look(me, 0, 100, map, food, others, input, undefined, back)
   assert.ok(input[4] > 0, 'l’occhio posteriore vede dietro e di lato, nel settore esterno')
   // Un solo occhio di lato verso -y (a -60°): non vede il lato opposto, vede il suo.
   const side = anatomy([core, { type: 'eye', x: 1, y: -1 }]).eyes
   input.fill(0)
-  look(me, 0, 100, map, food, others, input, undefined, undefined, side)
+  look(me, 0, 100, map, food, others, input, undefined, side)
   assert.equal(
     input.slice(0, 5).reduce((a, b) => a + b, 0),
     0,
   )
   food.add({ x: 400, y: 300 - 40 })
-  look(me, 0, 100, map, food, others, input, undefined, undefined, side)
+  look(me, 0, 100, map, food, others, input, undefined, side)
   assert.ok(input[0] > 0, 'il lato a -90° cade nel settore esterno sinistro')
 })
 

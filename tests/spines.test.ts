@@ -11,7 +11,9 @@ const mature = new Simulation(map).exportState()
 // Un cacciatore accanto a una preda, da soli nel mondo.
 function encounter(spines: boolean, armor = 0) {
   const data = structuredClone(mature)
-  const hunter = data.creatures.find((c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye)!
+  const hunter = data.creatures.find(
+    (c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye,
+  )!
   const target = data.creatures.find(
     (c) =>
       c.internal.counts.gut &&
@@ -49,7 +51,9 @@ test('chi morde una preda spinosa si ferisce e le fa meno male', () => {
 })
 
 test('le spine nascono per mutazione e passano ai figli, solo nei mondi primordiali', () => {
-  const young = new Simulation(map, 'primordial'),
+  // Leggi 2: con i soli nutrienti disciolti (leggi 3) il costo delle spine pesa tanto che in 12 minuti la
+  // selezione le elimina, e la prova misurerebbe la selezione invece dell'eredità.
+  const young = new Simulation(map, 'primordial', 2),
     old = new Simulation(map)
   assert.ok(young.creatures.every((c) => !c.spines))
   const first = new Set(young.creatures.map((c) => c.id))

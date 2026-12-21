@@ -1,6 +1,9 @@
+import { cartesian, limbsOf, place, type Cell } from '../engine/body.ts'
+import { outward } from './anatomy.ts'
+import { blend as mix, detail, raster } from './gel.ts'
+import { Membranes } from './membrane.ts'
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
-import { limbsOf } from '../engine/body.ts'
 import { paint } from './icons.ts'
 import { adaptationArt, camouflageDraw, drawTraits, hasTraits, type Adaptations } from './adaptations.ts'
 
@@ -26,19 +29,6 @@ const tones = {
   i: '#a4b7c8',
 }
 const patterns: Record<string, string> = {
-  gloss: `
-    wwww
-  ww
- w
- w
-
-
-
-
-
-          s
-        ss
-`,
   meat: `
  k kk k
  krhhak
@@ -49,31 +39,56 @@ krarrark
  karrrk
  k kk k`,
   mouth: `
-  kkkkk
- krrrwk
-krwwkkk
-krkkkkkk
-kakkkkkk
-kawwwwk
- kaarrk
+  kkkk
+ kraark
+krarwrk
+kraakk
+krakk
+krakk
+kraakk
+kraorrk
+ kraark
   kkkk`,
   bite: `
-  kkkkkk
- krrrwwk
-krwwkkk
-krkk
-kakk
-kawwkkk
- kaarrwk
-  kkkkkk`,
+  kkkkk
+ krrwwk
+krakk
+kak
+kak
+kaakk
+ karwwk
+  kkkkk`,
+  iris: `
+    kkkkk
+  kkkkkkkkk
+ kkwwwwwwwkk
+ kwwwwwwwwwk
+kwwwwwwwwwwwk
+kwwwwwwwwwwwk
+kwwwwwwwwwwwk
+kwwwwwwwwwwwk
+kswwwwwwwwwsk
+ ksswwwwwssk
+ kkssssssskk
+  kkkkkkkkk
+    kkkkk`,
+  gaze: `
+  kkk
+ kwkkk
+kwwkkkk
+kkkkkkk
+kkkkkkk
+ kkkkk
+  kkk`,
   armor: `
-  kkkk
- kwsssk
-kwiwiisk
-ksiiddik
-kiidkkdk
-kddk  kk
-kk`,
+   kk
+  kwwk
+ kwiiik
+kwiididk
+ksiddiik
+ kiiiddk
+  kddk
+   kk`,
   signal: `
   kkkk
  kwccck
@@ -104,41 +119,36 @@ kpffpfvk
   egg: `
    kk
   kwwk
- kwwssk
- kwswwk
-kwwwwssk
+ kwwwwk
+ kwwswk
 kwwwwwsk
-kswwwsik
-ksswsidk
- kiiidk
+kwsssssk
+kwsssssk
+kswwssik
+ ksiidk
   kkkk`,
   crack: `
    kk
   kwwk
- kwwskk
+ kwwwwk
  kwwkwk
-kwwwskwk
 kwwwkwsk
-kswwwsik
-ksswsidk
- kiiidk
+kwsskssk
+kwsssssk
+kswwssik
+ ksiidk
   kkkk`,
   shell: `
    kk
-  kwsk
- kwkkwk
- kskkwk
-kwkkkksk
-kwwwwkkk
-kswwwwik
-ksswsidk
- kiiidk
+  kwwk
+ kwwiwk
+ kwwkdk
+kwwkwssk
+kwswwwsk
+kswssisk
+ksdwiwsk
+ kisidk
   kkkk`,
-  shard: `
-kw  k
-kwwsk
- kiis
-  kk`,
   core: `
   kkkk
  kwwwwk
@@ -151,19 +161,19 @@ kwwsswwk
   brain: `
   kkkk
  kffppk
-kfpvpfpk
-kpfffvpk
-kvpfpfpk
-kpfvvfvk
- kvpvvk
+kfppvpfk
+kpvfpvpk
+kpfvppvk
+kvppvpvk
+ kvvvvk
   kkkk`,
   gut: `
   kkkk
- kllggk
+ klllgk
+klwllggk
 klgggeek
-klgegggk
-kgggglgk
-kgeggegk
+kggelggk
+kgggggek
  keeeek
   kkkk`,
   motor: `
@@ -171,7 +181,7 @@ kgeggegk
   khhk
  khhyyk
 khyyyook
-kyyyyook
+kyyyoyok
  koyyok
   kook
    kk`,
@@ -216,6 +226,11 @@ kkkkkkkkkkkk
  kkkkkkkkkk
   kkkkkkkk
     kkkk`,
+  shard: `
+kw  k
+kwwsk
+ kiis
+  kk`,
   far: ` kkkk
 kkkkkk
 kkkkkk
@@ -223,62 +238,37 @@ kkkkkk
  kkkk`,
 }
 export const art = Object.fromEntries(Object.entries(patterns).map(([k, p]) => [k, paint(p, tones)]))
-// Il pool usa un solo sprite per cellula motoria. Le pose si costruiscono una volta.
-const fan = [
-  ' kk', ' kwkk', ' kwcckk', ' kscccbkk', '  kbssccckkk',
-  '  kbbcccsscck', '   kbbcccccck', '  kbccsscbkk',
-  '  ksscckkk', ' kscbbk', ' kcckk', ' ksk', ' kk',
-]
-for (let frame = 0; frame <= 8; frame++) {
-  for (const limb of ['legs', 'fin']) {
-    const grid = Array.from({ length: 36 }, () => Array<string>(36).fill(' '))
-    // La nona posa ? a riposo.
-    const phase = frame * Math.PI / 4
-    if (limb === 'fin') {
-      const sway = frame === 8 ? 0 : Math.round(2 * Math.sin(phase))
-      fan.forEach((row, i) => [...row].forEach((ch, j) => {
-        if (ch !== ' ') grid[11 + i + Math.round(sway * (12 - j) / 12)][4 + j] = ch
-      }))
-    } else {
-      for (const radius of [1, 0]) for (const side of [-1, 1]) {
-        let last = 2
-        for (let i = 0; i < 14; i++) {
-          const wave = frame === 8 ? 0 : Math.sin(i * 0.51 - phase + side * 1.35)
-          const h = Math.round(2 + 2.7 * i / 13 * (1 + wave) + Math.sin(i * 0.46) * 0.65)
-          for (let v = Math.min(last, h); v <= Math.max(last, h); v++) {
-            for (let dx = -radius; dx <= radius; dx++) {
-              for (let dy = -radius; dy <= radius + Number(i < 10); dy++) {
-                grid[18 + side * (v + dy) - Number(side > 0)][15 - i + dx] =
-                  radius ? 'k' : i >= 12 ? 'h' : dy ? 'o' : 'y'
-              }
-            }
-          }
-          last = h
+// Il pool ruota la coda assieme al corpo. La punta segue la base in ritardo.
+for (const fin of [false, true])
+  for (let f = 0; f < 12; f++) {
+    const rows = Array.from({ length: 24 }, () => Array<string>(44).fill(' '))
+    for (const border of [true, false])
+      for (let i = 0; i <= 38; i += 0.5) {
+        const t = i / 38,
+          wave = (f * Math.PI) / 6 - 7.5 * t
+        const width = fin ? Math.max(0, (t - 0.63) * 12) : 0
+        for (let j = -width; j <= width; j += 0.5) {
+          const x = Math.round(41 - i + t * Math.cos(wave))
+          const y = Math.round(11 + (2.1 + 2.8 * t) * Math.sin(wave) * Math.min(1, t * 4) + j)
+          const r = border ? 1 : 0
+          for (let dx = -r; dx <= r; dx++)
+            for (let dy = -r; dy <= r + (t < 0.9 ? 1 : 0); dy++)
+              rows[y + dy][x + dx] = border
+                ? 'k'
+                : fin
+                  ? j < 0
+                    ? 'c'
+                    : 'b'
+                  : dy
+                    ? 'o'
+                    : t > 0.88 || Math.sin(wave) < -0.55
+                      ? 'h'
+                      : 'y'
         }
       }
-    }
-    for (let d = 0; d < 8; d++) {
-      const a = d * Math.PI / 4, sin = Math.sin(a), cos = Math.cos(a)
-      const rows = grid.map((row, y) => row.map((_, x) => {
-        const u = x - 17.5, v = y - 17.5
-        return grid[Math.round(17.5 + v * cos - u * sin)]?.[Math.round(17.5 + u * cos + v * sin)] ?? ' '
-      }).join(''))
-      art[limb + d + frame] = paint(rows.join('\n'), tones)
-    }
+    art[(fin ? 'fin' : 'tail') + f] = paint(rows.map((row) => row.join('')).join('\n'), tones)
   }
-}
-// La mandibola segue la direzione di marcia a scatti di 90 gradi.
-for (const key of ['mouth', 'bite']) {
-  for (let i = 1; i < 4; i++) {
-    const tile = document.createElement('canvas')
-    tile.width = tile.height = 8
-    const ctx = tile.getContext('2d')!
-    ctx.translate(4, 4)
-    ctx.rotate((i * Math.PI) / 2)
-    ctx.drawImage(art[key], -4, -4)
-    art[key + i] = tile
-  }
-}
+
 export const disc = paint(patterns.outline, { k: '#ffffff' })
 export const cellNames: Record<string, string> = {
   core: 'Nucleo',
@@ -293,7 +283,16 @@ export const cellNames: Record<string, string> = {
   signal: 'Comunicativa',
   repro: 'Riproduttiva',
 }
-export type Draw = (key: string, x: number, y: number, scale: number, color?: number, alpha?: number) => void
+export type Draw = (
+  key: string,
+  x: number,
+  y: number,
+  scale: number,
+  color?: number,
+  alpha?: number,
+  rotation?: number,
+  surface?: HTMLCanvasElement,
+) => void
 
 // I centri ruotano con il corpo, mentre gli sprite restano sulla griglia.
 const moodColor: Record<string, number> = {
@@ -311,15 +310,6 @@ const moodColor: Record<string, number> = {
 
 type Appearance = Pick<Creature, 'cells' | 'color'> & Partial<Creature>
 
-const mix = (a: number, b: number, t: number) => {
-  let out = 0
-  for (let shift = 16; shift >= 0; shift -= 8) {
-    const u = (a >> shift) & 255,
-      v = (b >> shift) & 255
-    out |= Math.round(u + (v - u) * t) << shift
-  }
-  return out
-}
 // Allontana (k > 1) o avvicina (k < 1) ogni canale alla luminosità media.
 const saturate = (color: number, k: number) => {
   const r = color >> 16,
@@ -329,7 +319,29 @@ const saturate = (color: number, k: number) => {
   const ch = (v: number) => Math.max(0, Math.min(255, Math.round(luma + (v - luma) * k)))
   return (ch(r) << 16) | (ch(g) << 8) | ch(b)
 }
-const grey = [0xd3d9de, 0x8d97a3, 0xb4bcc5]
+function bake(cells: readonly Cell[], c: Appearance, look: ReturnType<typeof lifeLook>) {
+  const color = look.young
+    ? mix(c.color, 0xffffff, 0.2)
+    : look.specks
+      ? mix(c.color, 0x939daa, 0.16 * look.specks)
+      : c.color
+  const { pixels, w, h, cx, cy, mouths } = raster(cells, color, look.young, look.specks)
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  canvas.getContext('2d')!.putImageData(new ImageData(pixels, w, h), 0, 0)
+  return { canvas, cx, cy, mouths }
+}
+// Chiave strutturale sulla posa a riposo: lo snapshot ricrea gli oggetti anche a
+// genoma invariato, e la deformazione di ogni tick non deve ricuocere la membrana.
+const membranes = new Membranes<ReturnType<typeof bake>>()
+// Il limite di frequenza segue l'orologio reale: a velocità alta la simulazione
+// non moltiplica le cotture.
+function bodyOf(c: Appearance, look: ReturnType<typeof lifeLook>, portrait: boolean) {
+  const id = c.id === undefined ? undefined : (portrait ? 'p' : 's') + c.id
+  const style = c.color + '|' + c.stage + '|' + look.specks
+  return membranes.get(id, c.cells, c.genome, style, performance.now() / 1000, (pose) => bake(pose, c, look))
+}
 
 // L'età si legge dal colore: i giovani hanno la membrana chiara e accesa, gli
 // anziani sbiadiscono, si coprono di pixel grigi e rallentano con il vigore.
@@ -339,7 +351,7 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
   if (c.stage === 'Giovane') {
     const t = Math.min(1, Math.max(0, (1 - vigor) / 0.3))
     return {
-      membrane: mix(saturate(c.color, 1.28 + 0.28 * t), 0xffffff, 0.22 + 0.14 * t),
+      membrane: mix(saturate(c.color, 1 + 0.4 * t), 0xffffff, 0.16 + 0.22 * t),
       tint: 0xffffff,
       rate: 1.25,
       specks: 0,
@@ -349,10 +361,10 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
   if (c.stage === 'Anziana') {
     const t = Math.min(1, Math.max(0, (1 - vigor) / 0.45))
     return {
-      membrane: mix(saturate(c.color, 0.68 - 0.49 * t), 0x8e96a3, 0.12 + 0.2 * t),
+      membrane: mix(saturate(c.color, 1 - 0.7 * t), 0x8e96a3, 0.12 + 0.2 * t),
       tint: mix(0xffffff, 0xb3b7c4, 0.35 + 0.65 * t),
-      rate: vigor > 0.78 ? 0.75 : 0.5,
-      specks: 2 + Math.round(t * 2),
+      rate: Math.max(0.4, Math.ceil(vigor * 5) / 5),
+      specks: 1 + Math.round(t * 2),
       young: false,
     }
   }
@@ -377,7 +389,10 @@ export function drawCreature(
   const { mood = 'Calma', id = 1, angle = 0 } = c
   const sleeping = mood === 'Dorme'
   const look = lifeLook(c)
-  const limbs = limbsOf(c.cells, (c as { aquatic?: number }).aquatic)
+  // L'arto dipende solo dal corpo e dal gene `aquatic` (come nel motore), mai dal terreno.
+  // Le zampe delle terrestri usano per ora la coda ondulata, in attesa di un disegno proprio.
+  // Dalla forma a riposo, così la deformazione non scambia pinne e zampe.
+  const limbs = limbsOf(c.genome?.slice(0, c.cells.length) ?? c.cells, c.aquatic)
   const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
@@ -388,94 +403,89 @@ export function drawCreature(
   }
   if (!portrait) draw = camouflageDraw(draw, c as Adaptations)
   z *= c.growth ?? 1
-  const membrane = mix(look.membrane, 0xadffe6, look.young ? 0.22 : 0.1)
   const sin = Math.sin(angle),
     cos = Math.cos(angle)
-  const parts = c.cells.map(({ type: key, x: q, y: r }) => {
-    let u = 6 * q + 3 * r
-    const v = 5 * r
-    if (moving && !sleeping && key === 'motor') u += Math.sin(phase * 2) > 0.4 ? 1 : 0
-    return { key, x: x + Math.round(u * cos - v * sin) * z, y: y + Math.round(v * cos + u * sin) * z }
+  const cells = cartesian(c.cells)
+  const body = bodyOf(c, look, portrait)
+  const pulse = Math.sin(phase)
+  const unit = (z / detail) * (1 + Math.round(2 * pulse) * 0.009)
+  const parts = cells.map(({ type: key, x: q, y: r }) => {
+    const u = 6 * q * detail * unit,
+      v = 6 * r * detail * unit
+    return { key, x: x + u * cos - v * sin, y: y + v * cos + u * sin }
   })
-  // Una membrana colorata lega le cellule. La coda pulsa durante il moto.
-  for (const [i, p] of parts.entries()) {
-    draw('outline', p.x, p.y + 2 * z, z, 0x07121b, 0.46)
+  // Ogni arto parte dalla sua cellula motoria, dal lato libero:
+  // la spinta nasce dove sta la cellula, come nella fisica del corpo.
+  let motor = 0
+  const still = !moving || sleeping
+  parts.forEach((p, i) => {
     const limb = limbs[i]
-    if (!limb) continue
-    const facing = Math.round(angle * 4 / Math.PI) & 7
-    const pose = moving && !sleeping ? Math.floor(seconds * 12 * look.rate + id) & 7 : 8
-    draw(limb + facing + pose, p.x, p.y, z, look.tint)
-  }
-  for (const p of parts) draw('outline', p.x, p.y, z)
-  const pulse = Math.sin(phase) > 0.52
+    if (!limb) return
+    const step = still ? 0 : (((Math.floor(phase * 2) + motor * 2) % 12) + 12) % 12
+    motor++
+    const axis = angle + (outward(cells, i) ?? Math.PI) - Math.PI
+    draw(
+      (limb === 'fin' ? 'fin' : 'tail') + step,
+      p.x - 19.5 * unit * Math.cos(axis),
+      p.y - 19.5 * unit * Math.sin(axis),
+      unit,
+      look.tint,
+      1,
+      axis,
+    )
+  })
+  const bx = x + (body.cx * cos - body.cy * sin) * unit,
+    by = y + (body.cx * sin + body.cy * cos) * unit
+  draw('gel', bx, by, unit, 0xffffff, 1, angle, body.canvas)
   const capacity = c.cells.filter((cell) => cell.type === 'reserve').length * ecology.reserveCapacity
-  for (const p of parts) draw('disc', p.x, p.y, z * (pulse ? 0.91 : 0.86), membrane)
-  // Luce sul bordo superiore e caustica in basso. Gli organelli coprono i riflessi interni.
-  for (const p of parts) draw('gloss', p.x, p.y, z, 0xffffff,
-    look.young ? 0.96 : look.specks ? 0.36 : pulse ? 0.83 : 0.66)
-  // Riflesso chiaro sulla membrana tenera dei giovani.
-  if (look.young)
-    for (const p of parts) {
-      draw('pixel', p.x - 3 * z, p.y - 4 * z, z, 0xffffff, 0.85)
-      draw('pixel', p.x - 4 * z, p.y - 3 * z, z, 0xffffff, 0.55)
-    }
-  // Pixel grigi fissi sulla membrana degli anziani, in punti che dipendono dall'individuo.
-  for (let n = 0; n < look.specks; n++)
-    parts.forEach((p, i) => {
-      const spot = (id * 7 + i * 5 + n * 3) % 12
-      const a = (spot * Math.PI) / 6
-      draw(
-        'pixel',
-        p.x + Math.round(Math.cos(a) * 4.5) * z,
-        p.y + Math.round(Math.sin(a) * 4.5) * z,
-        z,
-        grey[(i + n) % 3],
-      )
-    })
   for (const p of parts) {
-    if (p.key === 'eye') continue
-    if (p.key === 'armor') {
-      draw('armor', p.x, p.y - z, z, look.tint)
-      continue
-    }
-    if (p.key === 'mouth') {
-      const reach = c.biting ? 2 * z : 0
-      const direction = Math.round((angle * 2) / Math.PI) & 3
-      const jaw = (c.biting ? 'bite' : 'mouth') + (direction || '')
-      draw(jaw, p.x + cos * reach, p.y + sin * reach, z * (c.biting ? 1.16 : 0.91), look.tint)
-      continue
-    }
-    const scale =
-      p.key === 'reserve'
-        ? 0.66 + Math.min(1, (c.reserve ?? capacity / 2) / capacity) * 0.3
-        : p.key === 'signal' && pulse
-          ? 0.95
-          : p.key === 'core'
-            ? 1
-            : 0.8
-    draw(p.key, p.x, p.y, z * scale, look.tint)
-    if (p.key === 'core') draw('pixel', p.x, p.y, 2 * z, pulse ? (moodColor[mood] ?? c.color) : c.color)
-  }
-  for (const p of parts)
-    if (p.key === 'eye') {
-      if (sleeping || (seconds + id * 0.87) % 4.5 < 0.16) draw('blink', p.x, p.y, z)
+    if (p.key === 'core') {
+      draw('disc', p.x, p.y, (pulse > 0.52 ? 0.43 : 0.29) * unit, moodColor[mood] ?? c.color)
+    } else if (p.key === 'reserve') {
+      draw(
+        'disc',
+        p.x,
+        p.y,
+        (0.12 + 0.4 * Math.min(1, (c.reserve ?? capacity / 2) / capacity)) * unit,
+        0xffeb93,
+      )
+    } else if (p.key === 'signal' && pulse > 0.52) draw('pixel', p.x, p.y, unit * 3, 0xeaffff)
+    else if (p.key === 'eye') {
+      if (sleeping || (seconds + id * 0.87) % 4.5 < 0.16) draw('blink', p.x, p.y, unit * 1.45)
       else {
-        draw('eye', p.x, p.y, z, look.tint)
-        draw('pupil', p.x + Math.round(cos) * z, p.y + Math.round(sin) * z, z)
+        // Ogni occhio guarda dalla sua posizione rispetto al nucleo, come nel cervello.
+        const cell = cells[parts.indexOf(p)]
+        const at = place(cell)
+        const gaze = angle + (at.u || at.v ? Math.atan2(at.v, at.u) : 0)
+        draw('iris', p.x, p.y, unit, look.tint)
+        draw('gaze', p.x + 2 * Math.cos(gaze) * unit, p.y + 2 * Math.sin(gaze) * unit, unit)
       }
     }
+  }
+  for (const [index, face] of body.mouths) {
+    const p = parts[index],
+      outward = angle + (face ?? 0)
+    const reach = face === null ? 0 : (c.biting ? 14 : 11) * unit
+    draw(
+      c.biting ? 'bite' : 'mouth',
+      p.x + Math.cos(outward) * reach,
+      p.y + Math.sin(outward) * reach,
+      unit * (c.biting ? 1.45 : 1.15),
+      look.tint,
+      1,
+      outward,
+    )
+  }
   // Segni dei tratti (spine, veleno, malattia, parassiti, corteggiamento, semi):
   // compaiono da soli quando il motore mette questi campi sulla creatura.
   const traits = c as Adaptations
-  if (hasTraits(traits)) {
-    drawTraits(draw, traits, x, y, z, seconds, 6, parts)
-
-  }
+  // I segni si ancorano al profilo delle cellule, anche su corpi asimmetrici.
+  if (hasTraits(traits)) drawTraits(draw, traits, x, y, z, seconds, 6, parts)
 }
 
 // Stessa interfaccia di disegno della scena, ma su un canvas 2D.
 export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
-  return (key, x, y, scale, color = 0xffffff, alpha = 1) => {
+  return (key, x, y, scale, color = 0xffffff, alpha = 1, rotation = 0, surface) => {
     ctx.globalAlpha = alpha
     ctx.fillStyle = '#' + color.toString(16).padStart(6, '0')
     if (key === 'pixel')
@@ -492,7 +502,7 @@ export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
         )
       }
     } else {
-      const img = art[key] ?? adaptationArt[key],
+      const img = surface ?? art[key] ?? adaptationArt[key],
         w = Math.round(img.width * scale),
         h = Math.round(img.height * scale)
       // Le tinte grigie degli organelli anziani diventano un filtro sul canvas.
@@ -501,7 +511,13 @@ export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
         const f = Math.min(1, (255 - (color & 255)) / 59)
         ctx.filter = `saturate(${100 - 55 * f}%) brightness(${100 - 14 * f}%)`
       }
-      ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
+      if (rotation) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(rotation)
+        ctx.drawImage(img, -w / 2, -h / 2, w, h)
+        ctx.restore()
+      } else ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
       if (faded) ctx.filter = 'none'
     }
   }
@@ -514,21 +530,30 @@ export function drawPortrait(canvas: HTMLCanvasElement, c: Appearance, seconds =
   ctx.save()
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingEnabled = false
+  let left = 0,
+    right = 0,
+    top = 0,
+    bottom = 0
   const model = { ...c, angle: 0 }
-  let left = 0, right = 0, top = 0, bottom = 0
-  // Misura anche gli accessori, le code ruotate e i simboli sopra la testa.
-  const measure: Draw = (key, x, y, scale) => {
-    const img = art[key] ?? adaptationArt[key]
-    const w = (key === 'disc' ? 12 : img?.width ?? 1) * scale / 2
-    const h = (key === 'disc' ? 12 : img?.height ?? 1) * scale / 2
+  const measure: Draw = (key, x, y, scale, _color, _alpha, rotation = 0, surface) => {
+    const img = surface ?? (key === 'disc' ? disc : (art[key] ?? adaptationArt[key]))
+    const u = ((img?.width ?? 1) * scale) / 2,
+      v = ((img?.height ?? 1) * scale) / 2
+    const a = Math.abs(Math.cos(rotation)),
+      b = Math.abs(Math.sin(rotation))
+    const w = a * u + b * v,
+      h = b * u + a * v
     left = Math.min(left, x - w)
     right = Math.max(right, x + w)
     top = Math.min(top, y - h)
     bottom = Math.max(bottom, y + h)
   }
   drawCreature(measure, model, 0, 0, 1, seconds, true)
-  const z = Math.min((canvas.width - 2) / Math.max(1, right - left),
-    (canvas.height - 2) / Math.max(1, bottom - top), Math.min(canvas.width, canvas.height) / 14)
+  const z = Math.min(
+    (canvas.width - 2) / Math.max(1, right - left),
+    (canvas.height - 2) / Math.max(1, bottom - top),
+    Math.min(canvas.width, canvas.height) / 14,
+  )
   const x = (canvas.width - (left + right) * z) / 2
   const y = (canvas.height - (top + bottom) * z) / 2
   drawCreature(canvasDraw(ctx), model, x, y, z, seconds, true)
