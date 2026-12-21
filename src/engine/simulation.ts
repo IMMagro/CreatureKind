@@ -264,11 +264,15 @@ export class Simulation {
       }
       this.family(cells).aquatic = E.aquaticLineages[i % E.aquaticLineages.length]
     }
-    for (let i = 0; i < E.founders; i++) {
-      const lineage = this.pick(this.families)
+    const founders = this.primordial ? E.primordialFounders : E.founders
+    for (let i = 0; i < founders; i++) {
+      // Con pochi fondatori ogni stirpe ne ha comunque almeno due.
+      const lineage = this.primordial ? this.families[i % this.families.length] : this.pick(this.families)
       // I fondatori acquatici nascono in acqua, quelli terrestri sulla terra.
       let p = this.scatter(this.pick(map.shore), E.spreadFounders)
-      for (let tries = 0; tries < 20 && !this.suits(p, lineage.aquatic ?? 0); tries++)
+      // Le prime forme di vita nascono tutte in acqua.
+      const fits = () => (this.primordial ? map.at(p.x, p.y) <= 1 : this.suits(p, lineage.aquatic ?? 0))
+      for (let tries = 0; tries < (this.primordial ? 200 : 20) && !fits(); tries++)
         p = this.scatter(this.pick(map.shore), E.spreadFounders)
       this.spawn(
         p,

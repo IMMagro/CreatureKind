@@ -90,6 +90,8 @@ export class Remote {
     else if ('net' in command) {
       const sent = this.send(command.net === 'egg' ? { captureEgg: command.id } : { capture: command.id })
       if (!sent) this.emit({ caught: { ok: false, kind: command.net, id: command.id, reason: 'offline' } })
+    } else if ('renew' in command) {
+      if (!this.send({ renew: true })) this.emit({ notice: 'Il server non risponde: riprova tra poco.' })
     } else if ('release' in command) this.send({ release: command.release, x: command.x, y: command.y })
     // Velocità e salvataggio non esistono nel mondo condiviso: il tempo è uguale per tutti.
   }
@@ -200,6 +202,7 @@ export class Remote {
           : { ok, kind, id, reason: code as NonNullable<Snapshot['caught']>['reason'] },
       })
     } else if (action === 'release') this.emit({ released: { ok, id, species, kind, reason } })
+    else if (action === 'renew') this.emit({ notice: ok ? 'Sta nascendo un mondo nuovo…' : reason })
     else if (action === 'refill') {
       if (!ok) this.emit({ notice: reason })
     } else if (action === 'study') {

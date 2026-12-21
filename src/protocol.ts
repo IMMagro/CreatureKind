@@ -17,6 +17,8 @@ export type Command =
   | { refill: Supply }
   | { tree: number }
   | { focus: number }
+  // Solo nel mondo condiviso, da chi lo ospita: archivia il mondo e ne fa nascere uno nuovo.
+  | { renew: true }
   | { study: string; id: number; observer: string }
   // Rettangolo inquadrato, in unità del mondo: il server invia solo ciò che contiene.
   | { look: { x: number; y: number; w: number; h: number } }

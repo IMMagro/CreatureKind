@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test": "node --experimental-strip-types --test --test-force-exit tests/*.test.ts",
     "survival": "node --experimental-strip-types tests/survival.ts",
     "survival:long": "node --experimental-strip-types tests/survival-long.ts",
     "survival:primordial": "node --experimental-strip-types tests/survival-primordial.ts",

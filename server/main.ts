@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { randomInt } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { HZ } from '../src/engine/config.ts'
@@ -10,8 +11,11 @@ import { captive as describe, left, refusal, refusals, rules, type Captive, type
 import type { Captured, Creature, Egg } from '../src/engine/simulation.ts'
 import { Archive } from './archive.ts'
 import { WorldHost, type Move } from './world.ts'
+import { local, shelve } from './renew.ts'
 import { activity, frame, inside, overview, totals, type Rect } from './view.ts'
 import { Players, type Account } from './players.ts'
+
+const databaseOf = (file: string) => file.replace(/\.bin$/, '') + '.db'
 
 /** Server del mondo condiviso. Uso:
  *   node --experimental-strip-types server/main.ts [porta] [file] [seme]
@@ -20,7 +24,8 @@ export async function start(
   port = 8787,
   file = 'data/world.bin',
   seed = 42,
-  database = file.replace(/\.bin$/, '') + '.db',
+  database = databaseOf(file),
+  renew?: () => void,
 ) {
   const host = await WorldHost.open(file, seed)
   const players = new Players(database)
@@ -33,6 +38,8 @@ export async function start(
 
   type Client = {
     socket: WebSocket
+    // Collegato dal computer del server: può far ripartire il mondo.
+    local: boolean
     view?: Rect
     focus: number
     player?: Account
@@ -126,6 +133,11 @@ export async function start(
       wallet(c)
       return
     }
+    if (m.renew === true) {
+      if (!renew || !c.local) return reply(c, 'renew', false, 'Solo chi ospita il mondo può farlo ripartire.')
+      reply(c, 'renew', true)
+      return renew()
+    }
     if (!('study' in m || 'capture' in m || 'captureEgg' in m || 'release' in m || 'refill' in m)) return
     if (!c.player) return reply(c, 'login', false, 'Prima entra con il tuo nome da naturalista.')
     if ('study' in m) study(c, c.player, m.study)
@@ -218,9 +230,10 @@ export async function start(
   }
 
   const wss = new WebSocketServer({ server: http, path: '/world', maxPayload: 4096 })
-  wss.on('connection', (socket) => {
+  wss.on('connection', (socket, request) => {
     const client: Client = {
       socket,
+      local: local(request.socket.remoteAddress, request.headers.origin),
       focus: 0,
       encoder: new Encoder(),
       species: new Encoder(),
@@ -321,10 +334,49 @@ export async function start(
   return { host, players, archive, http, stop, crash, port: (http.address() as { port: number }).port }
 }
 
+/** Il server che sa anche ricominciare: spegne il mondo, lo archivia e ne fa nascere uno con un altro seme.
+ * I giocatori collegati si ricollegano da soli. */
+export async function serve(port = 8787, file = 'data/world.bin', seed = 42) {
+  let current: Awaited<ReturnType<typeof start>>
+  let changing: Promise<void> | undefined
+  const open = (chosen: number) => start(port, file, chosen, undefined, renew)
+  const replace = async () => {
+    await current.stop()
+    try {
+      console.log('Mondo archiviato in ' + (await shelve(file, databaseOf(file))))
+    } catch (error) {
+      console.error('Archiviazione non riuscita:', error)
+    }
+    current = await open(randomInt(2 ** 32))
+    port = current.port
+  }
+  // Un secondo clic mentre il mondo sta cambiando non ne crea un altro.
+  function renew() {
+    changing ??= replace()
+      .catch((error) => {
+        console.error('Il mondo nuovo non è partito:', error)
+        process.exitCode = 1
+      })
+      .finally(() => (changing = undefined))
+  }
+  current = await open(seed)
+  port = current.port
+  return {
+    get current() {
+      return current
+    },
+    async stop() {
+      await changing
+      await current.stop()
+    },
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [port, file, seed] = process.argv.slice(2)
-  const server = await start(Number(port ?? 8787), file ?? 'data/world.bin', Number(seed ?? 42))
-  console.log(`Mondo condiviso su ws://localhost:${server.port}/world (tick ${server.host.sim.tick})`)
+  const server = await serve(Number(port ?? 8787), file ?? 'data/world.bin', Number(seed ?? 42))
+  const { port: used, host } = server.current
+  console.log(`Mondo condiviso su ws://localhost:${used}/world (tick ${host.sim.tick})`)
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
     process.on(signal, () => void server.stop().then(() => process.exit(0)))
 }

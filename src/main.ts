@@ -402,7 +402,11 @@ $('#sight').onclick = () => {
 $('#pause').onclick = () => setSpeed(speed ? 0 : lastSpeed)
 $('#time').hidden = !dev || !!remote
 // Salvataggi e semi riguardano solo il mondo locale.
-if (remote) all('#settings h4, #settings h4 ~ *').forEach((el) => (el.hidden = true))
+all(remote ? '.local' : '.shared').forEach((el) => (el.hidden = true))
+$('#renew').onclick = () => {
+  if (confirm('Far nascere un mondo nuovo? Quello attuale, con il tuo naturalista e le scoperte, viene archiviato sul server.'))
+    send({ renew: true })
+}
 // Con i controlli del tempo la barra non ci sta: in prova si rinuncia al marchio.
 document.body.classList.toggle('dev', dev)
 $('#tank').onclick = () => openTank()

@@ -11,6 +11,7 @@ export const ecology = {
   safetyLimit: 3000,
   // Inizio primordiale: poche stirpi di 3 o 4 cellule, nate in acqua. Finché un corpo ha meno di
   // simpleUntil cellule muta più spesso e tende ad aggiungerne, così gli organi si guadagnano in ore e non in giorni.
+  primordialFounders: 16,
   primordialLineages: 6,
   primordialAquatic: [0.55, 0.8, 0.65],
   simpleUntil: 7,

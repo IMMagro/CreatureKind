@@ -43,7 +43,7 @@ for (const seed of seeds) {
   console.table(rows)
   const [first, last] = [rows[0], rows.at(-1)!]
   const check = (ok: boolean, text: string) => ok || failures.push(`Seme ${seed}: ${text}`)
-  check(min > E.founders / 4, 'popolazione troppo bassa')
+  check(min >= E.primordialFounders / 2, 'popolazione troppo bassa')
   check(sim.peakPopulation < E.safetyLimit, 'raggiunta la soglia tecnica')
   check(last.cellule > first.cellule + 1.5, 'i corpi non crescono')
   check(last['occhi %'] > 80, 'la vista non si diffonde')
