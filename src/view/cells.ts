@@ -1,7 +1,7 @@
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
-import { adaptationArt, drawTraits, type Adaptations } from './adaptations.ts'
+import { adaptationArt, camouflageDraw, drawTraits, hasTraits, type Adaptations } from './adaptations.ts'
 
 const tones = {
   k: '#141a31',
@@ -66,14 +66,13 @@ kawwkkk
  kaarrwk
   kkkkkk`,
   armor: `
-   kk
-  kwwk
- kwiiik
-kwiididk
-ksiddiik
- kiiiddk
-  kddk
-   kk`,
+  kkkk
+ kwsssk
+kwiwiisk
+ksiiddik
+kiidkkdk
+kddk  kk
+kk`,
   signal: `
   kkkk
  kwccck
@@ -286,19 +285,6 @@ export const cellNames: Record<string, string> = {
   eye: 'Sensoriale',
   brain: 'Cerebrale',
   gut: 'Digestiva',
-  gloss: `
-    wwww
-  ww
- w
- w
-
-
-
-
-
-          s
-        ss
-`,
   meat: 'Carnivora',
   mouth: 'Bocca',
   armor: 'Corazza',
@@ -403,6 +389,7 @@ export function drawCreature(
     draw('pixel', x + scale, y - scale, scale, look.specks ? 0xc4cbd2 : 0xffffff)
     return
   }
+  if (!portrait) draw = camouflageDraw(draw, c as Adaptations)
   z *= c.growth ?? 1
   const membrane = mix(look.membrane, 0xadffe6, look.young ? 0.22 : 0.1)
   const sin = Math.sin(angle),
@@ -449,6 +436,10 @@ export function drawCreature(
     })
   for (const p of parts) {
     if (p.key === 'eye') continue
+    if (p.key === 'armor') {
+      draw('armor', p.x, p.y - z, z, look.tint)
+      continue
+    }
     if (p.key === 'mouth') {
       const reach = c.biting ? 2 * z : 0
       const direction = Math.round((angle * 2) / Math.PI) & 3
@@ -478,19 +469,9 @@ export function drawCreature(
   // Segni dei tratti (spine, veleno, malattia, parassiti, corteggiamento, semi):
   // compaiono da soli quando il motore mette questi campi sulla creatura.
   const traits = c as Adaptations
-  if (
-    traits.spines ||
-    traits.sick ||
-    traits.parasite ||
-    traits.venom ||
-    traits.courting ||
-    traits.carryingSeed
-  ) {
-    // Attorno al centro del corpo, non al nucleo: i segni restano sul bordo di ogni forma.
-    const cx = parts.reduce((sum, p) => sum + p.x, 0) / parts.length,
-      cy = parts.reduce((sum, p) => sum + p.y, 0) / parts.length
-    const span = parts.reduce((max, p) => Math.max(max, Math.hypot(p.x - cx, p.y - cy) / z), 0) + 6
-    drawTraits(draw, traits, cx, cy, z, seconds, span)
+  if (hasTraits(traits)) {
+    drawTraits(draw, traits, x, y, z, seconds, 6, parts)
+
   }
 }
 
@@ -535,22 +516,24 @@ export function drawPortrait(canvas: HTMLCanvasElement, c: Appearance, seconds =
   ctx.save()
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingEnabled = false
-  let left = 0,
-    right = 0,
-    top = 0,
-    bottom = 0
-  for (const { type, x, y } of c.cells) {
-    const u = 6 * x + 3 * y,
-      v = 5 * y
-    left = Math.min(left, u - (type === 'motor' ? 14 : 7))
-    right = Math.max(right, u + 7)
-    top = Math.min(top, v - 7)
-    bottom = Math.max(bottom, v + 8)
+  const model = { ...c, angle: 0 }
+  let left = 0, right = 0, top = 0, bottom = 0
+  // Misura anche gli accessori, le code ruotate e i simboli sopra la testa.
+  const measure: Draw = (key, x, y, scale) => {
+    const img = art[key] ?? adaptationArt[key]
+    const w = (key === 'disc' ? 12 : img?.width ?? 1) * scale / 2
+    const h = (key === 'disc' ? 12 : img?.height ?? 1) * scale / 2
+    left = Math.min(left, x - w)
+    right = Math.max(right, x + w)
+    top = Math.min(top, y - h)
+    bottom = Math.max(bottom, y + h)
   }
-  const z = Math.min(canvas.width / (right - left), canvas.height / (bottom - top))
-  const x = (canvas.width - (left + right) * z * (c.growth ?? 1)) / 2,
-    y = (canvas.height - (top + bottom) * z * (c.growth ?? 1)) / 2
-  drawCreature(canvasDraw(ctx), { ...c, angle: 0 }, x, y, z, seconds, true)
+  drawCreature(measure, model, 0, 0, 1, seconds, true)
+  const z = Math.min((canvas.width - 2) / Math.max(1, right - left),
+    (canvas.height - 2) / Math.max(1, bottom - top), Math.min(canvas.width, canvas.height) / 14)
+  const x = (canvas.width - (left + right) * z) / 2
+  const y = (canvas.height - (top + bottom) * z) / 2
+  drawCreature(canvasDraw(ctx), model, x, y, z, seconds, true)
   if (silhouette) {
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-in'

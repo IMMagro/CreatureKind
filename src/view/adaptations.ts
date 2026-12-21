@@ -1,8 +1,8 @@
-import type { Draw } from './cells.ts'
+﻿import type { Draw } from './cells.ts'
 import { paint } from './icons.ts'
 
 export type Adaptations = {
-  aquaticity?: number
+  aquatic?: number
   camouflage?: number
   sick?: boolean
   parasite?: boolean
@@ -13,99 +13,118 @@ export type Adaptations = {
 }
 
 const colors = {
-  k: '#11192e',
-  w: '#fffae8',
-  s: '#abc1d5',
-  d: '#617391',
-  a: '#8b284d',
-  r: '#ef485b',
-  p: '#ff91b6',
-  o: '#ff923e',
-  h: '#ffef89',
-  g: '#98ea50',
-  e: '#29a166',
-  l: '#dfff81',
-  f: '#ffceff',
-  v: '#da66fb',
-  b: '#8839c2',
-  c: '#5be2ff',
+  k: '#10192e',
+  w: '#fffde6',
+  s: '#cde6ef',
+  i: '#98b2ca',
+  d: '#536682',
+  l: '#dfff80',
+  g: '#71e741',
+  e: '#138a57',
+  p: '#d883ff',
+  h: '#fff591',
+  y: '#ffcd3c',
+  o: '#ed803c',
+  r: '#ff5368',
+  a: '#b12953',
+  f: '#ff98c2',
+  t: '#ffbded',
+  m: '#a747e2',
+  u: '#672daf',
+  z: '#ff883f',
+  n: '#8d452b',
 }
 
-// Il bordo scuro separa i dettagli dalle membrane chiare e dal terreno.
 const shapes = {
   thorn: `
-  k
-  kk
+   k
+  kwk
+  kwk
  kwsk
- kwsk
-kwssdk
- kddk
-  kk`,
+ kwisk
+kwsidk
+ksiddk
+ kkkk`,
   thornLeft: `
-    k
-  kkwk
-kkwwsdk
- ksssdk
-  kkdk
-    k`,
-  thornRight: `
-  k
- kwkk
-kdswwkk
-kdsssk
- kdkk
-  k`,
+kk
+kwwkk
+ kswskk
+  kiswsk
+   kdssk
+    kdk
+     k`,
   fever: `
-  kkk
- kwclk
-kcgggekk
-klgeeglk
- kegggk
-  kkkk`,
+ z
+hy
+y
+ z
+ zz
+r
+a`,
   tickBug: `
- k kk k
-  kaak
- krrrak
-kkwhrrkk
- krrrak
- kaaak
- k kk k`,
+ k  k  k
+  krrak
+ kfrraakk
+kkrkwkark
+ kzrraak
+kkrrraak
+ kkaaaakk
+ k kkk k`,
   toxin: `
    k
-  kvk
-  kfk
- kfvbk
-kwfvvbk
-kfvvvbk
- kvbbk
+  kmk
+  kpk
+ ktpmk
+ kwpmk
+kwttmmk
+kwtpmmk
+kpppmuk
+ kmmuk
   kkk`,
   affection: `
- kk   kk
-kpwkkkppk
-kwpprrrrk
-kprrrrrak
- krrrrak
-  krrak
-   kak
-    k`,
+  kkk   kkk
+ kfffkkkfffk
+kfwfffrffrrrk
+kfwwrrrrrrrak
+kfrrrrrrrrrak
+ krrrrrrrraak
+  krrrrrraak
+   krrrraak
+    krraak
+     kaak
+      kk`,
   sprout: `
-      kk
- kk  klgk
-klgkkgek
- keggek
-  kkgk
-  khok
- kwhook
- khooak
-  kakk`,
+        kkk
+ kk    kllgk
+klgkk klgek
+kglggkgeek
+ keggegkk
+   kkggk
+   kyyok
+  kwhyyok
+  khyyook
+  kyyoonk
+   koonk
+    kkk`,
 }
 
 export const adaptationArt: Record<string, HTMLCanvasElement> = Object.fromEntries(
   Object.entries(shapes).map(([key, pattern]) => [key, paint(pattern, colors)]),
 )
 
-// Coordinate locali in pixel. Gli attributi hanno posizioni distinte così
-// un esemplare può mostrare contemporaneamente più tratti nella scheda.
+export function hasTraits(a: Adaptations) {
+  return !!(a.spines || a.sick || a.parasite || a.venom || a.courting || a.carryingSeed)
+}
+
+// La scena lascia trasparire il terreno. Nei ritratti i colori restano leggibili.
+export function camouflageDraw(draw: Draw, a: Adaptations): Draw {
+  if (!a.camouflage || a.camouflage <= 0) return draw
+  const opacity = 1 - 0.82 * Math.min(a.camouflage, 1)
+  return (key, x, y, scale, color, alpha = 1) => draw(key, x, y, scale, color, alpha * opacity)
+}
+
+// I segni si ancorano al margine delle cellule, anche su corpi asimmetrici.
+// Il ritratto usa la stessa sequenza di comandi della scena a qualunque scala.
 export function drawTraits(
   draw: Draw,
   a: Adaptations,
@@ -114,27 +133,74 @@ export function drawTraits(
   z: number,
   seconds: number,
   span: number,
+  parts?: readonly { x: number; y: number }[],
 ): void {
-  if (z < 1.6) return
+  if (!hasTraits(a)) return
   const radius = Math.max(6, span)
-  const edge = Math.round(radius * 0.72)
+  let left = -radius + 6, right = radius - 6, top = left, bottom = right
+  if (parts?.length) {
+    left = right = top = bottom = 0
+    for (const p of parts) {
+      const px = (p.x - x) / z, py = (p.y - y) / z
+      left = Math.min(left, px)
+      right = Math.max(right, px)
+      top = Math.min(top, py)
+      bottom = Math.max(bottom, py)
+    }
+  }
+
+  // Profilo superiore o inferiore della membrana nella colonna del segno.
+  const contour = (dx: number, side: -1 | 1) => {
+    let edge = -Infinity
+    if (parts)
+      for (const p of parts) {
+        const d = Math.abs((p.x - x) / z - dx)
+        if (d <= 6) edge = Math.max(edge, side * (p.y - y) / z + (d <= 3 ? 6 : d <= 5 ? 5 : 3))
+      }
+    return edge === -Infinity ? side * radius : side * edge
+  }
   const place = (key: string, dx: number, dy: number, scale = 1) =>
-    draw(key, x + dx * z, y + dy * z, scale * z)
+    draw(key, x + Math.round(dx) * z, y + Math.round(dy) * z, scale * z)
+  const dot = (dx: number, dy: number, color: number, width = 1) =>
+    draw('pixel', x + Math.round(dx) * z, y + Math.round(dy) * z, width * z, color)
+
   if (a.spines) {
-    place('thorn', 0, -radius)
-    place('thornLeft', -radius, 0)
-    place('thornRight', radius, 0)
+    const count = Math.min(4, 2 + Math.floor((right - left) / 6))
+    for (let i = 0; i < count; i++) {
+      const dx = left - 3 + (i * (right - left + 6)) / (count - 1)
+      const lean = i < count / 2
+      place(lean ? 'thornLeft' : 'thorn', dx - (lean ? 2 : 0), contour(dx, -1) - 2)
+    }
   }
+  const frame = Math.floor(seconds * 5)
   if (a.sick) {
-    const rise = Math.floor((seconds * 4) % 5)
-    place('fever', -edge, -edge, 0.85)
-    place('fever', -edge - 3, -edge - 3 - rise, 0.5 - rise * 0.06)
+    const y0 = top - (a.spines ? 16 : 11)
+    for (let i = 0; i < 3; i++)
+      place('fever', left - 5 + i * 5, y0 - ((frame + i * 2) % 4))
+    dot(left - 4, contour(left - 4, -1), 0xff883f, 2)
+    dot(left - 5, contour(left - 4, -1) + 1, 0xffef89)
   }
-  if (a.parasite) place('tickBug', edge, edge + Math.round(Math.sin(seconds * 6)), 0.85)
-  if (a.venom) place('toxin', 0, radius + Math.floor((seconds * 3) % 3), 0.9)
   if (a.courting) {
-    const beat = Math.sin(seconds * 5)
-    place('affection', edge + 2, -edge - 3 - Math.round(beat), beat > 0.55 ? 1 : 0.85)
+    const dx = right + (a.sick ? 9 : 5)
+    const dy = top - (a.spines ? 15 : 10) - (frame % 4 === 1 ? 1 : 0)
+    place('affection', dx, dy)
+    dot(dx - 8, dy, 0xff98c2)
+    dot(dx + 5, dy + 7, 0xff98c2)
   }
-  if (a.carryingSeed) place('sprout', -edge, edge, 0.9)
+  if (a.carryingSeed) {
+    const dx = left - 4
+    place('sprout', dx, contour(dx, 1) + 1)
+  }
+  if (a.parasite) {
+    const dx = right + 4
+    place('tickBug', dx, contour(dx, 1) + (frame % 5 === 1 ? 1 : 0))
+  }
+  if (a.venom) {
+    const dx = a.parasite ? (left + right) / 2 : right + 2
+    const dy = a.parasite || a.carryingSeed ? bottom + 12 : contour(dx, 1) + 3
+    place('toxin', dx, dy)
+    const drip = dy + 6 + (frame % 4)
+    dot(dx, drip, 0xa747e2, 2)
+    dot(dx - 1, drip - 1, 0xffbded)
+  }
 }
