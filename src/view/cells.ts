@@ -1,5 +1,6 @@
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
+import { limbsOf } from '../engine/body.ts'
 import { paint } from './icons.ts'
 import { adaptationArt, camouflageDraw, drawTraits, hasTraits, type Adaptations } from './adaptations.ts'
 
@@ -371,16 +372,12 @@ export function drawCreature(
   z: number,
   seconds: number,
   portrait = false,
-  wet = false,
   moving = true,
 ) {
   const { mood = 'Calma', id = 1, angle = 0 } = c
   const sleeping = mood === 'Dorme'
   const look = lifeLook(c)
-  // Adattamento all'ambiente delle cellule motorie: pinna per le acquatiche, zampe
-  // per le terrestri; le anfibie cambiano secondo dove si trovano.
-  const aquatic = (c as { aquatic?: number }).aquatic
-  const limb = aquatic !== undefined && (aquatic > 0.6 || (aquatic >= 0.4 && wet)) ? 'fin' : 'legs'
+  const limbs = limbsOf(c.cells, (c as { aquatic?: number }).aquatic)
   const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
@@ -401,9 +398,10 @@ export function drawCreature(
     return { key, x: x + Math.round(u * cos - v * sin) * z, y: y + Math.round(v * cos + u * sin) * z }
   })
   // Una membrana colorata lega le cellule. La coda pulsa durante il moto.
-  for (const p of parts) {
+  for (const [i, p] of parts.entries()) {
     draw('outline', p.x, p.y + 2 * z, z, 0x07121b, 0.46)
-    if (p.key !== 'motor') continue
+    const limb = limbs[i]
+    if (!limb) continue
     const facing = Math.round(angle * 4 / Math.PI) & 7
     const pose = moving && !sleeping ? Math.floor(seconds * 12 * look.rate + id) & 7 : 8
     draw(limb + facing + pose, p.x, p.y, z, look.tint)

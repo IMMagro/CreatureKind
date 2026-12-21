@@ -89,6 +89,9 @@ type State = {
   cost: number
   speed: number
   sight: number
+  // Direzione di ogni occhio rispetto al muso e rotazione dovuta alle spinte fuori asse.
+  eyes: number[]
+  spin: number
   guts: number
   matureAt: number
   digestUntil: number
@@ -139,10 +142,12 @@ export function stage(fraction: number) {
 function traits(cells: Cell[]) {
   const counts: State['counts'] = {}
   for (const { type } of cells) counts[type] = (counts[type] ?? 0) + 1
-  const { range, thrust } = anatomy(cells)
+  const { range, thrust, eyes, spin } = anatomy(cells)
   return {
     counts,
     sight: range,
+    eyes,
+    spin,
     guts: counts.gut ?? 0,
     speed:
       (E.speed * Math.sqrt((thrust * 6) / cells.length) * (counts.meat && !counts.gut ? E.huntingSpeed : 1)) /
@@ -829,6 +834,7 @@ export class Simulation {
           this.animalGrid,
           input,
           (id) => mind.recognizes(id),
+          s.eyes,
           mind.tastes?.length ? (color) => mind.aversion(color) : undefined,
         ) as Animal | undefined)
       : undefined
@@ -1034,6 +1040,8 @@ export class Simulation {
     if ((this.tick + c.id) % E.thinkEvery === 0) this.separate(c, before)
     if (!fear && !s.sleeping) c.angle += (brain.turn * E.turnSpeed) / HZ
     const step = (speed * E.terrainSpeed[biome] * swim(biome, aquatic)) / HZ
+    // Spinte sbilanciate: il corpo gira da sé in proporzione a quanto avanza.
+    if (step && s.spin) c.angle += (E.torqueTurn * s.spin * step) / s.speed
     c.x = wrap(c.x + s.pushX + step * Math.cos(c.angle), W)
     c.y = wrap(c.y + s.pushY + step * Math.sin(c.angle), H)
     if (before !== sector(c)) {
@@ -1252,6 +1260,11 @@ export class Simulation {
       animal.stage ??= 'Adulta'
       animal.maxAge ??= internal.life
       internal.upkeep ??= 0
+      // Mondi salvati prima della fisica del corpo: occhi orientati e rotazione si ricavano dal corpo.
+      if (!internal.eyes) {
+        const { eyes, spin } = anatomy(animal.cells)
+        Object.assign(internal, { eyes, spin })
+      }
       if (internal.seedAt) animal.carryingSeed = true
       animal[state] = internal
       return animal
