@@ -7,7 +7,8 @@ import { Decoder, Encoder } from '../src/delta.ts'
 
 test('chi mangia una pianta può portarne il seme e lasciarlo dove arriva', () => {
   const map = new Terrain(42)
-  let sim = new Simulation(map, 'primordial')
+  // Leggi 2: i fondatori mangiano alghe fin dall'inizio (con le leggi 3 lo stomaco arriva solo per mutazione).
+  let sim = new Simulation(map, 'primordial', 2)
   const since = new Map<number, { tick: number; x: number; y: number }>()
   const durations: number[] = []
   let far = 0,
@@ -34,14 +35,19 @@ test('chi mangia una pianta può portarne il seme e lasciarlo dove arriva', () =
   const saved = structuredClone(sim.exportState())
   for (const { animal } of saved.creatures) delete animal.carryingSeed
   sim = Simulation.restore(map, saved)
-  assert.deepEqual(sim.creatures.filter((c) => c.carryingSeed).map((c) => c.id), carrying)
+  assert.deepEqual(
+    sim.creatures.filter((c) => c.carryingSeed).map((c) => c.id),
+    carrying,
+  )
   // Con pochi fondatori servono alcuni minuti per vedere abbastanza semi.
   for (let i = 0; i < 600 * HZ && durations.length <= 20; i++) step()
   assert.ok(durations.length > 20)
   // Un secondo pasto può rinnovare l'attesa, mai accorciarla.
   assert.ok(Math.min(...durations) >= E.seedDelay * HZ - 1, String(Math.min(...durations)))
   assert.ok(far > durations.length / 4, `${far} su ${durations.length}`)
-  console.log(`portatrici insieme: al massimo ${peak} su ${sim.creatures.length}; semi lasciati ${durations.length}, lontano ${far}`)
+  console.log(
+    `portatrici insieme: al massimo ${peak} su ${sim.creatures.length}; semi lasciati ${durations.length}, lontano ${far}`,
+  )
 })
 
 test('il seme compare e sparisce anche per chi guarda dal server', () => {

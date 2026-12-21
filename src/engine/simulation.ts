@@ -3,12 +3,14 @@ import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { Soil, SOIL, SOIL_COLS } from './soil.ts'
+import { Nutrients, NUTRIENT, NUTRIENT_COLS, type NutrientFlows } from './nutrients.ts'
 import { Climate, epoch, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growBody, deform, contactImpulse, type Motion } from './soft.ts'
 import {
   cartesian,
+  exposure,
   homologous,
   growthOrder,
   anatomy,
@@ -104,6 +106,8 @@ type State = {
   life: number
   // Spesa extra di metabolismo dovuta alla longevità (negativa se vive poco).
   upkeep: number
+  // Superficie esposta all'acqua del corpo espresso a riposo (unità del corpo). Assente nei salvataggi più vecchi.
+  surface?: number
   cost: number
   speed: number
   sight: number
@@ -167,6 +171,7 @@ function traits(cells: Cell[]) {
     eyes,
     spin,
     guts: counts.gut ?? 0,
+    surface: exposure(cells),
     speed:
       (E.speed * Math.sqrt((thrust * 6) / cells.length) * (counts.meat && !counts.gut ? E.huntingSpeed : 1)) /
       (1 + (counts.armor ?? 0) * E.armorDrag),
@@ -247,6 +252,11 @@ export class Simulation {
   hybrids = 0
   climate: Point | null = null
   soil: Soil
+  /** Nutrienti disciolti nell'acqua: vivi solo dalle leggi 3, altrimenti restano a zero. */
+  nutrients: Nutrients
+  /** Contatori diagnostici del bilancio (non salvati): energia entrata con le alghe nuove, spesa dal
+   * metabolismo e persa come calore dalle carcasse che si decompongono senza sciogliersi nell'acqua. */
+  ledger = { grown: 0, metabolized: 0, rotted: 0 }
   // Clima per zone (diverso dallo strumento "Clima" del giocatore, che è climate).
   weather: Climate
   // Semi trasportati dagli erbivori: germogliano dove vengono lasciati.
@@ -281,24 +291,29 @@ export class Simulation {
   /** Il mondo è nato da forme semplici: i corpi piccoli mutano più in fretta. I salvataggi precedenti no. */
   primordial = false
   /** Versione delle leggi con cui è nato il mondo: chi è già salvato tiene le sue. Dalla 2 ci sono veleno e disgusto,
-   * mutazione ereditabile, zone energetiche, cicli lunghi, acqua e terra senza soglie. */
+   * mutazione ereditabile, zone energetiche, cicli lunghi, acqua e terra senza soglie. Dalla 3 ci sono i nutrienti
+   * disciolti: i fondatori nascono senza stomaco e assorbono dall'acqua attraverso la superficie esposta. */
   laws = 1
 
   /** Quante piante può ancora accogliere ogni zona energetica: si ricalcola una volta al secondo. */
   private vacancy: number[] = []
 
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature') {
+  /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
+   * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 3) {
     this.map = map
     this.soil = new Soil(map)
+    this.nutrients = new Nutrients(map)
     this.weather = new Climate(map)
     this.random = rng(map.seed ^ 0x99acdd)
     if (start === 'empty') return
     this.primordial = start === 'primordial'
-    if (this.primordial) this.laws = 2
+    if (this.primordial) this.laws = Math.max(2, laws)
+    if (this.laws >= 3) this.nutrients.fill(E.nutrientInitial)
     // I mondi già evoluti non consumano questo numero casuale: restano identici a prima.
     const side = this.primordial && this.random() < 0.5 ? 1 : -1
     for (let i = 0; this.primordial && i < E.primordialLineages; i++) {
-      const cells = primordial(i, i < E.primordialLineages / 2 ? side : -side)
+      const cells = primordial(i, i < E.primordialLineages / 2 ? side : -side, this.laws >= 3)
       this.family(cells).aquatic = E.primordialAquatic[i % E.primordialAquatic.length]
     }
     for (let i = 0; !this.primordial && i < E.lineages; i++) {
@@ -600,6 +615,7 @@ export class Simulation {
 
   private addAlga(position: Point) {
     const alga = { ...position, index: this.food.length, born: this.tick }
+    this.ledger.grown += E.algaeEnergy
     this.food.push(alga)
     this.foodGrid.add(alga)
   }
@@ -614,6 +630,15 @@ export class Simulation {
       used[region(egg)] += c.energy + E.cellEnergy * c.genome.length
     }
     for (const r of this.remains) used[region(r)] += r.energy
+    const field = this.nutrients.amount
+    for (let i = 0; i < field.length; i++)
+      if (field[i])
+        used[
+          region({
+            x: ((i % NUTRIENT_COLS) + 0.5) * NUTRIENT,
+            y: (Math.floor(i / NUTRIENT_COLS) + 0.5) * NUTRIENT,
+          })
+        ] += field[i]
     const plants = new Array<number>(count).fill(0)
     for (const f of this.food) plants[region(f)]++
     this.vacancy = used.map(
@@ -699,6 +724,20 @@ export class Simulation {
       c.reserve + Math.max(0, available - 100),
     )
     c.energy = Math.min(100, available)
+  }
+  // Osmotrofia (leggi 3): attraverso la superficie esposta passa, al secondo, nutrientUptake × superficie ×
+  // quantità disciolta nella casella. Ciò che entra esce esattamente dal campo; senza posto nel corpo non entra.
+  private osmosis(c: Animal) {
+    const s = c[state]
+    s.surface ??= exposure(c.genome.slice(0, c.cells.length))
+    const room = 100 - c.energy + (s.counts.reserve ?? 0) * E.reserveCapacity - c.reserve
+    if (room <= 0) return
+    const i = this.nutrients.index(c.x, c.y)
+    const want = (E.nutrientUptake * s.surface * c.growth * this.nutrients.amount[i]) / HZ
+    const got = this.nutrients.take(i, Math.min(want, room))
+    const into = Math.max(0, Math.min(got, 100 - c.energy))
+    c.energy += into
+    c.reserve += got - into
   }
   // Il male di un pasto: il veleno agisce nei secondi dopo, ma chi ha un cervello collega subito il male alla preda.
   private suffer(c: Animal, prey: { toxin?: number; color: number }, amount: number, wound = 0) {
@@ -995,6 +1034,7 @@ export class Simulation {
     // Le acquatiche si idratano nuotando; le altre si fermano a bere in acqua bassa.
     // Dalle leggi 2 tutte assorbono acqua, quanto permette il gene: chi ne assorbe abbastanza non deve fermarsi.
     const soak = !free && wet && aquatic >= 0.5
+    if (wet && this.laws >= 3) this.osmosis(c)
     if (free && wet)
       c.hydration = Math.min(100, c.hydration + (E.drinkPerSecond * aquatic ** E.soakPower) / HZ)
     const drink = biome === 1 && !soak && c.hydration < E.drinkBelow && !fear
@@ -1069,13 +1109,15 @@ export class Simulation {
     const insulation = 1 + 0.5 * (s.counts.reserve ?? 0) + 0.05 * c.cells.length
     const heat = Math.max(0, zone.temperature - E.heatAbove)
     c.hydration -= (E.heatThirst * heat) / HZ
-    c.energy -=
+    const burned =
       ((E.coldCost * chill) / insulation +
         s.cost +
         s.upkeep +
         (s.counts.meat && !s.guts ? E.huntMetabolism : 0) +
         (E.movementCost * speed) / E.speed) /
       HZ
+    c.energy -= burned
+    this.ledger.metabolized += burned
     if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
     this.assess(c)
     // Sfalsare il pensiero riduce il carico per tick senza alterare la fisica.
@@ -1142,7 +1184,13 @@ export class Simulation {
     for (let i = this.remains.length - 1; i >= 0; i--) {
       const r = this.remains[i]
       const fraction = 1 - (this.tick - r.born) / (E.decaySeconds * HZ)
+      const before = r.energy
       r.energy = r.initial * Math.max(0, fraction)
+      // Dalle leggi 3 parte di ciò che la carcassa perde si scioglie nell'acqua; il resto è calore.
+      const lost = Math.max(0, before - r.energy)
+      const solute = this.laws >= 3 ? this.nutrients.add(r.x, r.y, lost * E.decayDissolve) : 0
+      this.nutrients.flows.dissolved += solute
+      this.ledger.rotted += lost - solute
       if (fraction <= 0 || r.energy <= 0) {
         // La carcassa decomposta concima il terreno in proporzione alla sua massa.
         this.soil.change(r.x, r.y, E.manure * r.initial)
@@ -1166,6 +1214,7 @@ export class Simulation {
     }
     if (this.tick % HZ === 0) {
       this.soil.recover(E.soilRecovery)
+      if (this.laws >= 3) this.dissolved()
       this.weather.update(
         this.tick,
         this.random,
@@ -1194,8 +1243,32 @@ export class Simulation {
         const c = this.young.get(egg.id)!
         return sum + c.energy + E.cellEnergy * c.genome.length
       }, 0) +
-      this.remains.reduce((sum, r) => sum + r.energy, 0)
+      this.remains.reduce((sum, r) => sum + r.energy, 0) +
+      this.nutrients.total()
     )
+  }
+  /** Un secondo di vita del campo disciolto: essudati delle alghe in acqua (la fonte esterna, come la luce per
+   * le alghe stesse), degradazione batterica e diffusione. Gli essudati non superano mai energyBudget. */
+  private dissolved() {
+    const each = E.nutrientExudation * (E.minGrowth + light(this.tick) * E.sunBonus)
+    let room = E.energyBudget - this.storedEnergy() - this.food.length * E.algaeEnergy
+    for (const f of this.food) {
+      if (room < each) break
+      const added = this.nutrients.add(f.x, f.y, each)
+      this.nutrients.flows.exuded += added
+      room -= added
+    }
+    this.nutrients.decay(E.nutrientLoss)
+    this.nutrients.diffuse(E.nutrientDiffusion)
+  }
+  /** Aggancio per escrementi e altri scarti: scioglie `amount` di energia nell'acqua in (x, y) e restituisce quanto
+   * si è disciolto, 0 sulla terra asciutta o nei mondi nati prima delle leggi 3. Chi chiama ha già tolto quell'energia
+   * da dove stava e decide lui del resto (per esempio lasciarlo sul terreno). */
+  dissolve(x: number, y: number, amount: number) {
+    if (this.laws < 3) return 0
+    const added = this.nutrients.add(x, y, amount)
+    this.nutrients.flows.excreted += added
+    return added
   }
   private capacity(extra = 0) {
     const reserves = this.storedEnergy() + extra
@@ -1280,6 +1353,12 @@ export class Simulation {
       signalOrder: this.signalGrid.ordered(),
       randomState: this.random.getState(),
       soil: this.soil.fertility,
+      ...(this.laws >= 3 && {
+        nutrients: { amount: this.nutrients.amount, flows: this.nutrients.flows } as {
+          amount: Float64Array
+          flows: NutrientFlows
+        },
+      }),
       weather: { zones: this.weather.zones, storms: this.weather.storms },
       dropped: this.dropped,
       // Ritmo della biologia con cui è stato creato il mondo (terrario o mondo aperto).
@@ -1309,6 +1388,7 @@ export class Simulation {
       pace: _,
       soil,
       weather,
+      nutrients,
       ...rest
     } = data
     Object.assign(sim, rest)
@@ -1326,6 +1406,11 @@ export class Simulation {
     // I mondi salvati prima dell’inizio primordiale tengono le loro regole di mutazione.
     sim.primordial ??= false
     sim.laws = data.laws ?? 1
+    // Un mondo delle leggi 3 salvato senza il campo riparte dal campo iniziale.
+    if (nutrients) {
+      sim.nutrients.amount.set(nutrients.amount)
+      sim.nutrients.flows = { ...sim.nutrients.flows, ...nutrients.flows }
+    } else if (sim.laws >= 3) sim.nutrients.fill(E.nutrientInitial)
     sim.vacancy ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
       Simulation.restoreBody(animal, internal)
