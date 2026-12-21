@@ -1,0 +1,185 @@
+/* Scheda della creatura */
+#inspect h2,
+#inspect .identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#inspect h2 {
+  padding-bottom: 12px;
+  margin-bottom: 10px;
+  border-bottom: 2px solid #35495e;
+  font-size: 32px;
+}
+#inspect .identity {
+  justify-content: space-between;
+}
+#inspect #latin {
+  font: italic 750 19px/1.2 'Nunito Sans Variable', sans-serif;
+  overflow-wrap: anywhere;
+}
+#inspect #number,
+#inspect .pair b,
+#inspect label b {
+  font: 400 21px/1.1 'Jersey 10', monospace;
+}
+#inspect #number {
+  color: var(--muted);
+}
+#inspect .portrait:has(#portrait) {
+  position: relative;
+  min-height: 136px;
+  justify-content: center;
+  padding: 18px 0 0;
+  background: radial-gradient(circle, #253f55 1px, transparent 1.5px) 0 0 / 15px 15px, #102031;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+}
+#inspect #portrait {
+  width: 140px;
+  max-width: 90%;
+}
+#inspect #mood {
+  position: absolute;
+  right: 6px;
+  top: 5px;
+  background: #193644;
+  color: var(--mint);
+  padding: 2px 6px;
+  font-size: 12px;
+}
+#inspect #mood.fleeing {
+  color: #ffaba3;
+  background: #4a2d3e;
+}
+#inspect > .pair {
+  flex-wrap: wrap;
+  margin-block: 7px;
+  line-height: 1.2;
+}
+#inspect #stage {
+  color: var(--mint);
+}
+#inspect #life {
+  overflow: visible;
+  margin: 3px 0 12px;
+}
+#inspect #lifeBar {
+  position: relative;
+}
+#inspect #lifeBar::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -1px;
+  height: 16px;
+  width: 3px;
+  background: #f7fff0;
+  z-index: 1;
+}
+#inspect #tags span {
+  border-radius: 2px;
+  padding: 4px 7px;
+  font-size: 19px;
+}
+#inspect #health {
+  color: #ff9890;
+}
+#inspect #energy {
+  color: #b7ee85;
+}
+#inspect #water {
+  color: #8bdafa;
+}
+#inspect .buttons > button {
+  min-height: 41px;
+  border-radius: 3px;
+}
+#inspect .buttons #study {
+  border: 2px solid #516982;
+}
+#inspect #kin {
+  margin-top: 16px;
+  padding-top: 1px;
+  border-top: 2px solid #35495e;
+}
+#inspect #kin > small {
+  margin: 8px 0;
+  font-size: 13px;
+}
+#inspect #tree path {
+  stroke: #668899;
+}
+#inspect #kin #tree .node {
+  flex-direction: column;
+  gap: 0;
+  width: min(60px, 23%);
+  height: 60px;
+  translate: -50% 0;
+  border: 2px solid #496478;
+  border-radius: 3px;
+  background: #102031;
+}
+#inspect #tree button.node small {
+  display: block;
+  position: static;
+  margin: 0;
+  translate: none;
+  color: #edf4ee;
+  font-size: 17px;
+  line-height: 1;
+}
+#inspect #tree button.node .long-id {
+  font-size: 14px;
+}
+#inspect #kin #tree .node.root {
+  border-color: var(--mint);
+  background: #204844;
+  box-shadow: none;
+}
+#inspect #kin #tree .node.root small {
+  color: var(--mint);
+}
+#inspect #kin #tree [data-state='dead'] {
+  border-style: dashed;
+}
+#inspect #kin #tree [data-state='caught'] {
+  border-color: #ffdc72;
+  border-style: double;
+  border-width: 4px;
+}
+#inspect #kin #tree [data-state='unknown'] {
+  border-style: dotted;
+}
+#inspect #kin #tree .node:hover:not(:disabled),
+#inspect #kin #tree .node:focus-visible {
+  border-color: var(--species);
+  background: #294359;
+}
+#inspect #treeCard {
+  margin-top: 0;
+  padding: 11px;
+  border-radius: 0;
+  border-left: 4px solid var(--mint);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#inspect #treeCard b {
+  font-size: 25px;
+}
+#inspect #treeCard em {
+  margin: 3px 0 6px;
+  font: italic 750 17px/1.2 'Nunito Sans Variable', sans-serif;
+  color: var(--mint);
+}
+#inspect #treeCard em::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: var(--species);
+  margin-right: 7px;
+}
+#inspect #treeCard .fate {
+  font-size: 13px;
+}

@@ -8,8 +8,8 @@ import { duration } from './inspector.ts'
 const box = document.getElementById('tree')!
 const card = document.getElementById('treeCard')!
 const NS = 'http://www.w3.org/2000/svg'
-const ROW = 76,
-  SIZE = 46,
+const ROW = 84,
+  SIZE = 60,
   DEPTH = 2
 const day = (tick: number) => 'giorno ' + (1 + Math.floor(tick / (HZ * DAY)))
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0')
@@ -25,10 +25,17 @@ export function onTree(pick: (id: number) => void, open: (id: number) => void) {
 
 export function drawTree(root: number, nodes: Ancestor[], selected: number, tick: number) {
   const signature = JSON.stringify([root, selected, nodes.map((n) => [n.id, n.died, n.caught, n.species])])
-  if (signature === key) return
+  if (signature === key) {
+    // Solo l'età di un antenato vivo cambia a ogni aggiornamento.
+    const active = nodes.find((a) => a.id === root)
+    if (!card.hidden && active && !active.caught && active.died === undefined)
+      card.querySelector('.fate')!.textContent = 'Ancora viva · ' + duration((tick - active.born) / HZ)
+    return
+  }
   key = signature
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  const width = box.clientWidth || 266
+  // Ascisse percentuali condivise tra SVG e nodi anche con il pannello chiuso.
+  const width = 100
   const placed: Placed[] = []
   // Ogni nodo occupa la sua fetta di larghezza; due genitori se la dividono.
   const place = (id: number, a: number, b: number, level: number, child?: Placed) => {
@@ -48,11 +55,14 @@ export function drawTree(root: number, nodes: Ancestor[], selected: number, tick
   const top = (p: Placed) => height - (p.level + 1) * ROW + 4
   const svg = document.createElementNS(NS, 'svg')
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
-  svg.setAttribute('width', String(width))
+  svg.setAttribute('preserveAspectRatio', 'none')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('width', '100%')
   svg.setAttribute('height', String(height))
   const line = (d: string, dashed = false) => {
     const path = document.createElementNS(NS, 'path')
     path.setAttribute('d', d)
+    path.setAttribute('vector-effect', 'non-scaling-stroke')
     if (dashed) path.setAttribute('stroke-dasharray', '2 3')
     svg.append(path)
   }
@@ -60,16 +70,17 @@ export function drawTree(root: number, nodes: Ancestor[], selected: number, tick
   for (const p of placed) {
     const y = top(p)
     if (p.child) {
-      const mid = Math.round(top(p.child) - (ROW - SIZE - 14) / 2 - 3)
-      line(`M${Math.round(p.child.x)} ${top(p.child)}V${mid}H${Math.round(p.x)}V${y + SIZE}`)
+      const mid = top(p.child) - (ROW - SIZE) / 2
+      line(`M${p.child.x} ${top(p.child)}V${mid}H${p.x}V${y + SIZE}`)
     }
-    if (p.more) line(`M${Math.round(p.x)} ${y}V${y - 12}`, true)
+    if (p.more) line(`M${p.x} ${y}V${y - 12}`, true)
     const button = document.createElement('button')
     button.className = 'node'
-    button.style.left = Math.round(p.x - SIZE / 2) + 'px'
+    button.style.left = p.x + '%'
     button.style.top = y + 'px'
     const label = document.createElement('small')
     label.textContent = '#' + p.id
+    if (p.id >= 100000) label.className = 'long-id'
     if (p.node) {
       const canvas = document.createElement('canvas')
       canvas.width = 80
@@ -99,7 +110,11 @@ export function drawTree(root: number, nodes: Ancestor[], selected: number, tick
       button.disabled = true
       button.title = 'Antenato troppo lontano: non è più nel registro'
     }
-    if (p.id === root) button.classList.add('root')
+    button.setAttribute('aria-label', label.textContent + ' · ' + button.title)
+    if (p.id === root) {
+      button.classList.add('root')
+      button.setAttribute('aria-current', 'true')
+    }
     if (p.id === selected) button.classList.add('selected')
     button.append(label)
     buttons.push(button)
@@ -122,14 +137,16 @@ export function drawTree(root: number, nodes: Ancestor[], selected: number, tick
   title.textContent = 'Antenato #' + a.id
   const latin = document.createElement('em')
   latin.textContent = a.species
-  latin.style.color = hex(a.color)
+  card.style.setProperty('--species', hex(a.color))
   const info = document.createElement('span')
   info.textContent = `Nata il ${day(a.born)} · generazione ${a.generation} · ${a.cells.length} cellule`
   const fate = document.createElement('span')
+  fate.className = 'fate'
   fate.textContent = status
   const actions = document.createElement('div')
   const back = document.createElement('button')
   back.textContent = 'Torna a #' + selected
+  if (gone || a.caught) back.className = 'action'
   back.onclick = () => handlers.pick(selected)
   actions.append(back)
   if (!gone && !a.caught) {

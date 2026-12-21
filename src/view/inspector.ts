@@ -28,7 +28,7 @@ function tags(c: Creature) {
     list.push(['long', 'Longeva', 'Gene della longevità alto: vive più a lungo, ma consuma di più'])
   else if (c.longevity < 0.8)
     list.push(['short', 'Breve', 'Gene della longevità basso: vita corta e metabolismo leggero'])
-  const aquatic = (c as Creature & { aquatic?: number }).aquatic
+  const aquatic = c.aquatic
   if (aquatic !== undefined)
     list.push(
       aquatic > 0.6
@@ -37,7 +37,7 @@ function tags(c: Creature) {
           ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda annega']
           : ['both', 'Anfibia', 'Se la cava sia in acqua sia sulla terra'],
     )
-  if ((c as Creature & { hybrid?: boolean }).hybrid)
+  if (c.hybrid)
     list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])
   const key = list.map((t) => t[0]).join()
   if (key === lastTags) return
@@ -150,7 +150,7 @@ function mind(a: Activity) {
 }
 
 export function inspect(c: Creature, s: Snapshot, known: boolean, following: boolean, rays: boolean) {
-  const key = c.id + '-' + c.cells.length
+  const key = c.id + '-' + c.cells.length + '-' + c.species
   if (key !== lastBody) {
     lastBody = key
     const types = new Set(c.cells.map((c) => c.type))
@@ -180,15 +180,20 @@ export function inspect(c: Creature, s: Snapshot, known: boolean, following: boo
   get('sight').classList.toggle('on', rays)
   write('study', known ? 'Scheda' : 'Cataloga')
   write('follow', following ? 'Lascia' : 'Segui')
-  write('age', duration(c.age) + ' · ' + c.stage.toLowerCase())
-  const life = Math.min(1, c.age / c.maxAge)
+  write('age', duration(c.age))
+  write('stage', c.stage)
+  const life = Math.max(0, Math.min(1, c.age / c.maxAge))
   const bar = get('lifeBar')
   bar.style.width = (life * 100).toFixed(1) + '%'
   if (bar.dataset.stage !== c.stage) {
     bar.dataset.stage = c.stage
-    get('life').setAttribute('aria-label', 'Vita trascorsa, stadio: ' + c.stage.toLowerCase())
+    lifeTrack.dataset.stage = c.stage
   }
-  get('life').title = Math.round(life * 100) + '% della vita · attesa ' + duration(c.maxAge)
+  const description = c.stage + ' · ' + percent(life * 100) + ' della vita attesa (' + duration(c.maxAge) + ')'
+  if (lifeTrack.title !== description) {
+    lifeTrack.title = description
+    lifeTrack.setAttribute('aria-label', description)
+  }
   tags(c)
   write('mood', c.mood)
   for (const [id, value] of [

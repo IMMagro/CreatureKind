@@ -86,10 +86,10 @@
     <aside class="panel" hidden>
       <button id="close" title="Chiudi (Esc)" aria-label="Chiudi"><i data-icon="close"></i></button>
       <section id="inspect" hidden>
-        <h2>Creatura <span id="number"></span></h2>
-        <h3 id="latin"></h3>
+        <h2><i data-icon="population"></i>Creatura</h2>
+        <div class="identity"><h3 id="latin"></h3><span id="number"></span></div>
         <div class="portrait"><canvas id="portrait" width="160" height="128"></canvas><b id="mood"></b></div>
-        <div class="pair">Età <b id="age"></b></div>
+        <div class="pair"><span>Età <b id="age"></b></span><b id="stage"></b></div>
         <div class="life" id="life" role="img"><div id="lifeBar"></div></div>
         <div class="tags" id="tags"></div>
         <div class="pair">
@@ -129,11 +129,9 @@
         <div id="cells"></div>
         <details id="kin" open>
           <summary>Albero genealogico</summary>
-          <div id="tree"></div>
-          <div id="treeCard" hidden></div>
-          <small
-            >In basso l’individuo, sopra genitori e nonni. Clicca un antenato per risalire il ramo.</small
-          >
+          <small>Seleziona un antenato per risalire al suo ramo. I nonni sono in alto.</small>
+          <div id="tree" role="group" aria-label="Famiglia"></div>
+          <div id="treeCard" aria-live="polite" hidden></div>
         </details>
         <details id="nervous" open>
           <summary>Attività cerebrale</summary>
