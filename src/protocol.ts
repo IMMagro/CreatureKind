@@ -3,6 +3,7 @@ import type { Catalog } from './catalog.ts'
 import type { Point } from './engine/terrain.ts'
 import type { Captive, Kind, Player, Refusal } from './player.ts'
 import type { Ancestor } from './lineage.ts'
+import type { Supply } from './habitat.ts'
 import type { Storm, Zone } from './engine/climate.ts'
 export type Speed = 0 | 1 | 2 | 10
 export type Tool = 'observe' | 'net'
@@ -13,6 +14,7 @@ export type Command =
   | { speed: Speed }
   | { net: Kind; id: number }
   | { release: number; x: number; y: number }
+  | { refill: Supply }
   | { tree: number }
   | { focus: number }
   | { study: string; id: number; observer: string }

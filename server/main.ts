@@ -5,6 +5,7 @@ import { HZ } from '../src/engine/config.ts'
 import { discover } from '../src/catalog.ts'
 import { Encoder } from '../src/delta.ts'
 import { family } from '../src/lineage.ts'
+import { freed, refusal as denied, type Supply } from '../src/habitat.ts'
 import { captive as describe, left, refusal, refusals, rules, type Captive, type Kind } from '../src/player.ts'
 import type { Captured, Creature, Egg } from '../src/engine/simulation.ts'
 import { Archive } from './archive.ts'
@@ -75,8 +76,20 @@ export async function start(
     const { creature, egg } = c.source as Captured & { egg?: Egg }
     return { ...c, source: { creature, egg } }
   }
+  // La serra segue il tempo reale: si aggiorna quando qualcuno la guarda e, comunque, ogni dieci minuti.
+  function tend(player: number, ask: { visit?: boolean; supply?: Supply } = {}) {
+    if (host.behind()) return
+    const done = players.tend(player, host.epoch, sim.tick, Date.now(), ask)
+    if (done.buried) {
+      host.perform(done.buried.move)
+      host.applied = done.buried.id
+    }
+    return done
+  }
   const wallet = (c: Client, now = Date.now()) => {
     if (!c.player) return
+    if (tend(c.player.id, { visit: true })?.reward)
+      send(c, { notice: `Bentornato: ${rules.visit} crediti per la visita di oggi.` })
     const p = players.state(c.player.id)
     // Le catture di oggi sono già calcolate con il giorno del server.
     const used = rules.daily - left(p, now)
@@ -113,9 +126,10 @@ export async function start(
       wallet(c)
       return
     }
-    if (!('study' in m || 'capture' in m || 'captureEgg' in m || 'release' in m)) return
+    if (!('study' in m || 'capture' in m || 'captureEgg' in m || 'release' in m || 'refill' in m)) return
     if (!c.player) return reply(c, 'login', false, 'Prima entra con il tuo nome da naturalista.')
     if ('study' in m) study(c, c.player, m.study)
+    else if ('refill' in m) supply(c, c.player, m.refill)
     else if ('release' in m) release(c, c.player, m.release, m.x, m.y)
     else if ('capture' in m) capture(c, c.player, 'creature', m.capture)
     else capture(c, c.player, 'egg', m.captureEgg)
@@ -164,15 +178,27 @@ export async function start(
     wallet(c)
   }
 
+  function supply(c: Client, player: Account, kind: unknown) {
+    if (kind !== 'water' && kind !== 'food') return
+    const done = tend(player.id, { supply: kind })
+    const reason = !done ? 'Il mondo si sta riallineando: riprova tra poco.' : done.refused && denied[done.refused]
+    reply(c, 'refill', !reason, reason || '')
+    wallet(c)
+  }
+
   function release(c: Client, player: Account, id: number, x: number, y: number) {
     const no = (reason: string) => reply(c, 'release', false, reason, { id })
     if (host.behind()) return no('Il mondo si sta riallineando: riprova tra poco.')
     if (!Number.isFinite(x) || !Number.isFinite(y) || !visible(c, { x, y })) return no('Puoi liberarla solo dove stai guardando.')
+    tend(player.id)
     const guest = players.state(player.id).terrarium.find((k) => k.id === id)
-    if (!guest) return no('Non è nel tuo terrario.')
+    if (!guest) {
+      wallet(c)
+      return no('Non è più nel tuo terrario.')
+    }
     const { kind, species } = guest
     const verb = kind === 'egg' ? ' ha rimesso nel mondo un uovo di ' : ' ha liberato nel mondo un esemplare di '
-    const put = { at: guest.caught, ...(guest.source as Captured), kind }
+    const put = freed(guest)
     const move: Move = { put, x, y, text: player.name + verb + species + '.' }
     if (!host.perform(move)) return no('Qui il mondo non ha spazio o energia per accoglierla. Riprova più tardi.')
     settle(() => players.take(player.id, id, host.epoch, sim.tick, move))
@@ -267,6 +293,10 @@ export async function start(
       chronicle.logged = false
       for (const c of clients) send(c, { journal: chronicle.journal })
     }, 500),
+    everyone(60_000, wallet),
+    setInterval(() => {
+      for (const id of players.keepers()) tend(id)
+    }, 600_000),
     setInterval(() => void persist().catch((e) => console.error('Salvataggio non riuscito:', e)), 30_000),
   ]
   await new Promise<void>((resolve) => http.listen(port, resolve))

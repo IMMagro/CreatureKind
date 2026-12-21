@@ -19,6 +19,7 @@ type Message = {
   login?: { name: string; token: string }
   player?: Player
   now?: number
+  notice?: string
   tree?: Snapshot['tree']
   frame?: Totals & { tick: number; left: number[]; lists: Changes; activity?: Snapshot['activity']; storms: Storm[] }
   result?: {
@@ -85,6 +86,7 @@ export class Remote {
     else if ('focus' in command) this.send({ focus: (this.focus = command.focus) })
     else if ('tree' in command) this.send({ tree: command.tree })
     else if ('study' in command) this.send({ study: command.id })
+    else if ('refill' in command) this.send({ refill: command.refill })
     else if ('net' in command) {
       const sent = this.send(command.net === 'egg' ? { captureEgg: command.id } : { capture: command.id })
       if (!sent) this.emit({ caught: { ok: false, kind: command.net, id: command.id, reason: 'offline' } })
@@ -160,9 +162,16 @@ export class Remote {
       } catch {}
     if (m.player) {
       // La ricarica si conta con l'orologio di questo computer, che può differire dal server.
-      const last = m.player.last && m.player.last + Date.now() - m.now!
-      this.extra.player = { ...m.player, last, day: today(Date.now()) }
+      const shift = Date.now() - m.now!
+      const last = m.player.last && m.player.last + shift
+      const h = m.player.habitat
+      const dry = { ...h?.dry }
+      if (dry.water) dry.water += shift
+      if (dry.food) dry.food += shift
+      const habitat = h && { ...h, dry, updated: h.updated + shift }
+      this.extra.player = { ...m.player, last, day: today(Date.now()), habitat }
     }
+    if (m.notice) this.emit({ notice: m.notice })
     if (m.tree) this.emit({ tree: m.tree })
     if (m.result) this.result(m.result)
     if (m.frame) {
@@ -191,7 +200,9 @@ export class Remote {
           : { ok, kind, id, reason: code as NonNullable<Snapshot['caught']>['reason'] },
       })
     } else if (action === 'release') this.emit({ released: { ok, id, species, kind, reason } })
-    else if (action === 'study') {
+    else if (action === 'refill') {
+      if (!ok) this.emit({ notice: reason })
+    } else if (action === 'study') {
       if (ok) this.emit({ studied: species })
       else this.emit({ notice: reason })
     }

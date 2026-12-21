@@ -1,4 +1,5 @@
 import type { Cell } from './engine/body.ts'
+import { createHabitat, type Habitat } from './habitat.ts'
 import type { Captured, Creature, Egg } from './engine/simulation.ts'
 
 // Regole del retino, uguali nel mondo condiviso e in quello locale di prova.
@@ -12,6 +13,10 @@ export const rules = {
   endangered: 5,
   start: 50,
   discovery: 5,
+  // Serra: riempire una ciotola, e premio per il primo ingresso di ogni giorno.
+  water: 0,
+  food: 2,
+  visit: 5,
 }
 export type Kind = 'creature' | 'egg'
 export type Captive = {
@@ -46,11 +51,13 @@ export type Player = {
   last: number
   day: string
   used: number
+  // Ciotole e stato della serra; manca nei salvataggi precedenti.
+  habitat?: Habitat
 }
 export type Refusal = '' | 'full' | 'cooldown' | 'limit' | 'credits'
 
 export function createPlayer(): Player {
-  return { credits: rules.start, terrarium: [], last: 0, day: '', used: 0 }
+  return { credits: rules.start, terrarium: [], last: 0, day: '', used: 0, habitat: createHabitat() }
 }
 export const today = (now: number) => new Date(now).toLocaleDateString('sv')
 export function price(kind: Kind, population: number) {
@@ -77,6 +84,8 @@ export function keep(p: Player, captive: Captive, population: number, now: numbe
   }
   if (population > rules.endangered) p.used++
   p.last = now
+  // La serra riparte da adesso con le scorte che aveva.
+  p.habitat = { ...(p.habitat ?? createHabitat()), updated: now, lost: undefined }
   p.terrarium.push(captive)
 }
 /** Scheda dell'ospite: i dati visti prima della cattura più quelli restituiti dal motore. */

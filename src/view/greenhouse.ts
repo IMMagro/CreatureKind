@@ -1,6 +1,6 @@
-﻿import { paint } from './icons.ts'
+import { paint } from './icons.ts'
 
-// Le ciotole sono parte del fondale finché la simulazione non gestisce le scorte.
+// Il fondale ha le ciotole piene; terrarium.ts ne ridisegna l'interno quando le scorte calano.
 function bowl(water: boolean) {
   const rim = water
     ? { s: '#234b83', b: '#478dd1', l: '#8fddfb', w: '#e1ffff', d: '#304261' }

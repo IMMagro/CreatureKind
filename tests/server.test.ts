@@ -256,3 +256,38 @@ test('La genealogia archiviata resta quando il registro in memoria la dimentica'
   await server.stop()
   await rm(dir, { recursive: true })
 })
+
+test('La serra sul server: riempire le ciotole, morte in assenza e genealogia dopo un arresto brusco', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.bin')
+  let server = await start(0, file, 42)
+  const anna = await player(server.port)
+  const { token, id } = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
+  const c = server.host.sim.creatures[0]
+  anna.socket.send(JSON.stringify({ view: { x: c.x - 100, y: c.y - 100, w: 200, h: 200 } }))
+  assert.ok((await anna.ask({ capture: c.id }, result('capture'))).result.ok)
+  assert.equal((await anna.ask({ refill: 'water' }, result('refill'))).result.ok, false)
+  // Come se fossero passati quattro giorni: si sposta indietro l'orologio della serra.
+  const back = (days: number) => {
+    const { habitat } = server.players.state(id)
+    habitat!.updated -= days * 24 * 3_600_000
+    server.players.db.prepare('update players set habitat = ? where id = ?').run(JSON.stringify(habitat), id)
+  }
+  back(4)
+  assert.ok((await anna.ask({ refill: 'food' }, result('refill'))).result.ok)
+  const { player: purse } = await anna.wait((m) => m.player?.habitat?.food === 1 && m.player.habitat.water === 0)
+  assert.equal(purse.credits, rules.start - rules.creature - rules.food)
+  back(9)
+  const { player: empty } = await anna.ask({ login: { token } }, (m) => m.player?.habitat?.lost)
+  assert.equal(empty.terrarium.length, 0)
+  assert.equal(empty.habitat.lost.id, c.id)
+  await server.crash()
+  server = await start(0, file, 42)
+  const until = Date.now() + 5000
+  while (server.host.behind() && Date.now() < until) await new Promise((r) => setTimeout(r, 20))
+  const node = server.host.chronicle.lineage.get(c.id)!
+  assert.ok(node.died !== undefined && !node.caught)
+  assert.equal(server.host.chronicle.journal.filter((e) => e.text.includes('Nella serra di Anna')).length, 1)
+  await server.stop()
+  await rm(dir, { recursive: true })
+})

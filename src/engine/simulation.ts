@@ -112,7 +112,7 @@ export function vigor(fraction: number) {
   if (fraction <= E.elderFrom) return 1
   return 1 - ((1 - E.elderVigor) * Math.min(1, fraction - E.elderFrom)) / (1 - E.elderFrom)
 }
-function stage(fraction: number) {
+export function stage(fraction: number) {
   return fraction < E.youthUntil ? 'Giovane' : fraction <= E.elderFrom ? 'Adulta' : 'Anziana'
 }
 function traits(cells: Cell[]) {

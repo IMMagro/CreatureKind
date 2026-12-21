@@ -9,7 +9,7 @@ import { DAY, HZ, light } from './engine/config.ts'
 import { seasonName } from './engine/climate.ts'
 import type { Creature } from './engine/simulation.ts'
 import type { Command, Snapshot, Speed, Tool } from './protocol.ts'
-import { createPlayer, left, price, refusal, refusals, rules, wait } from './player.ts'
+import { createPlayer, left, price, refusal, refusals, rules, wait, type Player } from './player.ts'
 import { terrarium } from './view/terrarium.ts'
 import { clearTree, drawTree, onTree } from './view/tree.ts'
 import { Scene } from './view/scene.ts'
@@ -204,6 +204,22 @@ function netButton(now = Date.now()) {
   write('#tankCount', player.terrarium.length + '/' + rules.capacity)
   $('#tank').classList.toggle('full', player.terrarium.length > 0)
 }
+// Avvisa una volta sola quando una ciotola si svuota o l'ospite muore, anche dopo un'assenza.
+let worry: string | undefined
+function hunger({ habitat: h, terrarium: guests }: Player) {
+  if (!h) return
+  const guest = guests[0]
+  const need = [h.water > 0 ? '' : 'sete', h.food > 0 ? '' : 'fame'].filter(Boolean).join(' e ')
+  const now = h.lost && !guest ? 'morte ' + h.lost.id : guest?.kind === 'creature' && need ? need : ''
+  if (now === worry) return
+  worry = now
+  if (h.lost && !guest) {
+    if (localStorage.getItem('ck.lutto') === now) return
+    localStorage.setItem('ck.lutto', now)
+    return `La tua ${h.lost.species} è morta di ${h.lost.cause}.`
+  }
+  if (now) return `Il tuo ospite ha ${need}: apri il terrario (T).`
+}
 function update(s: Snapshot) {
   const prev = frame
   frame = s
@@ -269,7 +285,11 @@ function update(s: Snapshot) {
     else if (s.resume.loaded)
       toast(s.resume.recovered ? 'Mondo ripreso · +' + s.resume.recovered + ' s' : 'Mondo ripreso')
   }
-  if (s.notice) toast(s.notice)
+  // All'ingresso l'avviso conta più del benvenuto, che altrimenti lo coprirebbe.
+  if (s.resume) worry = undefined
+  const ready = $('#loading').hidden
+  const news = [s.notice, ready && (s.player || s.resume) && hunger(player)].filter(Boolean).join(' ')
+  if (news) toast(news)
   if (s.studied) {
     audio.chime('study', 1)
     openBook(s.studied)
@@ -397,6 +417,7 @@ terrarium.on(
     terrarium.close()
     openBook(species)
   },
+  (supply) => send({ refill: supply }),
 )
 onTree(
   (id) => {

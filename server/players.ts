@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { serialize, deserialize } from 'node:v8'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { live, refill, visit, type Supply } from '../src/habitat.ts'
 import { keep, rules, type Captive, type Player } from '../src/player.ts'
 import type { Logged, Move } from './world.ts'
 
@@ -20,7 +21,7 @@ export class Players {
         id integer primary key, name text unique not null, token text not null,
         created integer not null, last_capture integer not null default 0,
         day text not null default '', captures_today integer not null default 0,
-        credits integer not null default ${rules.start});
+        credits integer not null default ${rules.start}, habitat text);
       create table if not exists terrarium (
         id integer primary key, player integer not null, kind text not null,
         species text not null, captured integer not null, data blob not null);
@@ -30,10 +31,11 @@ export class Players {
       create table if not exists moves (
         id integer primary key autoincrement, world integer not null, tick integer not null, data blob not null);
     `)
-    // Database creati prima dei crediti.
+    // Database creati prima dei crediti o della serra.
     const columns = this.db.prepare('pragma table_info(players)').all() as { name: string }[]
     if (!columns.some((c) => c.name === 'credits'))
       this.db.exec(`alter table players add column credits integer not null default ${rules.start}`)
+    if (!columns.some((c) => c.name === 'habitat')) this.db.exec('alter table players add column habitat text')
   }
 
   /** Entra con il token salvato nel browser, oppure crea un naturalista nuovo con quel nome. */
@@ -57,12 +59,13 @@ export class Players {
   /** Crediti, limiti e ospiti, nella stessa forma usata dal gioco locale. */
   state(player: number): Player {
     const row = this.db
-      .prepare('select credits, last_capture as last, day, captures_today as used from players where id = ?')
-      .get(player) as Omit<Player, 'terrarium'>
+      .prepare('select credits, last_capture as last, day, captures_today as used, habitat from players where id = ?')
+      .get(player) as Omit<Player, 'terrarium' | 'habitat'> & { habitat: string | null }
     const guests = this.db.prepare('select data from terrarium where player = ? order by id').all(player) as {
       data: Uint8Array
     }[]
-    return { ...row, terrarium: guests.map((g) => deserialize(g.data) as Captive) }
+    const habitat = row.habitat ? JSON.parse(row.habitat) : undefined
+    return { ...row, habitat, terrarium: guests.map((g) => deserialize(g.data) as Captive) }
   }
 
   // Terrario, crediti e registro delle mosse cambiano insieme o non cambiano affatto.
@@ -90,13 +93,51 @@ export class Players {
     keep(p, captive, population, now)
     return this.transaction(() => {
       this.db
-        .prepare('update players set credits = ?, last_capture = ?, day = ?, captures_today = ? where id = ?')
-        .run(p.credits, p.last, p.day, p.used, player)
+        .prepare(
+          'update players set credits = ?, last_capture = ?, day = ?, captures_today = ?, habitat = ? where id = ?',
+        )
+        .run(p.credits, p.last, p.day, p.used, JSON.stringify(p.habitat), player)
       this.db
         .prepare('insert into terrarium (player, kind, species, captured, data) values (?, ?, ?, ?, ?)')
         .run(player, captive.kind, captive.species, now, serialize(captive))
       return this.log(world, captive.caught, move)
     })
+  }
+
+  /** Porta la serra di un giocatore fino a `now`, con il premio di visita se è collegato e, su richiesta,
+   * una ciotola da riempire. Se l'ospite è morto restituisce la mossa da applicare al mondo. */
+  tend(player: number, world: number, tick: number, now: number, ask: { visit?: boolean; supply?: Supply } = {}) {
+    return this.transaction(() => {
+      const p = this.state(player)
+      const guest = p.terrarium[0]
+      const reward = !!ask.visit && visit(p, now)
+      const dead = live(p, now)
+      // Chi trova l'ospite morto non paga il cibo.
+      const refused = ask.supply && !dead ? refill(p, ask.supply) : ''
+      this.db
+        .prepare('update players set credits = ?, habitat = ? where id = ?')
+        .run(p.credits, JSON.stringify(p.habitat), player)
+      if (dead) {
+        this.db
+          .prepare('delete from terrarium where id = (select id from terrarium where player = ? order by id limit 1)')
+          .run(player)
+        const { name } = this.db.prepare('select name from players where id = ?').get(player) as { name: string }
+        const text = `Nella serra di ${name} è morta di ${dead.cause} una ${dead.species}.`
+        const move: Move = { bury: dead.id, text }
+        return { reward, refused, buried: { id: this.log(world, tick, move), move } }
+      }
+      if (guest)
+        this.db
+          .prepare(
+            'update terrarium set data = ? where id = (select id from terrarium where player = ? order by id limit 1)',
+          )
+          .run(serialize(guest), player)
+      return { reward, refused }
+    })
+  }
+  /** Giocatori che hanno un ospite, anche se non sono collegati. */
+  keepers() {
+    return (this.db.prepare('select distinct player from terrarium').all() as { player: number }[]).map((r) => r.player)
   }
 
   /** Toglie dal terrario l'ospite liberato. Restituisce il numero della mossa registrata. */

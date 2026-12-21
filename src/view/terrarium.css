@@ -1,10 +1,11 @@
-﻿dialog.terrarium {
+dialog.terrarium {
   width: min(1030px, 96vw);
   max-width: none;
   max-height: 94dvh;
   padding: clamp(14px, 2vw, 26px);
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-color: #405f77 #172435;
   touch-action: pan-y;
   background: #172435;
   color: #f7fff0;
@@ -78,6 +79,81 @@
   display: block;
   width: 100%;
   image-rendering: pixelated;
+}
+#tr-warning {
+  margin: 11px 0 0;
+  padding: 8px 14px;
+  background: #4b2530;
+  border: 2px solid #ff7d7d;
+  color: #ffe3e0;
+}
+#tr-bowls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 11px;
+}
+#tr-bowls[hidden] {
+  display: none;
+}
+.tr-bowl {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 9px 14px;
+  background: #1d2f42;
+  border: 2px solid #344e5e;
+}
+.tr-bowl.low {
+  border-color: #ffb85d;
+}
+.tr-bowl.dry {
+  border-color: #ff7d7d;
+}
+.tr-bowl canvas {
+  width: 64px;
+  height: 34px;
+  flex: none;
+  image-rendering: pixelated;
+}
+.tr-bowl > div {
+  flex: 1;
+  min-width: 0;
+}
+dialog.terrarium h4 {
+  color: #f7fff0;
+  margin: 0;
+  font: 22px/1 'Jersey 10', monospace;
+}
+.terrarium h4 b {
+  font-weight: 400;
+}
+.tr-track {
+  height: 8px;
+  margin: 5px 0;
+  background: #0c1622;
+}
+.tr-track div {
+  height: 100%;
+}
+.tr-bowl small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.tr-bowl button {
+  min-height: 48px;
+  padding: 8px 14px;
+}
+.tr-bowl button:not(.action) {
+  background: #2a4056;
+  border: 2px solid #405f77;
+}
+.tr-bowl button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#tr-empty #tr-lost {
+  color: #ff9c94;
 }
 #tr-empty {
   text-align: center;
@@ -190,6 +266,12 @@
     display: none;
   }
 }
+@media (max-width: 880px) {
+  #tr-bowls {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
 @media (max-width: 580px) {
   .tr-top,
   .tr-top span {
@@ -215,6 +297,13 @@
   #tr-details .icon,
   #tr-species .icon {
     display: none;
+  }
+  .tr-bowl canvas {
+    display: none;
+  }
+  .tr-bowl button {
+    padding: 7px 10px;
+    font-size: 21px;
   }
   .tr-tank {
     overflow: hidden;

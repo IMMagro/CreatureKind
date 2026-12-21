@@ -6,9 +6,10 @@ import { discover } from './catalog.ts'
 import { Chronicle } from './chronicle.ts'
 import { readWorld, writeWorld } from './storage.ts'
 import type { Command, Speed, Snapshot, View } from './protocol.ts'
-import type { Captured, Creature, Egg } from './engine/simulation.ts'
+import type { Creature, Egg } from './engine/simulation.ts'
 import { captive as describe, createPlayer, keep, refusal, rules, type Captive, type Kind } from './player.ts'
 import { family } from './lineage.ts'
+import { freed, live, refill, refusal as denied, visit, type Supply } from './habitat.ts'
 
 let sim: Simulation
 let speed: Speed = 1,
@@ -146,10 +147,32 @@ async function start(id: number, fresh: boolean) {
   if (recovered > 2) postMessage({ loading: 'Recupero di ' + recovered + ' secondi…' })
   for (let i = 0; i < recovered * HZ; i++) step()
   if (recovered > 2) chronicle.note(`Durante l’assenza sono trascorsi ${recovered} secondi simulati.`)
-  send({ resume: { loaded: !!loaded, speed, view, recovered } })
+  send({ ...tend(), resume: { loaded: !!loaded, speed, view, recovered } })
   last = performance.now()
   setInterval(update, 1000 / HZ)
+  setInterval(() => send(tend()), 60_000)
   void save()
+}
+// La serra segue il tempo reale anche quando il mondo è in pausa o la pagina era chiusa.
+function tend(supply?: Supply) {
+  const now = Date.now()
+  const news: Partial<Snapshot> = {}
+  if (visit(player, now)) news.notice = `Bentornato: ${rules.visit} crediti per la visita di oggi.`
+  const dead = live(player, now)
+  if (dead) {
+    const node = chronicle.lineage.get(dead.id)
+    if (node) {
+      delete node.caught
+      node.died = sim.tick
+    }
+    chronicle.note(`Nella serra è morta di ${dead.cause} una ${dead.species}.`)
+  }
+  if (supply && !dead) {
+    const refused = refill(player, supply)
+    if (refused) news.notice = denied[refused]
+  }
+  wallet = true
+  return news
 }
 // Il retino toglie dal mondo una creatura o un uovo e lo mette nel terrario.
 // Costo, ricarica e limite del giorno si controllano qui, non nell'interfaccia.
@@ -182,12 +205,13 @@ function net(kind: Kind, id: number) {
   void save()
 }
 function release(id: number, x: number, y: number) {
+  tend()
   const index = player.terrarium.findIndex((c) => c.id === id)
   const captive = player.terrarium[index]
-  if (!captive) return
+  if (!captive) return send()
   const ok =
     !!captive.source &&
-    sim.release({ at: captive.caught, ...(captive.source as Captured), kind: captive.kind }, x, y)
+    sim.release(freed(captive), x, y)
   if (ok) {
     player.terrarium.splice(index, 1)
     const node = chronicle.lineage.get(id)
@@ -231,5 +255,8 @@ self.onmessage = ({ data }: MessageEvent<Command>) => {
     void save()
   } else if ('tree' in data) send({ tree: { root: data.tree, nodes: family(chronicle.lineage, data.tree, 3) } })
   else if ('net' in data) net(data.net, data.id)
-  else if ('release' in data) release(data.release, data.x, data.y)
+  else if ('refill' in data) {
+    send(tend(data.refill))
+    void save()
+  } else if ('release' in data) release(data.release, data.x, data.y)
 }

@@ -230,8 +230,8 @@ export const ecology = {
  * Movimento, sensi, paura, segnali e giorno/notte restano in tempo reale,
  * per questo un ritmo troppo lento sbilancia prede e predatori: con 3 il
  * mondo resta stabile e una creatura vive in media alcuni minuti.
- * Il terrario, con una sola creatura e senza predatori, può andare molto più piano
- * (non ancora provato: arriverà con i terrari). */
+ * Il terrario, con una sola creatura e senza predatori, può andare molto più piano:
+ * vedi src/habitat.ts. */
 export const WORLD_PACE = 3
 // In cattività (documento di design) una creatura vive 1-2 settimane reali.
 export const TERRARIUM_PACE = 3600

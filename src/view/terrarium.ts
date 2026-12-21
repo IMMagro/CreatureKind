@@ -1,6 +1,7 @@
-﻿import './terrarium.css'
+import './terrarium.css'
 import { DAY, HZ } from '../engine/config.ts'
 import type { Captured, Egg } from '../engine/simulation.ts'
+import { forecast, hours, lifeLeft, type Cause, type Supply } from '../habitat.ts'
 import { rules, type Captive, type Player } from '../player.ts'
 import { art, canvasDraw, drawCreature } from './cells.ts'
 import { paintGreenhouse } from './greenhouse.ts'
@@ -21,8 +22,11 @@ dialog.innerHTML = `
  <div class="tr-tank">
    <canvas id="tr-canvas" width="324" height="108" aria-label="Serra con ciotole per acqua e cibo"></canvas>
  </div>
+ <p id="tr-warning" role="alert" hidden></p>
+ <div id="tr-bowls" hidden></div>
  <div id="tr-empty">
    <h3>La serra è vuota</h3>
+   <p id="tr-lost" hidden></p>
    <p>Chiudi la serra con <kbd>T</kbd> e scegli il retino con <kbd>R</kbd> per raccogliere un uovo o catturare una creatura.</p>
  </div>
  <div id="tr-guest" hidden>
@@ -35,7 +39,7 @@ dialog.innerHTML = `
      <div id="tr-tags" class="tags"></div>
      <div class="tr-facts">
        <div>Cattura <b id="tr-when"></b></div>
-       <div id="tr-ageRow">Età alla cattura <b id="tr-age"></b></div>
+       <div id="tr-ageRow">Età <b id="tr-age"></b></div>
        <div>Generazione <b id="tr-gen"></b></div>
        <div>Cellule <b id="tr-cells"></b></div>
        <div>Genitori <b id="tr-parents"></b></div>
@@ -55,15 +59,87 @@ const ctx = canvas.getContext('2d')!
 const draw = canvasDraw(ctx)
 let guest: Captive | undefined, backdrop: HTMLCanvasElement | undefined
 let animation = 0, lastFrame = 0, progress = 0
-const handlers = { release: (_: Captive) => {}, species: (_: string) => {} }
+let levels = { water: 1, food: 1 }
+const handlers = {
+  release: (_: Captive) => {},
+  species: (_: string) => {},
+  refill: (_: Supply) => {},
+}
+
+// Una scheda per ciotola: miniatura ritagliata dalla serra, livello, durata e pulsante.
+const supplies = (['water', 'food'] as const).map((supply) => {
+  const water = supply === 'water'
+  const card = document.createElement('div')
+  card.className = 'tr-bowl'
+  card.innerHTML = `
+    <canvas width="36" height="19" aria-hidden="true"></canvas>
+    <div>
+      <h4>${water ? 'Acqua' : 'Cibo'} <b></b></h4>
+      <div class="tr-track"><div></div></div>
+      <small></small>
+    </div>
+    <button>Riempi · ${rules[supply] ? rules[supply] + ' crediti' : 'gratis'}</button>`
+  el('bowls').append(card)
+  const button = card.querySelector('button')!
+  button.onclick = () => handlers.refill(supply)
+  return {
+    supply,
+    card,
+    button,
+    // Centro dell'interno della ciotola sulla tela della serra.
+    x: water ? 105 : 205,
+    color: water ? '#86dcff' : '#bde779',
+    thumb: card.querySelector('canvas')!.getContext('2d')!,
+    score: card.querySelector('b')!,
+    fill: card.querySelector<HTMLElement>('.tr-track div')!,
+    text: card.querySelector('small')!,
+  }
+})
+function ellipse(x: number, y: number, rx: number, ry: number, color: string) {
+  ctx.fillStyle = color
+  for (let dy = -ry; dy <= ry; dy++) {
+    const dx = Math.round(rx * Math.sqrt(1 - (dy * dy) / ((ry + 0.5) * (ry + 0.5))))
+    ctx.fillRect(x - dx, y + dy, dx * 2 + 1, 1)
+  }
+}
+// Il fondale ha le ciotole piene: sotto l'85% ridisegniamo l'interno con quello che resta.
+function contents() {
+  for (const { supply, x } of supplies) {
+    const level = levels[supply],
+      water = supply === 'water'
+    if (level > 0.85) continue
+    ellipse(x, 79, 11, 2, water ? '#1b3a63' : '#5a2a2c')
+    if (level <= 0) continue
+    const rx = Math.max(3, Math.round(4 + 7 * level))
+    ellipse(x, 80, rx, 1, water ? '#49b8ee' : '#6fae45')
+    ctx.fillStyle = water ? '#c9f6ff' : '#ffb85d'
+    ctx.fillRect(x - Math.floor(rx / 2), 79, 3, 1)
+    if (!water) {
+      ctx.fillStyle = '#e0574f'
+      ctx.fillRect(x + 1, 80, 2, 1)
+    }
+  }
+}
+/** Durata leggibile in giorni e ore reali. */
+function span(ms: number, precise = false) {
+  const h = Math.round(ms / 3_600_000)
+  if (h < 1) return 'meno di un’ora'
+  if (h < (precise ? 24 : 48)) return h === 1 ? 'un’ora' : h + ' ore'
+  const days = precise ? Math.floor(h / 24) : Math.round(h / 24),
+    rest = precise ? h % 24 : 0
+  return (days === 1 ? '1 giorno' : days + ' giorni') + (rest ? ' e ' + (rest === 1 ? 'un’ora' : rest + ' ore') : '')
+}
+const about = (text: string) => (text.startsWith('meno') ? text : 'circa ' + text)
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
-// Solo animazione. L'ospite mantiene lo stato della cattura anche mentre cammina.
+// Solo animazione: scorte e salute arrivano già calcolate dal server o dal mondo locale.
 function paint(now: number) {
   backdrop ??= paintGreenhouse()
   ctx.save()
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(backdrop, 0, -8)
+  contents()
+  for (const { x, thumb } of supplies) thumb.drawImage(canvas, x - 18, 74, 36, 19, 0, 0, 36, 19)
   const t = reducedMotion.matches ? 0 : now / 1000
   if (guest?.kind === 'egg') {
     const x = 155 + Number(Math.sin(t * 2.2) > 0.94)
@@ -121,12 +197,47 @@ function meter(label: string, value: number, color: string) {
   el('vitals').append(cell)
 }
 
+const needs: Record<Cause, string> = { sete: 'di sete', fame: 'di fame', vecchiaia: 'di vecchiaia' }
+function stock(player: Player) {
+  const h = player.habitat
+  const alive = guest?.kind === 'creature' && !!h
+  el('bowls').hidden = !alive
+  el('warning').hidden = true
+  const lost = guest ? undefined : h?.lost
+  el('lost').hidden = !lost
+  if (lost) el('lost').textContent = `La tua ${lost.species} è morta ${needs[lost.cause]}.`
+  levels = h ? { water: h.water, food: h.food } : { water: 1, food: 1 }
+  if (!alive) return
+  for (const s of supplies) {
+    const level = h[s.supply],
+      since = h.dry[s.supply]
+    s.card.classList.toggle('low', level > 0 && level < 0.3)
+    s.card.classList.toggle('dry', level <= 0)
+    s.button.classList.toggle('action', level < 0.3)
+    s.button.disabled = level > 0.95
+    s.score.textContent = Math.ceil(level * 100) + '%'
+    s.score.style.color = level > 0 ? s.color : '#ff9c94'
+    s.fill.style.width = level * 100 + '%'
+    s.fill.style.backgroundColor = s.color
+    s.text.textContent = level > 0
+      ? 'Basta per ' + about(span(level * hours.bowl * 3_600_000))
+      : since ? 'Vuota da ' + span(Date.now() - since) : 'Vuota'
+  }
+  if (h.water > 0 && h.food > 0) return
+  const end = forecast(player)
+  if (!end) return
+  const [need, without] = h.water > 0 ? ['fame', 'cibo'] : h.food > 0 ? ['sete', 'acqua'] : ['fame e sete', 'acqua e cibo']
+  el('warning').textContent = `Ha ${need}. Senza ${without} può vivere ancora ${about(span(end.ms, true))}.`
+  el('warning').hidden = false
+}
+
 function refresh(player: Player, _tick: number) {
   const previous = guest
   guest = player.terrarium[0]
   el('count').textContent = player.terrarium.length + ' / ' + rules.capacity
   el('credits').textContent = String(player.credits)
   el('empty').hidden = !!guest
+  stock(player)
   el('guest').hidden = !guest
   if (previous?.id !== guest?.id || previous?.kind !== guest?.kind) details(false)
   if (!guest) return start()
@@ -166,7 +277,7 @@ function refresh(player: Player, _tick: number) {
     : 'Fondatore'
   el('note').textContent = egg
     ? 'La schiusa è sospesa in serra. L’uovo potrà schiudersi nel mondo dopo il rilascio.'
-    : 'I valori restano quelli della cattura. Cibo e acqua non sono ancora attivi.'
+    : 'Vive al ritmo lento della serra: ben nutrita, ha ancora ' + about(span(lifeLeft(guest))) + ' reali di vita.'
   start()
 }
 
@@ -182,7 +293,8 @@ export const terrarium = {
   get visible() {
     return dialog.open
   },
-  on(release: (c: Captive) => void, species: (name: string) => void) {
+  on(release: (c: Captive) => void, species: (name: string) => void, refill: (supply: Supply) => void) {
+    handlers.refill = refill
     handlers.release = release
     handlers.species = species
   },

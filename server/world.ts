@@ -13,6 +13,8 @@ import type { Kind } from '../src/player.ts'
 /** Un intervento di un giocatore sul mondo, ripetibile dopo un arresto brusco. */
 export type Move = { text: string } & (
   | { take: number; kind: Kind }
+  // Ospite morto in serra: nel mondo cambia solo la genealogia.
+  | { bury: number }
   | { put: Captured & { kind: Kind; egg?: Egg; at?: number }; x: number; y: number }
 )
 export type Logged = { id: number; tick: number; move: Move }
@@ -111,6 +113,13 @@ export class WorldHost {
       done = move.kind === 'egg' ? sim.captureEgg(move.take) : sim.capture(move.take)
       const node = done && chronicle.lineage.get(move.take)
       if (node) node.caught = true
+    } else if ('bury' in move) {
+      const node = chronicle.lineage.get(move.bury)
+      if (node) {
+        delete node.caught
+        node.died = sim.tick
+      }
+      done = true
     } else done = sim.release(move.put, move.x, move.y)
     if (done) chronicle.note(move.text)
     return done
