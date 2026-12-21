@@ -1,5 +1,6 @@
 import { drawViewport } from './viewport.ts'
 import { anatomy } from '../engine/body.ts'
+import { rayAngles } from '../engine/brain.ts'
 import { Application, RendererType, Sprite, Texture } from 'pixi.js'
 import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/terrain.ts'
 import { light, HZ, ecology } from '../engine/config.ts'
@@ -409,12 +410,14 @@ export class Scene {
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
     }
-    // Stesso ventaglio di cinque direzioni e stessa portata del cervello.
+    // Stessi raggi e stessa portata del cervello: uno per settore coperto da un occhio.
     if (this.rays && target) {
-      const length = anatomy(target.cells).range * cam.scale
+      const body = anatomy(target.cells)
+      const length = body.range * cam.scale
       const { x, y } = cam.screen(lerp(target))
-      for (let i = -2; i <= 2; i++) {
-        const angle = target.angle + (i * Math.PI) / 5
+      for (const a of rayAngles(body.eyes)) {
+        if (a === undefined) continue
+        const angle = target.angle + a
         for (let r = length; r > 0; r -= Math.max(4, z * 2)) {
           this.draw(
             'pixel',
@@ -434,7 +437,7 @@ export class Scene {
       this.hits.push({ x, y, id: c.id })
       const old = this.prev.get(c.id)
       const moving = !!old && (old.x !== c.x || old.y !== c.y)
-      drawCreature(this.draw, c, x, y, z, time, false, !!this.map && this.map.at(c.x, c.y) <= 1, moving)
+      drawCreature(this.draw, c, x, y, z, time, false, moving)
       if (!this.egg && c.id === (cam.selected || this.hover)) {
         this.marker.hidden = false
         const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x + 3 * p.y, 5 * p.y)), 6)

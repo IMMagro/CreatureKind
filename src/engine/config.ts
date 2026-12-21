@@ -25,7 +25,14 @@ export const ecology = {
   decaySeconds: 35,
   maxCells: 16,
   maxExtras: 3,
+  // Spinta di una cellula motoria davanti al baricentro: il corpo frena il proprio flusso.
   offAxis: 0.78,
+  // Resistenza alla rotazione di ogni cellula attorno al proprio centro (in celle²).
+  cellInertia: 0.25,
+  // Rad/s di rotazione a piena andatura per unità di momento su inerzia.
+  torqueTurn: 10,
+  // Mezza apertura del campo visivo di ogni occhio.
+  eyeField: Math.PI / 2,
   addUntil: 0.36,
   removeUntil: 0.62,
   changeUntil: 0.86,

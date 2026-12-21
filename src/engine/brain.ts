@@ -2,12 +2,29 @@ import { ecology as E, cognition as C } from './config.ts'
 import { sector, type Grid, type Point } from './grid.ts'
 import { delta, H, W, type Terrain } from './terrain.ts'
 
-// Cinque raggi a ventaglio. Un oggetto ha estensione angolare: lo proiettiamo
-// sul raggio più vicino. Le intersezioni con l'acqua si campionano sul terreno.
-const rays = [-2, -1, 0, 1, 2].map((i) => ({
-  x: Math.cos((i * Math.PI) / 5),
-  y: Math.sin((i * Math.PI) / 5),
-}))
+// Cinque settori relativi al corpo: davanti (±18°), di lato (18°–54°) e
+// lontano di lato o dietro (oltre 54°). Ogni occhio vede una mezza
+// circonferenza attorno alla propria direzione; un oggetto entra nel settore
+// della sua direzione rispetto al corpo, qualunque occhio lo veda. L'acqua si
+// campiona con un raggio per settore, nella prima direzione che un occhio copre.
+const candidates = [-2, -1, 0, 1, 2].map((i) =>
+  i === 0
+    ? [0]
+    : Math.abs(i) === 1
+      ? [(i * Math.PI) / 5]
+      : [0.4, 0.7, 0.9].map((f) => Math.sign(i) * f * Math.PI),
+)
+function covers(eyes: readonly number[], bearing: number) {
+  for (const e of eyes) {
+    const d = Math.abs(((bearing - e + 3 * Math.PI) % (2 * Math.PI)) - Math.PI)
+    if (d < E.eyeField + 1e-9) return true
+  }
+  return false
+}
+/** Direzioni (relative al corpo) dei raggi d'acqua, una per settore, o undefined se nessun occhio la copre. */
+export function rayAngles(eyes: readonly number[] = [0]) {
+  return candidates.map((list) => list.find((a) => covers(eyes, a)))
+}
 
 // La forza dipende dalla morfologia attuale e dalle risorse residue.
 export type Visible = Point & { id?: number; species?: string; power?: number; armed?: boolean }
@@ -26,6 +43,7 @@ export function look(
   others: Grid<Visible>,
   inputs: Float32Array,
   recognize?: (id: number) => number,
+  eyes: readonly number[] = [0],
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
@@ -47,11 +65,14 @@ export function look(
         if (!channel && p.species && (target as Visible).species === p.species) continue
         const x = delta(target.x - p.x, W),
           y = delta(target.y - p.y, H)
-        const forward = cos * x + sin * y
         const d2 = x * x + y * y
-        if (d2 > range * range || forward <= 0) continue
+        if (d2 > range * range) continue
+        const forward = cos * x + sin * y
         const lateral = cos * y - sin * x
-        const index = Math.abs(lateral) < forward * 0.325 ? 0 : Math.abs(lateral) < forward * 1.376 ? 1 : 2
+        const bearing = Math.atan2(lateral, forward)
+        if (!covers(eyes, bearing)) continue
+        const side = Math.abs(bearing)
+        const index = side < 0.1 * Math.PI ? 0 : side < 0.3 * Math.PI ? 1 : 2
         let base = channel
         if (channel) {
           const animal: Visible = target
@@ -72,10 +93,12 @@ export function look(
       }
     }
   }
-  for (let i = 0; i < rays.length; i++) {
-    const ray = rays[i]
-    const dx = ((cos * ray.x - sin * ray.y) * range) / 7
-    const dy = ((sin * ray.x + cos * ray.y) * range) / 7
+  const angles = rayAngles(eyes)
+  for (let i = 0; i < angles.length; i++) {
+    const a = angles[i]
+    if (a === undefined) continue
+    const dx = (Math.cos(angle + a) * range) / 7
+    const dy = (Math.sin(angle + a) * range) / 7
     for (let j = 1; j <= 7; j++) {
       if (map.at(p.x + dx * j, p.y + dy * j) === 1) {
         inputs[10 + i] = 1 - (j - 1) / 7

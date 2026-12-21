@@ -121,20 +121,60 @@ export function mutate(
   }
 }
 // Coordinate assiali esagonali. Il muso punta verso +X nella proiezione.
+// Posizione di una cellula nel piano del corpo: u in avanti, v di lato.
+export function place(c: Point) {
+  return { u: c.x + c.y / 2, v: (c.y * Math.sqrt(3)) / 2 }
+}
+/**
+ * Fisica del corpo. Ogni cellula motoria spinge lungo l'asse del corpo: libera
+ * dietro, frenata dal proprio corpo davanti. La spinta agisce nel punto in cui
+ * sta la cellula, quindi una spinta lontana dal baricentro fa ruotare il corpo.
+ * `spin` è il momento delle spinte diviso per l'inerzia di rotazione del corpo
+ * (positivo = verso +v): a piena andatura il corpo gira di `torqueTurn · spin` rad/s.
+ * Ogni occhio guarda nella direzione in cui sta rispetto al nucleo.
+ */
 export function anatomy(cells: Cell[]) {
-  let eyes = 0,
-    front = 0,
-    thrust = 0
-  for (const c of cells) {
-    const axis = c.x + c.y / 2
-    if (c.type === 'eye') {
-      eyes++
-      if (axis > 0) front++
-    }
-    if (c.type === 'motor') thrust += axis < 0 ? 1 : E.offAxis
+  let thrust = 0,
+    cu = 0,
+    cv = 0
+  const eyes: number[] = []
+  const at = cells.map(place)
+  for (const p of at) {
+    cu += p.u / cells.length
+    cv += p.v / cells.length
   }
-  const range = eyes
-    ? Math.min(E.maxVision, (E.vision + E.visionBonus * (eyes - 1)) * (front ? 1 : E.offAxis))
-    : 0
-  return { range, thrust }
+  let torque = 0,
+    inertia = 0
+  cells.forEach((c, i) => {
+    const { u, v } = at[i]
+    // Ogni cellula è un disco: anche quella sul baricentro oppone resistenza alla rotazione.
+    inertia += (u - cu) ** 2 + (v - cv) ** 2 + E.cellInertia
+    if (c.type === 'eye') eyes.push(Math.atan2(v, u))
+    if (c.type === 'motor') {
+      const force = u < 0 ? 1 : E.offAxis
+      thrust += force
+      // Spinta lungo +u applicata a distanza (v - cv) dal baricentro: momento -(v - cv)·F.
+      torque -= (v - cv) * force
+    }
+  })
+  const range = eyes.length ? Math.min(E.maxVision, E.vision + E.visionBonus * (eyes.length - 1)) : 0
+  return { range, thrust, eyes, spin: thrust ? torque / inertia : 0 }
+}
+
+/**
+ * Arto di ogni cellula motoria: dipende solo dal corpo e dal gene `aquatic`, mai dal
+ * terreno sotto la creatura. Acquatiche tutte pinne, terrestri tutte zampe; le anfibie
+ * hanno pinne sulle cellule motorie più arretrate (in proporzione al gene) e zampe sulle altre.
+ */
+export function limbsOf(cells: readonly { type: string; x: number; y: number }[], aquatic?: number) {
+  const motors = cells
+    .map((c, i) => ({ i, u: c.x + c.y / 2, motor: c.type === 'motor' }))
+    .filter((m) => m.motor)
+    .sort((a, b) => a.u - b.u || a.i - b.i)
+  const share = aquatic === undefined ? 0 : Math.min(1, Math.max(0, (aquatic - 0.4) / 0.2))
+  // Con un solo motore un'anfibia ha la pinna da metà intervallo in su.
+  const fins = Math.round(share * motors.length)
+  const limbs: ('fin' | 'legs' | undefined)[] = cells.map(() => undefined)
+  motors.forEach((m, k) => (limbs[m.i] = k < fins ? 'fin' : 'legs'))
+  return limbs
 }
