@@ -25,7 +25,8 @@ function changed(rate: number) {
       different += Number(distance(mother, c.genome) > 0)
     }
   }
-  assert.ok(births > 40, String(births))
+  // Senza stomaco (leggi 3) i fondatori si dividono un po' più tardi: bastano 30 nascite.
+  assert.ok(births > 30, String(births))
   return different / births
 }
 

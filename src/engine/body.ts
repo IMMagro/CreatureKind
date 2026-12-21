@@ -95,14 +95,18 @@ export function founder(random: () => number, predator?: boolean, reproductive?:
   return cells
 }
 
-/** Una delle prime forme di vita: nucleo, motore e stomaco, al massimo con una quarta cellula. */
-export function primordial(index: number, flip: number) {
+/** Una delle prime forme di vita: nucleo, motore e stomaco, al massimo con una quarta cellula.
+ * Con `osmotroph` (leggi 3) non c'è ancora lo stomaco: al suo posto un vacuolo di riserva. Queste
+ * creature vivono solo di ciò che assorbono dall'acqua; inglobare particelle (stomaco), mangiare
+ * carne e mordere (bocca) arrivano solo per mutazione. */
+export function primordial(index: number, flip: number, osmotroph = false) {
+  const belly = osmotroph ? 'reserve' : 'gut'
   const cells: Cell[] = [
     { type: 'core', x: 0, y: 0 },
     { type: 'motor', x: -1, y: 0 },
-    { type: 'gut', x: 0, y: flip },
+    { type: belly, x: 0, y: flip },
   ]
-  const fourth = (['eye', undefined, 'gut', 'eye', undefined, 'motor'] as const)[index % 6]
+  const fourth = (['eye', undefined, belly, 'eye', undefined, 'motor'] as const)[index % 6]
   if (fourth === 'eye') cells.push({ type: 'eye', x: 1, y: 0 })
   else if (fourth) cells.push({ type: fourth, x: 0, y: -flip })
   return cartesian(cells).map((c) => ({ ...c }))
@@ -174,6 +178,29 @@ export function mutate(
     }
   }
 }
+/**
+ * Superficie esposta all'acqua: somma degli archi liberi del bordo di ogni cellula (dischi di raggio
+ * `radius`, in unità del corpo). Un punto del bordo è coperto se cade dentro una cellula vicina, allargata
+ * del margine di contatto di `adjacent`: lo spazio fra due cellule legate non è acqua libera. La corazza
+ * non assorbe, quindi i suoi archi non contano. Si calcola alla crescita, non a ogni passo.
+ */
+export function exposure(body: readonly Cell[], samples = 48) {
+  const cells = cartesian(body)
+  let surface = 0
+  cells.forEach((c, i) => {
+    if (c.type === 'armor') return
+    const r = radius(c)
+    let free = 0
+    for (let k = 0; k < samples; k++) {
+      const a = (2 * Math.PI * (k + 0.5)) / samples
+      const p = { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) }
+      if (!cells.some((d, j) => j !== i && sq(p, d) < (radius(d) * 1.28) ** 2)) free++
+    }
+    surface += (2 * Math.PI * r * free) / samples
+  })
+  return surface
+}
+
 // Posizione di una cellula nel piano del corpo: u in avanti (il muso punta verso +x), v di lato.
 // Accetta anche i vecchi genomi esagonali, convertiti con la stessa proiezione di `cartesian`.
 export function place(c: Point) {

@@ -82,6 +82,19 @@ export const ecology = {
   soilRecovery: 0.004,
   manure: 0.004,
   seedDrop: 0.25,
+  // Nutrienti disciolti (leggi 3, mondi primordiali). Le prime creature non hanno stomaco: assorbono
+  // dall'acqua attraverso la superficie esposta, al secondo nutrientUptake × superficie × quantità della casella.
+  // Fonte esterna del mondo: le alghe in acqua rilasciano essudati (nutrientExudation al secondo per alga,
+  // con la luce come la loro crescita), sempre entro energyBudget. Le carcasse in acqua sciolgono nel campo
+  // decayDissolve dell'energia che perdono decomponendosi, il resto è calore dei decompositori. Il campo si
+  // diffonde fra caselle bagnate vicine (nutrientDiffusion al secondo) e i batteri ne degradano nutrientLoss
+  // al secondo. Ogni casella bagnata parte con nutrientInitial.
+  nutrientUptake: 0.3,
+  nutrientExudation: 0.1,
+  nutrientLoss: 0.015,
+  nutrientDiffusion: 0.3,
+  nutrientInitial: 2,
+  decayDissolve: 0.6,
   seedDelay: 6,
   maxDropped: 300,
   // Un'alga diventa germoglio e poi cespuglio; solo i cespugli fanno semi.
@@ -328,6 +341,10 @@ const rateKeys = [
   // Probabilità per incontro: gli incontri sono più frequenti nell'arco di una vita.
   'hybridChance',
   'soilRecovery',
+  'nutrientUptake',
+  'nutrientExudation',
+  'nutrientLoss',
+  'nutrientDiffusion',
   'coldCost',
   'heatThirst',
 ] as const
