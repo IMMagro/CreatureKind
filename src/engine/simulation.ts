@@ -87,8 +87,6 @@ type State = {
   fleeUntil: number
   // Tick in cui lascerà il seme di un'alga mangiata (0 = nessuno).
   seedAt?: number
-  // Fino a questo tick non morde più: si è punta su una preda spinosa.
-  recoilUntil?: number
 }
 // I Symbol non entrano nello structured clone del messaggio dal worker.
 const state = Symbol('metabolism')
@@ -629,7 +627,6 @@ export class Simulation {
           c.health = Math.max(0, c.health - wound)
           c.pain = Math.min(100, c.pain + wound)
           s.brain.reward(C.painReward)
-          s.recoilUntil = this.tick + E.spineRecoil * E.biteInterval * HZ
           this.pricks++
         }
         return
@@ -753,7 +750,6 @@ export class Simulation {
         c.energy < E.huntBelow &&
         brain.outputs[4] > (1 - personality.aggression) * C.aggressionThreshold &&
         this.tick >= s.biteAt &&
-        this.tick >= (s.recoilUntil ?? 0) &&
         this.tick >= s.digestUntil
       )
         this.bite(c)
