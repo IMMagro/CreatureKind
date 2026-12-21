@@ -1,0 +1,288 @@
+/* Il retino mostra risorse e ricarica anche quando il cursore è sul mondo. */
+header {
+  gap: 8px;
+  white-space: nowrap;
+}
+header > *, .controls > *, .library button {
+  flex-shrink: 0;
+}
+.stats div {
+  padding: 0 16px;
+  gap: 8px;
+  min-height: 28px;
+}
+.stats div + div {
+  border-color: #344c63;
+}
+.stats div:nth-child(n + 3) span,
+#netLeft::after {
+  color: var(--muted);
+  font: 750 14px/1 'Nunito Sans Variable', sans-serif;
+}
+#climate {
+  display: flex;
+}
+#hour,
+#climate #weather {
+  color: var(--mint);
+  font-size: 23px;
+  margin-left: 0;
+}
+#climate #precipitation {
+  margin-left: 0;
+  font-size: 19px;
+}
+#climate .sprig {
+  width: 22px;
+}
+.tools {
+  gap: 8px;
+  padding: 8px;
+}
+.tools button {
+  width: 104px;
+  height: 100px;
+  gap: 4px;
+  font-size: 23px;
+}
+.tools button.active {
+  background: #224c48;
+  color: #92ffd6;
+}
+.tools button[data-tool='observe'] {
+  padding-bottom: 12px;
+}
+.tools .icon {
+  width: 36px;
+  height: 36px;
+}
+.tools #net {
+  width: 134px;
+  padding-bottom: 6px;
+}
+#net .net {
+  width: 42px;
+  height: 32px;
+}
+#net::after {
+  bottom: 3px;
+  left: 3px;
+  height: 4px;
+  background: #ffe471;
+  width: max(0px, calc(100% - 6px - var(--cool, 0%)));
+}
+#net.spent::after {
+  background: #7d909d;
+}
+.netinfo {
+  font-size: 19px;
+  gap: 8px;
+}
+.tools .netinfo .icon {
+  width: 16px;
+  height: 16px;
+}
+#netLeft {
+  align-items: center;
+  padding-left: 8px;
+  border-left: 1px solid #58737b;
+  color: var(--mint);
+}
+#netLeft::after {
+  content: 'oggi';
+  font-size: 12px;
+}
+@media (hover: hover) and (min-width: 861px) {
+  .tools button::before {
+    position: absolute;
+    top: 6px;
+    right: 7px;
+    font-size: 17px;
+    color: var(--muted);
+  }
+  .tools [data-tool='observe']::before {
+    content: 'Esc';
+  }
+  .tools #net::before {
+    content: 'R';
+  }
+}
+@media (min-width: 1400px) {
+  #book, #tank {
+    width: auto;
+    font-size: 25px;
+    padding: 0 16px;
+    gap: 10px;
+  }
+  #tank span {
+    display: inline;
+  }
+  #tank b {
+    position: static;
+    font-size: 19px;
+    padding: 3px 6px;
+  }
+  .library {
+    gap: 9px;
+  }
+}
+@media (width < 1400px) {
+  #tank #tankCount, #climate #precipitation {
+    display: none;
+  }
+  #tank.full {
+    box-shadow: inset 0 0 0 2px var(--mint);
+  }
+}
+@media (width < 1580px) {
+  .dev .brand {
+    display: none;
+  }
+}
+@media (width < 1260px) {
+  .brand {
+    display: none;
+  }
+  .stats div {
+    padding: 0 10px;
+    gap: 5px;
+  }
+}
+@media (width < 1160px) {
+  .stats div:nth-child(n + 3) span {
+    display: none;
+  }
+}
+@media (width < 990px) {
+  #hour {
+    display: inline;
+  }
+  .stats div {
+    padding: 0 7px;
+    gap: 3px;
+    font-size: 20px;
+  }
+  .stats strong,
+  #climate strong,
+  #hour, #climate #weather {
+    font-size: 21px;
+  }
+  .stats .icon, .stats .population, #climate .sprig {
+    width: 20px;
+    height: 20px;
+    margin-right: 1px;
+  }
+  .time button,
+  .time button:last-child {
+    width: 32px;
+    font-size: 19px;
+  }
+}
+@media (width < 861px), (max-height: 550px) {
+  .tools {
+    padding: 5px;
+    gap: 4px;
+  }
+  .tools button {
+    width: 80px;
+    height: 76px;
+    font-size: 19px;
+    gap: 1px;
+  }
+  .tools #net {
+    width: 112px;
+  }
+  #net .net, .tools .icon {
+    width: 32px;
+    height: 24px;
+  }
+  .tools .netinfo .icon {
+    height: 12px;
+    width: 12px;
+  }
+  .netinfo {
+    font-size: 17px;
+    gap: 5px;
+  }
+  #netLeft {
+    padding-left: 5px;
+  }
+}
+@media (width < 861px) {
+  .stats .dayLabel, #climate .sprig {
+    display: none;
+  }
+  .controls {
+    gap: 5px;
+  }
+}
+@media (max-width: 740px) {
+  header {
+    justify-content: center;
+  }
+  .stats {
+    position: absolute;
+    top: 55px;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 40px;
+  }
+  body:not(.dev) .brand {
+    display: flex;
+  }
+  body:not(.dev) header {
+    justify-content: space-between;
+  }
+  .stats div {
+    padding: 0 5px;
+    min-height: 22px;
+  }
+  .stats .icon, .stats .population {
+    width: 17px;
+    height: 17px;
+  }
+  .stats strong, #climate strong,
+  #hour, #climate #weather {
+    font-size: 19px;
+  }
+  #hour {
+    min-width: 0;
+  }
+}
+@media (max-width: 680px) {
+  .library, .map {
+    bottom: 111px;
+  }
+  .library {
+    gap: 5px;
+  }
+  .zoom button {
+    width: 30px;
+  }
+}
+@media (max-width: 420px) {
+  .controls .time button,
+  .controls .time button:last-child {
+    width: 29px;
+  }
+  .brand {
+    font-size: 22px;
+    padding: 0 5px;
+  }
+  .purse {
+    font-size: 20px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .stats {
+    padding: 0;
+  }
+  .stats div {
+    padding: 0 4px;
+    gap: 2px;
+  }
+  .stats strong, #climate strong,
+  #hour, #climate #weather {
+    font-size: 17px;
+  }
+}

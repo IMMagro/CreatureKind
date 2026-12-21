@@ -210,44 +210,60 @@ lwwwwwwwwwwwwwl
   uooouuuooou
  uuuuuuuuuuuuu`,
   net: `
-      lllll
-    llwcwcwll
-   lwcwcwcwcwl
-   lcwcwcwcwcl
-  lwcwcwcwcwcwl
-  lcwcwcwcwcwcl
-  lwcwcwcwcwcwl
-   lcwcwcwcwcl
-   llcwcwcwcll
-    ullwcwll
-   uou lllll
-  uou
- uou
-uou
-uu`,
+          wwwwwwww
+        wwccccccccww
+       wc          cw
+       tw          wt
+       tcwwccccccwwct
+       tcttwwwwwwttct
+      oytct  ct  tct
+     oyu t tc  ct t
+    oyu  tct tt tct
+   oyu    tct  tct
+  oyu      ttcttt
+ oyu        tttt
+oyu
+yu
+u`,
   terrarium: `
- ssssssssssssss
-sllllllllllllls
-slc    w     ls
-slc   w    m ls
-sl   m    mgmls
-sl  mgm    g ls
-sl   g  mm g ls
-sl   g mggmg ls
-slyyyyyyyyyyyls
-slyoyyyoyyyoyls
-slllllllllllls
- ssssssssssssss
- dd          dd`,
+       ww
+     wwccww
+   wwccwwbcww
+  wccwbbbcbbcw
+ wccwbbbbbcbcbs
+wccwbbbbbbbcbbsw
+wwwwwwwwwwwwwwww
+wbwdddddgggmddbs
+wbwdddddgmggddbs
+wbddmmgdmggdddbs
+wbddgggggdddddbs
+wbddeegeedddddbs
+wbdddddgddddddbs
+wyyyyyygyyyyyyys
+suuuuuuuuuuuuuus
+ ss          ss`,
   coin: `
-   oooo
-  oyyyyo
- oyywyyyo
- oywyyyyo
- oyyyyyuo
- oyyyyuuo
-  oyyuuo
-   oooo`,
+   ooooo
+  oyyyyyo
+ oywwyyyyo
+oywyooyyyyo
+oyyowyoyyyo
+oyyoyyoyyyo
+oyyyoooyyyo
+oyyyyyyyooo
+ oyyyyyooo
+  oooooou
+   uuuuu`,
+  sprig: `
+       mmmm
+      mmggg
+      mgggg
+     gggg
+ mmm g
+  mggg
+   ggg
+     g
+     g`,
   journal: `
   uoooooooooo
  uyhhhhhhhhou
@@ -340,7 +356,8 @@ export function cursor(name: string, scale = 2) {
   const ctx = canvas.getContext('2d')!
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
-  return `url(${canvas.toDataURL()}) ${9 * scale} ${5 * scale}, crosshair`
+  const [x, y] = name === 'net' ? [14, 3] : [9, 5]
+  return `url(${canvas.toDataURL()}) ${x * scale} ${y * scale}, crosshair`
 }
 
 export function icon(name: string) {

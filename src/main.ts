@@ -1,6 +1,7 @@
 import '@fontsource/jersey-10/latin.css'
 import '@fontsource-variable/nunito-sans'
 import './style.css'
+import './view/hud.css'
 import { Terrain } from './engine/terrain.ts'
 import { DAY, HZ, light } from './engine/config.ts'
 import { seasonName } from './engine/climate.ts'
@@ -182,10 +183,9 @@ function netButton(now = Date.now()) {
   write('#netCost', rules.creature)
   const remaining = left(player, now)
   const pips = $('#netLeft')
-  if (pips.childElementCount !== rules.daily)
-    pips.replaceChildren(...Array.from({ length: rules.daily }, () => document.createElement('i')))
-  Array.from(pips.children).forEach((pip, i) => pip.classList.toggle('on', i < remaining))
+  write('#netLeft', remaining + '/' + rules.daily)
   pips.title = 'Catture rimaste oggi: ' + remaining + ' su ' + rules.daily
+  pips.setAttribute('aria-label', pips.title)
   $('#net').classList.toggle('spent', remaining <= 0 || player.terrarium.length >= rules.capacity)
   write('#credits', player.credits)
   write('#tankCount', player.terrarium.length + '/' + rules.capacity)
@@ -318,19 +318,11 @@ function update(s: Snapshot) {
   }
   write('#season', seasonName(s.tick))
   const zone = scene.zone()
-  if (zone)
-    write(
-      '#weather',
-      Math.round(zone.temperature) +
-        '°' +
-        (zone.precipitation === 'rain'
-          ? ' · pioggia'
-          : zone.precipitation === 'snow'
-            ? ' · neve'
-            : zone.ice
-              ? ' · ghiaccio'
-              : ''),
-    )
+  if (zone) {
+    write('#weather', Math.round(zone.temperature) + '°')
+    write('#precipitation', zone.precipitation === 'rain' ? 'Pioggia'
+      : zone.precipitation === 'snow' ? 'Neve' : zone.ice ? 'Ghiaccio' : '')
+  }
   const species = new Set(s.creatures.map((c) => c.species))
   const night = light(s.tick) < 0.32
   if (night !== !!$('#dayIcon').querySelector('.moon')) $('#dayIcon').innerHTML = icon(night ? 'moon' : 'sun')
@@ -365,7 +357,7 @@ $('#sight').onclick = () => {
 $('#pause').onclick = () => setSpeed(speed ? 0 : lastSpeed)
 $('#time').hidden = !dev
 // Con i controlli del tempo la barra non ci sta: in prova si rinuncia al marchio.
-$('.brand').hidden = dev && innerWidth < 1500
+document.body.classList.toggle('dev', dev)
 $('#tank').onclick = () => openTank()
 function openTank() {
   show()
