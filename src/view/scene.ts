@@ -408,7 +408,9 @@ export class Scene {
       const { x, y } = cam.screen(lerp(c))
       if (x < -16 * z || y < -16 * z || x > w + 16 * z || y > h + 16 * z) continue
       this.hits.push({ x, y, id: c.id })
-      drawCreature(this.draw, c, x, y, z, time, false, this.map ? this.map.at(c.x, c.y) <= 1 : false)
+      const old = this.prev.get(c.id)
+      const moving = !!old && (old.x !== c.x || old.y !== c.y)
+      drawCreature(this.draw, c, x, y, z, time, false, !!this.map && this.map.at(c.x, c.y) <= 1, moving)
       if (!this.egg && c.id === (cam.selected || this.hover)) {
         this.marker.hidden = false
         const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x + 3 * p.y, 5 * p.y)), 6)
