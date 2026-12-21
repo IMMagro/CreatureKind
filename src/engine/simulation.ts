@@ -42,6 +42,8 @@ export type Creature = Point & {
   // Vita massima di questo individuo in secondi (gene della longevità compreso).
   maxAge: number
   mood: string
+  // Porta il seme di una pianta mangiata: lo lascerà dove si trova tra qualche secondo.
+  carryingSeed?: boolean
 }
 
 // Una forma nuova resta una varietà della specie madre (stesso nome e colore)
@@ -530,7 +532,10 @@ export class Simulation {
         this.absorb(c, E.algaeEnergy * (c[state].counts.meat ? E.mixedPlantEfficiency : 1))
         c[state].digestUntil = this.tick + (E.digestionSeconds * HZ) / c[state].guts
         this.soil.change(f.x, f.y, -E.grazeDepletion)
-        if (this.random() < E.seedDrop) c[state].seedAt = this.tick + Math.round(E.seedDelay * HZ)
+        if (this.random() < E.seedDrop) {
+          c[state].seedAt = this.tick + Math.round(E.seedDelay * HZ)
+          c.carryingSeed = true
+        }
         return
       }
     }
@@ -795,6 +800,7 @@ export class Simulation {
     c.age += 1 / HZ
     if (s.seedAt && this.tick >= s.seedAt) {
       s.seedAt = 0
+      delete c.carryingSeed
       if (this.dropped.length < E.maxDropped) this.dropped.push({ x: c.x, y: c.y })
     }
     const fraction = c.age / s.life
@@ -1071,6 +1077,7 @@ export class Simulation {
       animal.stage ??= 'Adulta'
       animal.maxAge ??= internal.life
       internal.upkeep ??= 0
+      if (internal.seedAt) animal.carryingSeed = true
       animal[state] = internal
       return animal
     }

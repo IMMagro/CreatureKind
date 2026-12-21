@@ -21,7 +21,7 @@ export function duration(seconds: number) {
   const s = Math.floor(seconds)
   return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'
 }
-// Tratti che non cambiano durante la vita: gene della longevità e incrocio tra specie.
+// Tratti della creatura: longevità, ambiente, incrocio tra specie e seme trasportato.
 function tags(c: Creature) {
   const list: [string, string, string][] = []
   if (c.longevity > 1.3)
@@ -39,6 +39,8 @@ function tags(c: Creature) {
     )
   if (c.hybrid)
     list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])
+  if (c.carryingSeed)
+    list.push(['seed', 'Porta un seme', 'Ha mangiato una pianta: tra poco ne lascerà il seme dove si trova'])
   const key = list.map((t) => t[0]).join()
   if (key === lastTags) return
   lastTags = key
