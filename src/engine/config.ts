@@ -81,8 +81,20 @@ export const ecology = {
   grazeDepletion: 0.04,
   soilRecovery: 0.004,
   manure: 0.004,
-  seedDrop: 0.25,
-  seedDelay: 6,
+  // Semi portati dagli animali: a volte un seme di cespuglio attraversa intero l'intestino, più di rado uno si
+  // attacca al corpo di chi sfiora la pianta (probabilità al secondo). Cadono dove l'animale si trova in quel momento.
+  seedSurvival: 0.2,
+  seedTransit: 8,
+  seedCling: 0.01,
+  seedClingTime: 5,
+  maxCarried: 4,
+  // Escrementi: la parte non digerita del pasto si accumula ed esce quando supera dungPerCell × cellule. Decomponendosi
+  // restituisce energia al bilancio e fertilità al terreno, in proporzione all'energia persa.
+  undigestedPlant: 0.15,
+  undigestedMeat: 0.05,
+  dungPerCell: 1.5,
+  dungSeconds: 35,
+  dungManure: 0.004,
   maxDropped: 300,
   // Un'alga diventa germoglio e poi cespuglio; solo i cespugli fanno semi.
   // Clima: temperatura media del mondo, differenza tra fasce calde e fredde,
@@ -307,7 +319,9 @@ const slowKeys = [
   'biteInterval',
   'mateRecovery',
   'growSeconds',
-  'seedDelay',
+  'seedTransit',
+  'dungSeconds',
+  'seedClingTime',
   'sproutSeconds',
   'bushSeconds',
 ] as const

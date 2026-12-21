@@ -1,6 +1,6 @@
 import { ecology, HZ } from './engine/config.ts'
 import { ZONE_COLS, ZONE_ROWS, type Storm, type Zone } from './engine/climate.ts'
-import type { Creature, Egg, Remains, Signal } from './engine/simulation.ts'
+import type { Creature, Dropping, Egg, Remains, Signal } from './engine/simulation.ts'
 import type { Entry as Species } from './catalog.ts'
 import { Decoder, type Changes } from './delta.ts'
 import { today, type Captive, type Kind, type Player } from './player.ts'
@@ -216,11 +216,14 @@ export class Remote {
       Object.assign(this.extra, news)
       return
     }
-    const decay = ecology.decaySeconds * HZ
-    const remains = this.world.list<Remains>('remains').map((r) => ({
-      ...r,
-      energy: r.initial * Math.max(0, 1 - (this.tick - r.born) / decay),
-    }))
+    // Resti ed escrementi si consumano con l'età: il server non ritrasmette la loro energia.
+    const aged = <T extends { initial: number; born: number }>(name: string, seconds: number) =>
+      this.world.list<T>(name).map((r) => ({
+        ...r,
+        energy: r.initial * Math.max(0, 1 - (this.tick - r.born) / (seconds * HZ)),
+      }))
+    const remains = aged<Remains>('remains', ecology.decaySeconds)
+    const droppings = aged<Dropping>('droppings', ecology.dungSeconds)
     const snapshot: Snapshot = {
       tick: this.tick,
       creatures: this.world.list<Creature>('creatures'),
@@ -228,6 +231,7 @@ export class Remote {
       eggs: this.world.list<Egg>('eggs'),
       signals: this.world.list<Signal>('signals'),
       remains,
+      droppings,
       climate: null,
       ...this.totals,
       left: [],

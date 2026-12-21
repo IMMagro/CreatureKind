@@ -49,8 +49,6 @@ function tags(c: Creature) {
     list.push(['venom', 'Velenosa', 'Chi ne mangia la carne si ammala e, se ha un cervello, impara a evitarla'])
   if (c.sick)
     list.push(['sick', 'Avvelenata', 'Sta male per qualcosa che ha mangiato'])
-  if (c.carryingSeed)
-    list.push(['seed', 'Porta un seme', 'Ha mangiato una pianta: tra poco ne lascerà il seme dove si trova'])
   const key = list.map((t) => t[0]).join()
   if (key === lastTags) return
   lastTags = key

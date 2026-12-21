@@ -46,7 +46,7 @@ test('il salvataggio ricorda l’origine; i mondi precedenti tengono le loro reg
   const map = new Terrain(5)
   const world = structuredClone(new Simulation(map, 'primordial').exportState())
   assert.equal(Simulation.restore(map, world).primordial, true)
-  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 2)
+  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 3)
   // Un mondo primordiale salvato prima delle leggi 2 non sviluppa veleno, zone o tassi ereditabili.
   const early: Partial<typeof world> = structuredClone(world)
   delete early.laws

@@ -9,7 +9,6 @@ export type Adaptations = {
   spines?: boolean
   venom?: boolean
   courting?: boolean
-  carryingSeed?: boolean
 }
 
 const colors = {
@@ -113,7 +112,7 @@ export const adaptationArt: Record<string, HTMLCanvasElement> = Object.fromEntri
 )
 
 export function hasTraits(a: Adaptations) {
-  return !!(a.spines || a.sick || a.parasite || a.venom || a.courting || a.carryingSeed)
+  return !!(a.spines || a.sick || a.parasite || a.venom || a.courting)
 }
 
 // La scena lascia trasparire il terreno. Nei ritratti i colori restano leggibili.
@@ -187,17 +186,13 @@ export function drawTraits(
     dot(dx - 8, dy, 0xff98c2)
     dot(dx + 5, dy + 7, 0xff98c2)
   }
-  if (a.carryingSeed) {
-    const dx = left - 4
-    place('sprout', dx, contour(dx, 1) + 1)
-  }
   if (a.parasite) {
     const dx = right + 4
     place('tickBug', dx, contour(dx, 1) + (frame % 5 === 1 ? 1 : 0))
   }
   if (a.venom) {
     const dx = a.parasite ? (left + right) / 2 : right + 2
-    const dy = a.parasite || a.carryingSeed ? bottom + 12 : contour(dx, 1) + 3
+    const dy = a.parasite ? bottom + 12 : contour(dx, 1) + 3
     place('toxin', dx, dy)
     const drip = dy + 6 + (frame % 4)
     dot(dx, drip, 0xa747e2, 2)
