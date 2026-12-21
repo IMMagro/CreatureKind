@@ -131,9 +131,13 @@ function population(species: string) {
 }
 // Che cosa c'è sotto il puntatore: una creatura, altrimenti un uovo.
 function targetAt(x: number, y: number) {
-  const c = frame.creatures.find((c) => c.id === scene.hit(x, y))
+  const locked = tool === 'net' ? scene.nearest(x, y) : undefined
+  if (tool === 'net' && !locked) return
+  const creatureId = locked?.id ?? scene.hit(x, y)
+  const c = frame.creatures.find((c) => c.id === creatureId)
   if (c) return { kind: 'creature' as const, id: c.id, species: c.species, point: c }
-  const egg = frame.eggs.find((e) => e.id === scene.hitEgg(x, y))
+  const eggId = locked?.id ?? scene.hitEgg(x, y)
+  const egg = frame.eggs.find((e) => e.id === eggId)
   if (egg) return { kind: 'egg' as const, id: egg.id, species: egg.species, point: egg }
 }
 function click(x: number, y: number) {
@@ -205,7 +209,7 @@ function update(s: Snapshot) {
     netBusy = false
     const { ok, kind, reason, captive } = s.caught
     if (ok && captive) {
-      scene.flash(captive, captive.color, 'net')
+      scene.captureEffect(captive)
       audio.chime('study', 1)
       toast(kind === 'egg' ? 'Uovo raccolto: è nel tuo terrario (T)' : 'Catturata: è nel tuo terrario (T)')
       selectTool('observe')
@@ -463,12 +467,13 @@ window.addEventListener('pointermove', (e) => {
 })
 function netTip() {
   // Le creature si muovono anche a puntatore fermo: il bersaglio si ricalcola a ogni fotogramma.
-  if (tool === 'net' && !aim.hidden) {
-    scene.hover = scene.hit(pointer.x, pointer.y)
-    scene.hoverEgg = scene.hover ? 0 : scene.hitEgg(pointer.x, pointer.y)
+  const target = tool === 'net' && !aim.hidden ? targetAt(pointer.x, pointer.y) : undefined
+  if (tool === 'net') {
+    scene.hover = target?.kind === 'creature' ? target.id : 0
+    scene.hoverEgg = target?.kind === 'egg' ? target.id : 0
+    const center = target ? cam.screen(target.point) : pointer
+    aim.style.transform = `translate(${center.x - AIM}px,${center.y - AIM}px)`
   }
-  const target =
-    tool === 'net' && (scene.hover || scene.hoverEgg) ? targetAt(pointer.x, pointer.y) : undefined
   tip.hidden = !target
   aim.classList.toggle('locked', !!target)
   if (!target) return
@@ -485,11 +490,20 @@ function netTip() {
     : cost
       ? cost + ' crediti'
       : 'In pericolo · gratis'
-  if (tip.textContent !== text) tip.textContent = text
+  const label = (target.kind === 'egg' ? 'Uovo · ' : '') + target.species
+  if (tip.dataset.label !== label || tip.dataset.price !== text) {
+    tip.dataset.label = label
+    tip.dataset.price = text
+    const name = document.createElement('em')
+    name.textContent = label
+    tip.replaceChildren(name, document.createTextNode(text))
+  }
   tip.classList.toggle('no', !!reason)
   tip.classList.toggle('free', !reason && !cost)
   const { x, y } = cam.screen(target.point)
-  tip.style.transform = `translate(${Math.round(x)}px,${Math.round(y - 14 - 9 * cam.z)}px) translate(-50%,-100%)`
+  const left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 4, x - tip.offsetWidth / 2))
+  const top = y > AIM + tip.offsetHeight + 10 ? y - AIM - tip.offsetHeight - 10 : y + AIM + 10
+  tip.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`
 }
 function loop(now: number) {
   scene.render(now, !speed)

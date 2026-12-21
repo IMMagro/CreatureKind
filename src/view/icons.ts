@@ -343,6 +343,7 @@ export function paint(pattern: string, colors: Record<string, string>) {
   )
   return canvas
 }
+export const netArt = paint(patterns.net, palette)
 export const icons: Record<string, string> = Object.fromEntries(
   Object.entries(patterns).map(([name, pattern]) => [name, paint(pattern, palette).toDataURL()]),
 )

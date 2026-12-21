@@ -5,6 +5,8 @@ import { H, W, TILE, wrap, delta, type Point, type Terrain } from '../engine/ter
 import { light, HZ, ecology } from '../engine/config.ts'
 import type { Creature, Egg } from '../engine/simulation.ts'
 import type { Snapshot } from '../protocol.ts'
+import { netArt } from './icons.ts'
+import type { Captive } from '../player.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 import { adaptationArt } from './adaptations.ts'
@@ -105,7 +107,7 @@ export class Scene {
   private hits: { x: number; y: number; id: number }[] = []
   private marker = document.querySelector<HTMLElement>('#marker')!
   private mini = document.querySelector<HTMLCanvasElement>('#mini')!
-  private flashes: { x: number; y: number; color: number; time: number; kind?: 'shell' | 'net' }[] = []
+  private flashes: { x: number; y: number; color: number; time: number; kind?: 'shell' | 'net'; guest?: Captive; to?: Point }[] = []
   private eggHits: { x: number; y: number; id: number }[] = []
   private prevEggs = new Map<number, Egg>()
   // Uova tolte dal retino: spariscono senza frammenti.
@@ -143,6 +145,7 @@ export class Scene {
     // I disegni di tratti, piante e meteo sono già caricati: si accendono quando il motore espone i dati.
     for (const [key, canvas] of Object.entries({
       ...art,
+      netArt,
       ...adaptationArt,
       ...environmentArt,
       disc,
@@ -185,6 +188,25 @@ export class Scene {
   }
   flash(p: Point, color: number, kind?: 'shell' | 'net') {
     this.flashes.push({ x: p.x, y: p.y, color, time: performance.now(), kind })
+  }
+  captureEffect(guest: Captive) {
+    const rect = document.getElementById('tank')!.getBoundingClientRect()
+    const to = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    this.flashes.push({ x: guest.x, y: guest.y, color: guest.color, time: performance.now(), kind: 'net', guest, to })
+  }
+  nearest(x: number, y: number) {
+    let best = this.reach ** 2
+    let target: { x: number; y: number; id: number } | undefined
+    for (const list of [this.hits, this.eggHits]) {
+      for (const p of list) {
+        const d = (x - p.x) ** 2 + (y - p.y) ** 2
+        if (d <= best) {
+          target = p
+          best = d
+        }
+      }
+    }
+    return target
   }
   hitEgg(x: number, y: number) {
     let d = (this.reach || Math.max(10, this.cam.z * 6)) ** 2,
@@ -421,30 +443,25 @@ export class Scene {
     this.flashes = this.flashes.filter((f) => now - f.time < (f.kind ? 800 : 550))
     for (const f of this.flashes) {
       const { x, y } = cam.screen(f)
-      if (f.kind === 'net') {
-        // Il cerchio del retino si chiude sulla preda e la porta via in una scia verso l'alto.
+      if (f.kind === 'net' && f.guest && f.to) {
         const u = (now - f.time) / 800
-        const radius = 20 * z * Math.max(0, 1 - u * 1.8)
-        for (let i = 0; i < 16; i++) {
-          const angle = (i * Math.PI) / 8 + u * 3
-          if (radius > 0)
-            this.draw(
-              'pixel',
-              x + Math.cos(angle) * radius,
-              y + Math.sin(angle) * radius,
-              2 * z,
-              i % 2 ? 0xffffff : 0x76edbd,
-            )
+        const close = Math.min(1, u * 3)
+        const travel = Math.max(0, (u - 0.33) / 0.67) ** 2
+        const cx = x + (f.to.x - x) * travel
+        const cy = y + (f.to.y - y) * travel - Math.sin(Math.PI * travel) * 100
+        const size = 1 - travel * 0.78
+        if (u < 0.58) {
+          for (let i = 0; i < 16; i++) {
+            const a = i * Math.PI / 8 + u
+            const r = 64 - 34 * close
+            this.draw('pixel', x + Math.cos(a) * r, y + Math.sin(a) * r, 4,
+              i % 2 ? 0xffffff : 0x76edbd, Math.min(1, (0.58 - u) * 5))
+          }
         }
-        for (let i = 0; i < 7; i++)
-          this.draw(
-            'pixel',
-            x + Math.sin(i * 2.1 + u * 9) * 4 * z,
-            y - u * (10 + i * 7) * z,
-            (i % 2 ? 1.5 : 2.5) * z,
-            i % 3 ? f.color : 0xffffff,
-            Math.min(1, 2.2 * (1 - u)),
-          )
+        if (f.guest.kind === 'egg') this.draw('egg', cx, cy, 4 * size)
+        else drawCreature(this.draw, f.guest, cx, cy, 2 * size, time, true)
+        this.draw('netArt', cx - 18 * size + 72 * (1 - close),
+          cy + 6 * size + 60 * (1 - close), 6 * size)
         continue
       }
       if (f.kind === 'shell') {
