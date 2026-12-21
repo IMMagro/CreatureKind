@@ -62,6 +62,19 @@ export function founder(random: () => number, predator?: boolean, reproductive?:
   return cells
 }
 
+/** Una delle prime forme di vita: nucleo, motore e stomaco, al massimo con una quarta cellula. */
+export function primordial(index: number, flip: number) {
+  const cells: Cell[] = [
+    { type: 'core', x: 0, y: 0 },
+    { type: 'motor', x: -1, y: 0 },
+    { type: 'gut', x: 0, y: flip },
+  ]
+  const fourth = (['eye', undefined, 'gut', 'eye', undefined, 'motor'] as const)[index % 6]
+  if (fourth === 'eye') cells.push({ type: 'eye', x: 1, y: 0 })
+  else if (fourth) cells.push({ type: fourth, x: 0, y: -flip })
+  return cells
+}
+
 // Una visita per adiacenza consente di esprimere qualunque prefisso
 // del genoma senza lasciare cellule isolate durante la crescita.
 export function growthOrder(body: Cell[]) {
@@ -72,21 +85,30 @@ export function growthOrder(body: Cell[]) {
     }
   return [...reached]
 }
-export function mutate(cells: Cell[], random: () => number, kind = random()) {
+export function mutate(
+  cells: Cell[],
+  random: () => number,
+  kind = random(),
+  addUntil: number = E.addUntil,
+  removeUntil: number = E.removeUntil,
+  dietShift = 0,
+) {
   const pick = <T>(a: T[]) => a[Math.floor(random() * a.length)]
   const free = (p: Point) => !cells.some((q) => same(p, q))
-  if (cells.length === 1 || (kind < E.addUntil && cells.length < E.maxCells)) {
+  if (cells.length === 1 || (kind < addUntil && cells.length < E.maxCells)) {
     const spots = cells.flatMap(neighbors).filter(free)
     cells.push({ ...pick(spots), type: pick(organs) })
     return
   }
   const i = 1 + Math.floor(random() * (cells.length - 1))
   const c = cells[i]
-  if (kind < E.removeUntil) {
+  if (kind < removeUntil) {
     cells.splice(i, 1)
     if (!connected(cells)) cells.splice(i, 0, c)
   } else if (kind < E.changeUntil) {
-    cells[i] = { ...c, type: pick(organs.filter((t) => t !== c.type)) }
+    // Lo stomaco può specializzarsi nella carne: è la via più breve verso spazzini e predatori.
+    const diet = dietShift && c.type === 'gut' && random() < dietShift
+    cells[i] = { ...c, type: diet ? 'meat' : pick(organs.filter((t) => t !== c.type)) }
   } else {
     const valid = neighbors(c)
       .filter(free)

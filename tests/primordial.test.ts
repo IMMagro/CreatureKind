@@ -1,0 +1,49 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { primordial, connected } from '../src/engine/body.ts'
+import { ecology as E } from '../src/engine/config.ts'
+import { distance, Simulation } from '../src/engine/simulation.ts'
+import { Terrain } from '../src/engine/terrain.ts'
+
+const minute = 1200
+
+test('le prime forme di vita hanno 3 o 4 cellule, tutte diverse e senza organi avanzati', () => {
+  const bodies = Array.from({ length: E.primordialLineages }, (_, i) => primordial(i, i < 3 ? 1 : -1))
+  for (const body of bodies) {
+    assert.ok(body.length === 3 || body.length === 4)
+    assert.ok(connected(body))
+    for (const c of body) assert.ok(['core', 'motor', 'gut', 'eye'].includes(c.type), c.type)
+  }
+  bodies.forEach((a, i) => bodies.slice(0, i).forEach((b) => assert.ok(distance(a, b) > 0)))
+})
+
+test('un mondo primordiale nasce semplice, in acqua e identico a parità di seme', () => {
+  const a = new Simulation(new Terrain(42), 'primordial'),
+    b = new Simulation(new Terrain(42), 'primordial')
+  assert.equal(a.creatures.length, E.founders)
+  assert.equal(new Set(a.creatures.map((c) => c.species)).size, E.primordialLineages)
+  for (const c of a.creatures) assert.ok(c.genome.length <= 4)
+  const aquatic = a.creatures.reduce((s, c) => s + c.aquatic, 0) / a.creatures.length
+  assert.ok(aquatic > 0.5, String(aquatic))
+  assert.deepEqual(structuredClone(a.creatures), structuredClone(b.creatures))
+})
+
+test('la vita semplice sopravvive e acquista cellule e vista', () => {
+  const sim = new Simulation(new Terrain(777), 'primordial')
+  const size = () => sim.creatures.reduce((s, c) => s + c.genome.length, 0) / sim.creatures.length
+  const eyes = () => sim.creatures.filter((c) => c.genome.some((x) => x.type === 'eye')).length / sim.creatures.length
+  const before = { size: size(), eyes: eyes() }
+  for (let i = 0; i < 10 * minute; i++) sim.step()
+  assert.ok(sim.creatures.length > 200)
+  assert.ok(size() > before.size + 0.3)
+  assert.ok(eyes() > before.eyes + 0.3)
+})
+
+test('il salvataggio ricorda l’origine; i mondi precedenti tengono le loro regole', () => {
+  const map = new Terrain(5)
+  const world = structuredClone(new Simulation(map, 'primordial').exportState())
+  assert.equal(Simulation.restore(map, world).primordial, true)
+  const old: Partial<typeof world> = structuredClone(new Simulation(map).exportState())
+  delete old.primordial
+  assert.equal(Simulation.restore(map, old as typeof world).primordial, false)
+})

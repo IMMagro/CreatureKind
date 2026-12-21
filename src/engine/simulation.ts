@@ -6,7 +6,7 @@ import { Soil, SOIL, SOIL_COLS } from './soil.ts'
 import { Climate, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
-import { growthOrder, anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
+import { growthOrder, anatomy, founder, mutate, primordial, type Cell, type Kind } from './body.ts'
 export type Creature = Point & {
   power: number
   armed: boolean
@@ -229,13 +229,23 @@ export class Simulation {
   private nextId = 1
   private growth = 0
 
-  constructor(map: Terrain, empty = false) {
+  /** Il mondo è nato da forme semplici: i corpi piccoli mutano più in fretta. I salvataggi precedenti no. */
+  primordial = false
+
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature') {
     this.map = map
     this.soil = new Soil(map)
     this.weather = new Climate(map)
     this.random = rng(map.seed ^ 0x99acdd)
-    if (empty) return
-    for (let i = 0; i < E.lineages; i++) {
+    if (start === 'empty') return
+    this.primordial = start === 'primordial'
+    // I mondi già evoluti non consumano questo numero casuale: restano identici a prima.
+    const side = this.primordial && this.random() < 0.5 ? 1 : -1
+    for (let i = 0; this.primordial && i < E.primordialLineages; i++) {
+      const cells = primordial(i, i < E.primordialLineages / 2 ? side : -side)
+      this.family(cells).aquatic = E.primordialAquatic[i % E.primordialAquatic.length]
+    }
+    for (let i = 0; !this.primordial && i < E.lineages; i++) {
       // Varietà iniziale delle diete. Nessun ripopolamento durante la simulazione.
       const cells = founder(
         this.random,
@@ -340,7 +350,13 @@ export class Simulation {
       const other = mate?.genome.find((d) => c.x === d.x && c.y === d.y)
       return other && this.random() < 0.5 ? other : c
     })
-    if (this.random() < E.bodyMutation) mutate(cells, this.random)
+    const simple = this.primordial && cells.length < E.simpleUntil
+    if (this.random() < (simple ? E.simpleMutation : E.bodyMutation))
+      if (simple)
+        mutate(cells, this.random, this.random(), E.simpleAddUntil, E.simpleRemoveUntil, E.primordialDiet)
+      else if (this.primordial)
+        mutate(cells, this.random, this.random(), E.addUntil, E.removeUntil, E.primordialDiet)
+      else mutate(cells, this.random)
     return cells
   }
 
@@ -361,7 +377,9 @@ export class Simulation {
   private spawn(position: Point, energy: number, parent?: Animal, mate?: Animal, founder?: Lineage) {
     let lineage = parent ? parent[state].lineage : (founder ?? this.families[Math.floor(this.random() * E.lineages)])
     const cells = growthOrder(parent ? this.mutate(parent, mate) : [...lineage.cells])
-    if (distance(cells, lineage.cells) >= E.speciesDistance) {
+    // Tra corpi di poche cellule basta meno per essere diversi: due organi nuovi su tre cellule cambiano tutto.
+    const apart = this.primordial ? Math.min(E.speciesDistance, lineage.cells.length + E.simpleDistance) : E.speciesDistance
+    if (distance(cells, lineage.cells) >= apart) {
       lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.variety(cells, lineage)
     }
     const color = lineage.color
@@ -996,6 +1014,7 @@ export class Simulation {
       young: [...this.young.values()].map(pack),
       families: this.families,
       nextId: this.nextId,
+      primordial: this.primordial,
       growth: this.growth,
       destination: this.destination,
       foodOrder: this.foodGrid.ordered(),
@@ -1013,7 +1032,7 @@ export class Simulation {
   }
   static restore(map: Terrain, data: SavedWorld) {
     if (data.pace && data.pace !== pace) applyPace(data.pace)
-    const sim = new Simulation(map, true)
+    const sim = new Simulation(map, 'empty')
     const {
       creatures,
       young,
@@ -1036,6 +1055,8 @@ export class Simulation {
       sim.weather.storms = weather.storms
     }
     sim.dropped ??= []
+    // I mondi salvati prima dell’inizio primordiale tengono le loro regole di mutazione.
+    sim.primordial ??= false
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
       Brain.restore(internal.brain)
       if (!internal.experience) {

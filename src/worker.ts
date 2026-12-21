@@ -129,7 +129,7 @@ async function start(id: number, fresh: boolean) {
     speed = loaded.speed
     view = loaded.view
     player = loaded.player ?? createPlayer()
-  } else sim = new Simulation(map)
+  } else sim = new Simulation(map, 'primordial')
   chronicle = new Chronicle(sim, {
     catalog: loaded?.catalog,
     journal: loaded?.journal,

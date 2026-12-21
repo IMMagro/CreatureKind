@@ -69,7 +69,7 @@ export class WorldHost {
       return new WorldHost(sim, saved.seed, saved.epoch, file, saved)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      return new WorldHost(new Simulation(new Terrain(seed)), seed, now, file)
+      return new WorldHost(new Simulation(new Terrain(seed), 'primordial'), seed, now, file)
     }
   }
 

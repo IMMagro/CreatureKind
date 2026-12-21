@@ -9,6 +9,18 @@ export const ecology = {
   founders: 500,
   lineages: 14,
   safetyLimit: 3000,
+  // Inizio primordiale: poche stirpi di 3 o 4 cellule, nate in acqua. Finché un corpo ha meno di
+  // simpleUntil cellule muta più spesso e tende ad aggiungerne, così gli organi si guadagnano in ore e non in giorni.
+  primordialLineages: 6,
+  primordialAquatic: [0.55, 0.8, 0.65],
+  simpleUntil: 7,
+  simpleMutation: 0.4,
+  simpleAddUntil: 0.58,
+  simpleRemoveUntil: 0.66,
+  // Distanza di specie per corpi piccoli: numero di cellule della stirpe più questo, fino a speciesDistance.
+  simpleDistance: 1,
+  // Quando muta lo stomaco, probabilità che si specializzi nella carne.
+  primordialDiet: 0.9,
   cellEnergy: 1,
   decaySeconds: 35,
   maxCells: 16,

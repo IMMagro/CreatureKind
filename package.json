@@ -10,6 +10,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "survival": "node --experimental-strip-types tests/survival.ts",
     "survival:long": "node --experimental-strip-types tests/survival-long.ts",
+    "survival:primordial": "node --experimental-strip-types tests/survival-primordial.ts",
     "server": "node --experimental-strip-types server/main.ts"
   },
   "dependencies": {

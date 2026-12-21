@@ -1,6 +1,6 @@
 # CreatureKind
 
-Simulazione locale di vita artificiale in pixel art. La Fase 2 parte con 500 creature e 3.000 alghe in un mondo toroidale di 6.400 × 3.600 unità.
+Simulazione locale di vita artificiale in pixel art. Ogni mondo nuovo nasce da 6 stirpi acquatiche di 3 o 4 cellule (nucleo, motore, stomaco e al massimo una quarta), che si guadagnano vista, armi, corazze e riproduzione sessuata mutando. I mondi salvati prima di questa regola continuano come sono. Si parte con 500 creature e 3.000 alghe in un mondo toroidale di 6.400 × 3.600 unità.
 
 ## Avvio
 
@@ -89,6 +89,7 @@ Giocatori, terrari, enciclopedia e genealogia sono in SQLite (`data/world.db`). 
 
 - `npm test` controlla bordi, sensi, idratazione, alimentazione, ereditarietà e riproducibilità.
 - `npm run survival:long` esegue tre prove di 3 ore simulate (circa 9 minuti in tutto) con un campione ogni 15 minuti. Verifica che erbivori e carnivori non si estinguano, che le creature con cellula riproduttiva restino almeno il 15%, che dopo il minuto 30 la media sia tra 15 e 60 individui per specie, che nascano al massimo 60 nuove specie all'ora che gli ibridi restino sotto il 10% delle schiuse e che, dopo il minuto 30, la vita media alla morte sia tra 4 e 9 minuti reali. Stampa anche quante uova sono state mangiate.
+- `npm run survival:primordial [-- minuti seme...]` fa crescere mondi primordiali per 3 ore simulate e verifica che non si estinguano, che i corpi crescano, che la vista si diffonda e che nascano specie e predatori. `survival` e `survival:long` usano invece i fondatori già evoluti dei mondi precedenti.
 - `npm run survival` esegue tre prove indipendenti di 36.000 tick l'una, senza strumenti del giocatore. Controlla a ogni passo che la popolazione sia viva, a ogni secondo che il bilancio energetico sia rispettato e alla fine che ci sia ricambio generazionale.
 - `npm run build` controlla i tipi e compila in `dist/`. Con `npm run preview` puoi provare questa build.
 
