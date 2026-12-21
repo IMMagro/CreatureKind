@@ -11,7 +11,7 @@ import { weatherArt } from './clouds.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 import { adaptationArt } from './adaptations.ts'
-import { environmentArt, drawEnvironment, zoneAt, type Environment } from './environment.ts'
+import { environmentArt, vegetation, drawEnvironment, zoneAt, type Environment } from './environment.ts'
 
 // Un'unica texture condivisa: l'intensità influisce sulla seconda onda,
 // senza assegnare ai richiami significati convenzionali.
@@ -358,19 +358,17 @@ export class Scene {
     for (const a of food) {
       const { x, y } = cam.screen(a)
       if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue
-      const lit = Math.sin(a.x + time * 2) > 0.65
       const age = a.born === undefined ? bush : tick - a.born
-      if (z < 2 || age < sprout)
-        this.draw(
-          age < sprout && z >= 2 ? 'plant_seed' : 'fleck',
-          x,
-          y,
-          Math.max(0.7, z * 0.6),
-          0xffffff,
-          0.9,
-        )
-      else if (age < bush) this.draw(lit ? 'algae' : 'plant_sprout', x, y, z * (lit ? 0.85 : 0.6))
-      else this.draw('plant_bush', x, y - z, z * 0.6, lit ? 0xffffff : 0xe4f2e0)
+      if (z < 1.6) {
+        this.draw('pixel', x, y, z < 0.8 ? 1 : 2, 0x9aca59, 0.76)
+        continue
+      }
+      const biome = Math.max(0, (this.map?.at(a.x, a.y) ?? 3) - 1)
+      // Dimensione e varietà dipendono dal punto, così la pianta non lampeggia.
+      const hash = (Math.imul(Math.floor(a.x), 73856093) ^ Math.imul(Math.floor(a.y), 19349663)) >>> 0
+      const stage = age < sprout ? 0 : age < bush ? 1 : 2 + hash % 3
+      const size = Math.max(1, Math.round(z * (hash % 4 === 0 ? 0.88 : 0.58)))
+      this.draw(vegetation[biome][stage], x, y - size, size)
     }
     // Ghiaccio, terreno arido, pioggia e neve.
     if (this.env && this.map) drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms)
