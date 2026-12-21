@@ -8,7 +8,7 @@ import { Terrain } from './engine/terrain.ts'
 import { DAY, HZ, light } from './engine/config.ts'
 import { seasonName } from './engine/climate.ts'
 import type { Creature } from './engine/simulation.ts'
-import type { Command, Snapshot, Speed, Tool } from './protocol.ts'
+import { MAX_VIEW, type Command, type Snapshot, type Speed, type Tool } from './protocol.ts'
 import { createPlayer, left, price, refusal, refusals, rules, wait, type Player } from './player.ts'
 import { terrarium } from './view/terrarium.ts'
 import { clearTree, drawTree, onTree } from './view/tree.ts'
@@ -45,6 +45,8 @@ const send = (command: Command) => worker.postMessage(command)
 const audio = new Ambience()
 const scene = new Scene(),
   cam = scene.cam
+// Il server non manda più di MAX_VIEW: la telecamera non si allontana oltre.
+if (remote) cam.span = MAX_VIEW
 const seedParam = new URLSearchParams(location.search).get('seed')
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
 let seed = Number(seedParam) >>> 0
@@ -306,9 +308,13 @@ function update(s: Snapshot) {
           Math.floor((entry.tick / HZ) % DAY) +
           ' s'
         p.append(b, entry.text)
-        p.dataset.event = entry.text.startsWith('Primo ibrido.') ? 'hybrid'
-          : entry.text.startsWith('Prima specie confermata.') ? 'species'
-          : entry.text.startsWith('Primo uovo mangiato.') ? 'egg' : ''
+        p.dataset.event = entry.text.startsWith('Primo ibrido.')
+          ? 'hybrid'
+          : entry.text.startsWith('Prima specie confermata.')
+            ? 'species'
+            : entry.text.startsWith('Primo uovo mangiato.')
+              ? 'egg'
+              : ''
         return p
       }),
     )
@@ -363,8 +369,16 @@ function update(s: Snapshot) {
   const zone = scene.zone()
   if (zone) {
     write('#weather', Math.round(zone.temperature) + '°')
-    write('#precipitation', zone.precipitation === 'rain' ? 'Pioggia'
-      : zone.precipitation === 'snow' ? 'Neve' : zone.ice ? 'Ghiaccio' : '')
+    write(
+      '#precipitation',
+      zone.precipitation === 'rain'
+        ? 'Pioggia'
+        : zone.precipitation === 'snow'
+          ? 'Neve'
+          : zone.ice
+            ? 'Ghiaccio'
+            : '',
+    )
   }
   let species = 0
   if (s.dots) for (const e of catalog?.species.values() ?? []) species += Number(e.population > 0)
@@ -404,7 +418,11 @@ $('#time').hidden = !dev || !!remote
 // Salvataggi e semi riguardano solo il mondo locale.
 all(remote ? '.local' : '.shared').forEach((el) => (el.hidden = true))
 $('#renew').onclick = () => {
-  if (confirm('Far nascere un mondo nuovo? Quello attuale, con il tuo naturalista e le scoperte, viene archiviato sul server.'))
+  if (
+    confirm(
+      'Far nascere un mondo nuovo? Quello attuale, con il tuo naturalista e le scoperte, viene archiviato sul server.',
+    )
+  )
     send({ renew: true })
 }
 // Con i controlli del tempo la barra non ci sta: in prova si rinuncia al marchio.

@@ -12,7 +12,12 @@ import { rules } from '../src/player.ts'
 import { WorldHost } from '../server/world.ts'
 import { inside, frame } from '../server/view.ts'
 import { serve, start } from '../server/main.ts'
-import { local, shelve } from '../server/renew.ts'
+import { allowed, local, shelve } from '../server/renew.ts'
+import { clampView } from '../server/view.ts'
+import { Players } from '../server/players.ts'
+import { MAX_VIEW } from '../src/protocol.ts'
+import { QUANT, unpack, type Packed } from '../src/wire.ts'
+import { DatabaseSync } from 'node:sqlite'
 
 test('L’orologio globale decide il tick e il recupero è a rate', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
@@ -57,8 +62,9 @@ test('La vista include ciò che sta oltre la cucitura del mondo', async () => {
   const part = frame(host.sim, small, 0)
   assert.ok(part.creatures.length < all.creatures.length)
   // La creatura scelta resta visibile anche fuori dalla vista.
-  const far = host.sim.creatures.find((c) => !part.creatures.includes(c))!
-  assert.ok(frame(host.sim, small, 0, far.id).creatures.includes(far))
+  const ids = (list: { id: number }[]) => list.map((c) => c.id)
+  const far = host.sim.creatures.find((c) => !ids(part.creatures).includes(c.id))!
+  assert.ok(ids(frame(host.sim, small, 0, far.id).creatures).includes(far.id))
 })
 
 test('Le differenze ricostruiscono gli elenchi e tacciono quando nulla cambia', () => {
@@ -94,18 +100,30 @@ test('Un giocatore collegato riceve solo ciò che vede e la visione d’insieme'
   const until = Date.now() + 3000
   while (!messages.some((m) => m.frame) && Date.now() < until) await new Promise((r) => setTimeout(r, 50))
   assert.equal(messages.find((m) => m.hello)!.hello.seed, 42)
-  for (const kind of ['overview', 'zones', 'catalog', 'journal']) assert.ok(messages.some((m) => m[kind]), kind)
+  for (const kind of ['overview', 'zones', 'catalog', 'journal'])
+    assert.ok(
+      messages.some((m) => m[kind]),
+      kind,
+    )
   const world = new Decoder()
   world.apply(messages.find((m) => m.frame)!.frame.lists)
-  const seen = world.list<{ id: number; genome: unknown }>('creatures')
+  const seen = world.list<Packed>('creatures')
   assert.ok(seen.length > 0 && seen.length < server.host.sim.creatures.length)
-  assert.deepEqual(seen.find((x) => x.id === c.id)?.genome, c.genome)
+  // Il corpo a riposo arriva senza ciò che serve solo alla fisica.
+  const body = seen.find((x) => x.id === c.id)!.genome
+  assert.equal(body.length, c.genome.length)
+  body.forEach((g, i) => {
+    assert.equal(g.type, c.genome[i].type)
+    assert.ok(Math.abs(g.x - c.genome[i].x) <= 5e-4 && g.elasticity === undefined)
+  })
   // La scheda scorre sensi e memoria: devono arrivare come elenchi, non come oggetti.
   socket.send(JSON.stringify({ focus: c.id }))
   const limit = Date.now() + 3000
-  while (!messages.some((m) => m.frame?.activity) && Date.now() < limit) await new Promise((r) => setTimeout(r, 50))
+  while (!messages.some((m) => m.frame?.activity) && Date.now() < limit)
+    await new Promise((r) => setTimeout(r, 50))
   const { activity } = messages.find((m) => m.frame?.activity)!.frame
-  for (const key of ['senses', 'memory', 'outputs']) assert.ok(Array.isArray(activity[key]) && activity[key].length, key)
+  for (const key of ['senses', 'memory', 'outputs'])
+    assert.ok(Array.isArray(activity[key]) && activity[key].length, key)
   socket.close()
   await server.stop()
   await rm(dir, { recursive: true })
@@ -151,7 +169,10 @@ test('Naturalisti, enciclopedia comune, retino con limiti e rilascio', async () 
   assert.equal((await anna.ask({ capture: 1 }, result('login'))).result.ok, false)
   const login = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
   const again = await player(server.port)
-  assert.equal((await again.ask({ login: { name: 'Altro', token: login.token } }, (m) => m.login)).login.id, login.id)
+  assert.equal(
+    (await again.ask({ login: { name: 'Altro', token: login.token } }, (m) => m.login)).login.id,
+    login.id,
+  )
   assert.equal((await again.ask({ login: { name: 'Anna' } }, result('login'))).result.ok, false)
   // Studia una creatura vicina: prima scoperta. Una lontana non si può studiare.
   const c = sim.creatures[0]
@@ -178,7 +199,10 @@ test('Naturalisti, enciclopedia comune, retino con limiti e rilascio', async () 
   const other = sim.creatures.find((x) => Math.hypot(x.x - c.x, x.y - c.y) < 300)
   if (other) assert.equal((await anna.ask({ capture: other.id }, result('capture'))).result.ok, false)
   // Rilascio dove si sta guardando: torna nel mondo e il terrario si svuota.
-  assert.equal((await anna.ask({ release: box[0].id, x: String(c.x), y: c.y }, result('release'))).result.ok, false)
+  assert.equal(
+    (await anna.ask({ release: box[0].id, x: String(c.x), y: c.y }, result('release'))).result.ok,
+    false,
+  )
   const back = await anna.ask({ release: box[0].id, x: c.x, y: c.y }, result('release'))
   assert.ok(back.result.ok)
   await anna.wait((m) => m.player?.terrarium.length === 0)
@@ -238,7 +262,8 @@ test('Un uovo raccolto dal server riprende l’attesa dove era e costa meno di u
   // Il mondo del server corre avanti e poi aspetta l'orologio globale: resta fermo durante la prova.
   const nursery = new Simulation(new Terrain(42))
   let laid
-  while (!(laid = nursery.eggs.find((e) => nursery.tick - e.born > 40)) && nursery.tick < HZ * 600) nursery.step()
+  while (!(laid = nursery.eggs.find((e) => nursery.tick - e.born > 40)) && nursery.tick < HZ * 600)
+    nursery.step()
   while (sim.tick < HZ * 120) sim.step()
   common(sim)
   const before = new Set(sim.eggs.map((e) => e.id))
@@ -295,7 +320,9 @@ test('La serra sul server: riempire le ciotole, morte in assenza e genealogia do
   }
   back(4)
   assert.ok((await anna.ask({ refill: 'food' }, result('refill'))).result.ok)
-  const { player: purse } = await anna.wait((m) => m.player?.habitat?.food === 1 && m.player.habitat.water === 0)
+  const { player: purse } = await anna.wait(
+    (m) => m.player?.habitat?.food === 1 && m.player.habitat.water === 0,
+  )
   assert.equal(purse.credits, rules.start - rules.creature - rules.food)
   back(9)
   const { player: empty } = await anna.ask({ login: { token } }, (m) => m.player?.habitat?.lost)
@@ -344,12 +371,18 @@ test('L’archivio tiene i nomi dei file anche senza cartella, e se fallisce rim
 
 test('Il mondo nuovo archivia il precedente e riparte da pochi fondatori', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
-  const server = await serve(0, join(dir, 'w.bin'), 42)
+  const server = await serve(0, join(dir, 'w.bin'), 42, { token: 'chiave-di-prova' })
   const first = server.current
   const anna = await player(first.port)
-  assert.ok((await anna.ask({ renew: true }, result('renew'))).result.ok)
+  // Anche dal computer del server, senza la chiave giusta il mondo non riparte.
+  const refused = (await anna.ask({ renew: true }, result('renew'))).result
+  assert.equal(refused.ok, false)
+  assert.equal(refused.code, 'token')
+  assert.equal((await anna.ask({ renew: true, token: 'sbagliata' }, result('renew'))).result.code, 'token')
+  assert.equal(server.current, first)
+  assert.ok((await anna.ask({ renew: true, token: 'chiave-di-prova' }, result('renew'))).result.ok)
   // Un secondo clic non crea un altro mondo.
-  anna.socket.send(JSON.stringify({ renew: true }))
+  anna.socket.send(JSON.stringify({ renew: true, token: 'chiave-di-prova' }))
   const until = Date.now() + 15_000
   while (server.current === first && Date.now() < until) await new Promise((r) => setTimeout(r, 50))
   assert.notEqual(server.current, first)
@@ -362,5 +395,144 @@ test('Il mondo nuovo archivia il precedente e riparte da pochi fondatori', async
   assert.equal(old.seed, 42)
   assert.ok((await readdir(join(dir, 'archivio', kept[0]))).includes('w.db'))
   await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Senza chiave né modalità locale nessuno fa ripartire il mondo', async () => {
+  // Dietro un proxy senza X-Forwarded-For tutti arrivano da 127.0.0.1: l'indirizzo da solo non basta.
+  assert.equal(allowed({}, undefined, true), 'disabled')
+  assert.equal(allowed({}, 'qualsiasi', true), 'disabled')
+  assert.equal(allowed({ locale: true }, undefined, true), 'ok')
+  assert.equal(allowed({ locale: true }, undefined, false), 'local')
+  assert.equal(allowed({ token: 'k' }, 'k', false), 'ok')
+  assert.equal(allowed({ token: 'k' }, 'kk', true), 'token')
+  assert.equal(allowed({ token: 'k' }, 7, true), 'token')
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await serve(0, join(dir, 'w.bin'), 42)
+  const first = server.current
+  const anna = await player(first.port)
+  const answer = (await anna.ask({ renew: true, token: '' }, result('renew'))).result
+  assert.equal(answer.ok, false)
+  assert.equal(answer.code, 'disabled')
+  await new Promise((r) => setTimeout(r, 200))
+  assert.equal(server.current, first)
+  anna.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('La vista ha un limite: una vista enorme non rende tutto raggiungibile', async () => {
+  assert.equal(clampView({ x: 0, y: 0, w: NaN, h: 10 }), undefined)
+  assert.equal(clampView({ x: 0, y: 0, w: -5, h: 10 }), undefined)
+  assert.equal(clampView({ x: '0', y: 0, w: 5, h: 10 }), undefined)
+  assert.equal(clampView(null), undefined)
+  // Il centro resta, il lato si accorcia, l'angolo torna dentro il mondo.
+  assert.deepEqual(clampView({ x: -1e9 / 2 + 100, y: -1e9 / 2 + 200, w: 1e9, h: 1e9 }), {
+    x: 100 - MAX_VIEW.w / 2 + W,
+    y: 200 - MAX_VIEW.h / 2 + 3600,
+    w: MAX_VIEW.w,
+    h: MAX_VIEW.h,
+  })
+  assert.deepEqual(clampView({ x: W + 10, y: 5, w: 300, h: 200 }), { x: 10, y: 5, w: 300, h: 200 })
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42)
+  const sim = server.host.sim
+  const anna = await player(server.port)
+  await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)
+  const c = sim.creatures[0]
+  // Vista gigantesca centrata sulla creatura: diventa MAX_VIEW intorno a lei.
+  anna.socket.send(JSON.stringify({ view: { x: c.x - 5e8, y: c.y - 5e8, w: 1e9, h: 1e9 } }))
+  const near = { x: c.x - MAX_VIEW.w / 2, y: c.y - MAX_VIEW.h / 2, w: MAX_VIEW.w, h: MAX_VIEW.h }
+  const far = sim.creatures.find((x) => !inside(x, near, 400))
+  assert.ok(far, 'serve una creatura lontana')
+  const refused = (await anna.ask({ capture: far.id }, result('capture'))).result
+  assert.equal(refused.ok, false)
+  assert.equal(refused.code, 'gone')
+  assert.equal((await anna.ask({ study: far.id }, result('study'))).result.ok, false)
+  assert.ok((await anna.ask({ study: c.id }, result('study'))).result.ok)
+  anna.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Un fotogramma pesa poco e il browser ricostruisce il corpo deformato', () => {
+  const sim = new Simulation(new Terrain(42))
+  for (let i = 0; i < 300; i++) sim.step()
+  const view = { x: 2000, y: 1100, w: 2400, h: 1350 }
+  const encoder = new Encoder(),
+    decoder = new Decoder()
+  let size = 0,
+    n = 0
+  for (let f = 0; f < 12; f++) {
+    sim.step()
+    sim.step()
+    const lists = frame(sim, view)
+    const text = JSON.stringify(encoder.encode(lists))
+    decoder.apply(JSON.parse(text))
+    n = lists.creatures.length
+    if (f) size = Math.max(size, text.length)
+    // Ogni cellula del corpo ricostruito sta entro il passo di quantizzazione dal corpo vero.
+    for (const p of decoder.list<Packed>('creatures')) {
+      const real = sim.creatures.find((c) => c.id === p.id)!
+      const body = unpack(p)
+      assert.equal(body.cells.length, real.cells.length)
+      body.cells.forEach((cell, i) => {
+        const truth = real.cells[i]
+        assert.equal(cell.type, truth.type)
+        assert.equal(cell.bonds, truth.bonds)
+        assert.ok(Math.abs(cell.x - truth.x) <= 0.5 / QUANT + 1e-3, `x ${cell.x} ${truth.x}`)
+        assert.ok(Math.abs(cell.y - truth.y) <= 0.5 / QUANT + 1e-3, `y ${cell.y} ${truth.y}`)
+      })
+    }
+  }
+  assert.ok(n > 50, 'servono molte creature nella vista: ' + n)
+  // Prima ~1,3 KB per creatura a ogni fotogramma; ora restano posizione, angolo, scostamenti e poco altro.
+  assert.ok(size < n * 200, `${size} byte per ${n} creature`)
+})
+
+test('Un collegamento che manda troppi messaggi perde quelli in più', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42)
+  const anna = await player(server.port)
+  for (let i = 0; i < 200; i++) anna.socket.send(JSON.stringify({ study: 1 }))
+  let answers = 0
+  try {
+    for (;;) {
+      await anna.wait(result('login'))
+      answers++
+    }
+  } catch {}
+  assert.ok(answers >= 20 && answers < 100, String(answers))
+  anna.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Nel database i token dei giocatori sono solo impronte, anche quelli dei database vecchi', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'p.db')
+  // Un database di prima: token in chiaro.
+  const old = new DatabaseSync(file)
+  old.exec(`create table players (id integer primary key, name text unique not null, token text not null,
+    created integer not null, last_capture integer not null default 0, day text not null default '',
+    captures_today integer not null default 0, credits integer not null default 20, habitat text)`)
+  old.prepare('insert into players (name, token, created) values (?, ?, ?)').run('Bruno', 'vecchio-token', 1)
+  old.close()
+  const players = new Players(file)
+  const stored = () =>
+    (players.db.prepare('select token from players where name = ?').get('Bruno') as any).token
+  assert.notEqual(stored(), 'vecchio-token')
+  const back = players.login('', 'vecchio-token')
+  assert.ok(!('error' in back) && back.name === 'Bruno' && back.token === 'vecchio-token')
+  const fresh = players.login('Carla')
+  assert.ok(!('error' in fresh))
+  const row = players.db.prepare('select token from players where name = ?').get('Carla') as any
+  assert.notEqual(row.token, fresh.token)
+  assert.equal((players.login('', fresh.token) as { id: number }).id, fresh.id)
+  players.db.close()
+  // Riaprire non rifà l'impronta dell'impronta.
+  const again = new Players(file)
+  assert.equal((again.login('', 'vecchio-token') as { name: string }).name, 'Bruno')
+  again.db.close()
   await rm(dir, { recursive: true })
 })

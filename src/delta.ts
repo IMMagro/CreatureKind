@@ -15,6 +15,17 @@ function compact(field: string, value: unknown) {
   return Math.abs(value) >= 10 ? Math.round(value * 10) / 10 : Math.round(value * 100) / 100
 }
 
+// Un oggetto congelato non può cambiare: la sua impronta si calcola una volta sola (è il caso dei corpi
+// a riposo di `src/wire.ts`, uguali per tutta la vita della creatura).
+const marks = new WeakMap<object, string>()
+function mark(value: unknown) {
+  if (!value || typeof value !== 'object') return value
+  if (!Object.isFrozen(value)) return JSON.stringify(value)
+  let known = marks.get(value)
+  if (known === undefined) marks.set(value, (known = JSON.stringify(value)))
+  return known
+}
+
 export class Encoder {
   private sent = new Map<string, Map<string, Map<string, unknown>>>()
 
@@ -30,15 +41,22 @@ export class Encoder {
         const changed: Fields = {}
         let any = !before.has(key)
         const fields = item as Fields
-        // Un campo che non c'è più si annuncia con null: il ricevente lo toglie.
-        for (const field of new Set([...Object.keys(fields), ...known.keys()])) {
+        const see = (field: string) => {
           const value = compact(field, fields[field]) ?? null
-          const mark = value && typeof value === 'object' ? JSON.stringify(value) : value
-          if ((known.get(field) ?? null) === mark) continue
-          known.set(field, mark)
+          const print = mark(value)
+          if ((known.get(field) ?? null) === print) return
+          known.set(field, print)
           changed[field] = value
           any = true
         }
+        let matched = 0
+        for (const field in fields) {
+          if (known.has(field)) matched++
+          see(field)
+        }
+        // Un campo che non c'è più si annuncia con null: il ricevente lo toglie. Si cerca solo se
+        // l'elemento ha meno campi di quelli già inviati.
+        if (matched < known.size) for (const field of [...known.keys()]) if (!(field in fields)) see(field)
         now.set(key, known)
         if (any) set.push([key, changed])
       }

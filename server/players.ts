@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { serialize, deserialize } from 'node:v8'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -8,6 +8,10 @@ import { keep, rules, type Captive, type Player } from '../src/player.ts'
 import type { Logged, Move } from './world.ts'
 
 export type Account = { id: number; name: string; token: string }
+
+// Nel database c'è solo l'impronta del token: chi legge il file non può entrare al posto dei giocatori.
+// I token sono casuali e lunghi, quindi basta SHA-256 senza sale.
+const hashed = (token: string) => createHash('sha256').update(token).digest('hex')
 
 /** Giocatori, crediti, terrari ed enciclopedia comune, in un database SQLite. */
 export class Players {
@@ -35,31 +39,45 @@ export class Players {
     const columns = this.db.prepare('pragma table_info(players)').all() as { name: string }[]
     if (!columns.some((c) => c.name === 'credits'))
       this.db.exec(`alter table players add column credits integer not null default ${rules.start}`)
-    if (!columns.some((c) => c.name === 'habitat')) this.db.exec('alter table players add column habitat text')
+    if (!columns.some((c) => c.name === 'habitat'))
+      this.db.exec('alter table players add column habitat text')
+    // Versione 1: i token in chiaro dei database precedenti diventano impronte. I browser tengono il
+    // token in chiaro e continuano a entrare come prima.
+    const { user_version: version } = this.db.prepare('pragma user_version').get() as { user_version: number }
+    if (version < 1)
+      this.transaction(() => {
+        const rows = this.db.prepare('select id, token from players').all() as { id: number; token: string }[]
+        const update = this.db.prepare('update players set token = ? where id = ?')
+        for (const r of rows) update.run(hashed(r.token), r.id)
+        this.db.exec('pragma user_version = 1')
+      })
   }
 
   /** Entra con il token salvato nel browser, oppure crea un naturalista nuovo con quel nome. */
   login(name: string, token?: string): Account | { error: string } {
     if (token) {
-      const row = this.db.prepare('select id, name, token from players where token = ?').get(String(token)) as
-        | Account
-        | undefined
-      if (row) return row
+      const row = this.db
+        .prepare('select id, name from players where token = ?')
+        .get(hashed(String(token))) as Omit<Account, 'token'> | undefined
+      if (row) return { ...row, token: String(token) }
     }
     const clean = name.trim().slice(0, 24)
     if (!clean) return { error: 'Serve un nome da naturalista.' }
-    if (this.db.prepare('select 1 from players where name = ?').get(clean)) return { error: 'Questo nome è già preso.' }
+    if (this.db.prepare('select 1 from players where name = ?').get(clean))
+      return { error: 'Questo nome è già preso.' }
     const fresh = randomBytes(18).toString('base64url')
     const { lastInsertRowid } = this.db
       .prepare('insert into players (name, token, created) values (?, ?, ?)')
-      .run(clean, fresh, Date.now())
+      .run(clean, hashed(fresh), Date.now())
     return { id: Number(lastInsertRowid), name: clean, token: fresh }
   }
 
   /** Crediti, limiti e ospiti, nella stessa forma usata dal gioco locale. */
   state(player: number): Player {
     const row = this.db
-      .prepare('select credits, last_capture as last, day, captures_today as used, habitat from players where id = ?')
+      .prepare(
+        'select credits, last_capture as last, day, captures_today as used, habitat from players where id = ?',
+      )
       .get(player) as Omit<Player, 'terrarium' | 'habitat'> & { habitat: string | null }
     const guests = this.db.prepare('select data from terrarium where player = ? order by id').all(player) as {
       data: Uint8Array
@@ -106,7 +124,13 @@ export class Players {
 
   /** Porta la serra di un giocatore fino a `now`, con il premio di visita se è collegato e, su richiesta,
    * una ciotola da riempire. Se l'ospite è morto restituisce la mossa da applicare al mondo. */
-  tend(player: number, world: number, tick: number, now: number, ask: { visit?: boolean; supply?: Supply } = {}) {
+  tend(
+    player: number,
+    world: number,
+    tick: number,
+    now: number,
+    ask: { visit?: boolean; supply?: Supply } = {},
+  ) {
     return this.transaction(() => {
       const p = this.state(player)
       const guest = p.terrarium[0]
@@ -119,9 +143,13 @@ export class Players {
         .run(p.credits, JSON.stringify(p.habitat), player)
       if (dead) {
         this.db
-          .prepare('delete from terrarium where id = (select id from terrarium where player = ? order by id limit 1)')
+          .prepare(
+            'delete from terrarium where id = (select id from terrarium where player = ? order by id limit 1)',
+          )
           .run(player)
-        const { name } = this.db.prepare('select name from players where id = ?').get(player) as { name: string }
+        const { name } = this.db.prepare('select name from players where id = ?').get(player) as {
+          name: string
+        }
         const text = `Nella serra di ${name} è morta di ${dead.cause} una ${dead.species}.`
         const move: Move = { bury: dead.id, text }
         return { reward, refused, buried: { id: this.log(world, tick, move), move } }
@@ -137,7 +165,9 @@ export class Players {
   }
   /** Giocatori che hanno un ospite, anche se non sono collegati. */
   keepers() {
-    return (this.db.prepare('select distinct player from terrarium').all() as { player: number }[]).map((r) => r.player)
+    return (this.db.prepare('select distinct player from terrarium').all() as { player: number }[]).map(
+      (r) => r.player,
+    )
   }
 
   /** Toglie dal terrario l'ospite liberato. Restituisce il numero della mossa registrata. */
@@ -194,6 +224,13 @@ export class Players {
         `select s.name, p.name as discoverer, s.discovered, s.tick, s.color, s.cells
          from species s join players p on p.id = s.discoverer order by s.discovered`,
       )
-      .all() as { name: string; discoverer: string; discovered: number; tick: number; color: number; cells: string }[]
+      .all() as {
+      name: string
+      discoverer: string
+      discovered: number
+      tick: number
+      color: number
+      cells: string
+    }[]
   }
 }

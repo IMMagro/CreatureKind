@@ -5,6 +5,9 @@ import type { Captive, Kind, Player, Refusal } from './player.ts'
 import type { Ancestor } from './lineage.ts'
 import type { Supply } from './habitat.ts'
 import type { Storm, Zone } from './engine/climate.ts'
+/** Il rettangolo più grande che il server accetta come vista di un giocatore, in unità del mondo.
+ * Nel mondo condiviso la telecamera non si allontana oltre (vedi Camera.limit in src/view/scene.ts). */
+export const MAX_VIEW = { w: 4000, h: 2500 }
 export type Speed = 0 | 1 | 2 | 10
 export type Tool = 'observe' | 'net'
 export type View = Point & { z: number }
