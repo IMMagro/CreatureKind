@@ -120,7 +120,8 @@ export function hasTraits(a: Adaptations) {
 export function camouflageDraw(draw: Draw, a: Adaptations): Draw {
   if (!a.camouflage || a.camouflage <= 0) return draw
   const opacity = 1 - 0.82 * Math.min(a.camouflage, 1)
-  return (key, x, y, scale, color, alpha = 1) => draw(key, x, y, scale, color, alpha * opacity)
+  return (key, x, y, scale, color, alpha = 1, rotation, surface) =>
+    draw(key, x, y, scale, color, alpha * opacity, rotation, surface)
 }
 
 // I segni si ancorano al margine delle cellule, anche su corpi asimmetrici.
@@ -137,11 +138,15 @@ export function drawTraits(
 ): void {
   if (!hasTraits(a)) return
   const radius = Math.max(6, span)
-  let left = -radius + 6, right = radius - 6, top = left, bottom = right
+  let left = -radius + 6,
+    right = radius - 6,
+    top = left,
+    bottom = right
   if (parts?.length) {
     left = right = top = bottom = 0
     for (const p of parts) {
-      const px = (p.x - x) / z, py = (p.y - y) / z
+      const px = (p.x - x) / z,
+        py = (p.y - y) / z
       left = Math.min(left, px)
       right = Math.max(right, px)
       top = Math.min(top, py)
@@ -155,7 +160,7 @@ export function drawTraits(
     if (parts)
       for (const p of parts) {
         const d = Math.abs((p.x - x) / z - dx)
-        if (d <= 6) edge = Math.max(edge, side * (p.y - y) / z + (d <= 3 ? 6 : d <= 5 ? 5 : 3))
+        if (d <= 6) edge = Math.max(edge, (side * (p.y - y)) / z + (d <= 3 ? 6 : d <= 5 ? 5 : 3))
       }
     return edge === -Infinity ? side * radius : side * edge
   }
@@ -175,8 +180,7 @@ export function drawTraits(
   const frame = Math.floor(seconds * 5)
   if (a.sick) {
     const y0 = top - (a.spines ? 16 : 11)
-    for (let i = 0; i < 3; i++)
-      place('fever', left - 5 + i * 5, y0 - ((frame + i * 2) % 4))
+    for (let i = 0; i < 3; i++) place('fever', left - 5 + i * 5, y0 - ((frame + i * 2) % 4))
     dot(left - 4, contour(left - 4, -1), 0xff883f, 2)
     dot(left - 5, contour(left - 4, -1) + 1, 0xffef89)
   }
