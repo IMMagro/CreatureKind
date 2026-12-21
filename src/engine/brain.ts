@@ -10,7 +10,7 @@ const rays = [-2, -1, 0, 1, 2].map((i) => ({
 }))
 
 // La forza dipende dalla morfologia attuale e dalle risorse residue.
-export type Visible = Point & { id?: number; species?: string; power?: number; armed?: boolean }
+export type Visible = Point & { id?: number; species?: string; power?: number; armed?: boolean; color?: number }
 export function strength(size: number, jaws: number, shells: number, health: number, energy: number) {
   return (
     (size + E.jawPower * jaws + E.shellPower * shells) *
@@ -26,6 +26,8 @@ export function look(
   others: Grid<Visible>,
   inputs: Float32Array,
   recognize?: (id: number) => number,
+  // Disgusto imparato: una preda che ha fatto male attira meno.
+  aversion?: (color: number) => number,
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
@@ -52,12 +54,16 @@ export function look(
         if (d2 > range * range || forward <= 0) continue
         const lateral = cos * y - sin * x
         const index = Math.abs(lateral) < forward * 0.325 ? 0 : Math.abs(lateral) < forward * 1.376 ? 1 : 2
-        let base = channel
+        let base = channel,
+          appeal = 1
         if (channel) {
           const animal: Visible = target
           if (animal.id && recognize) inputs[39] = Math.max(inputs[39], recognize(animal.id))
           if (animal.species !== p.species) {
-            if ((animal.power ?? 0) < (p.power ?? 0)) base = 23
+            if ((animal.power ?? 0) < (p.power ?? 0)) {
+              base = 23
+              if (aversion && animal.color !== undefined) appeal = 1 - aversion(animal.color)
+            }
             else if (animal.armed && (animal.power ?? 0) > (p.power ?? 0)) {
               base = 28
               if (d2 < nearest) {
@@ -68,7 +74,7 @@ export function look(
           }
         }
         const i = base + 2 + (lateral < 0 ? -index : index)
-        inputs[i] = Math.max(inputs[i], 1 - Math.sqrt(d2) / range)
+        inputs[i] = Math.max(inputs[i], appeal * (1 - Math.sqrt(d2) / range))
       }
     }
   }

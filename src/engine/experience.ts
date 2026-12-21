@@ -3,6 +3,8 @@ import { delta, H, rng, W, wrap, type Point } from './terrain.ts'
 
 export type MemoryKind = keyof typeof C.initial
 export type Memory = Point & { kind: MemoryKind; id: number; strength: number }
+/** Disgusto (0–1) per le prede di un certo colore, imparato mangiandole. */
+export type Taste = { color: number; aversion: number }
 export type Personality = { boldness: number; sociability: number; curiosity: number; aggression: number }
 
 // Nessun riferimento alle creature osservate. Anche lo stato di consolidamento
@@ -11,6 +13,8 @@ export class Experience {
   personality: Personality
   memories: Memory[] = []
   private confirmed: boolean[] = []
+  // Assente nei salvataggi precedenti al veleno.
+  tastes?: Taste[]
 
   constructor(seed: number) {
     const random = rng(seed)
@@ -52,6 +56,28 @@ export class Experience {
     this.confirmed.push(match >= 0)
   }
 
+  /** Impara da un pasto quanto ha fatto male. `room` è quante prede diverse il cervello può ricordare. */
+  taste(color: number, harm: number, room: number) {
+    this.tastes ??= []
+    let known = this.tastes.find((t) => t.color === color)
+    if (harm <= 0) {
+      if (known) known.aversion *= C.tasteSafe
+    } else if (room > 0) {
+      if (!known) {
+        if (this.tastes.length >= room) {
+          const weakest = this.tastes.reduce((a, b) => (b.aversion < a.aversion ? b : a))
+          this.tastes.splice(this.tastes.indexOf(weakest), 1)
+        }
+        this.tastes.push((known = { color, aversion: 0 }))
+      }
+      known.aversion += (1 - known.aversion) * Math.min(1, harm / C.tasteScale)
+    }
+    this.tastes = this.tastes.filter((t) => t.aversion >= C.forgetBelow)
+  }
+  aversion(color: number) {
+    return this.tastes?.find((t) => t.color === color)?.aversion ?? 0
+  }
+
   private remove(i: number) {
     this.memories.splice(i, 1)
     this.confirmed.splice(i, 1)
@@ -60,6 +86,7 @@ export class Experience {
   // Solo una nuova esperienza conferma un ricordo. Richiamarlo a ogni
   // decisione non basta per mantenerlo se la risorsa è scomparsa.
   sleep() {
+    for (const t of this.tastes ?? []) t.aversion *= C.tasteRetention
     for (let i = this.memories.length - 1; i >= 0; i--) {
       const m = this.memories[i]
       m.strength = this.confirmed[i] ? Math.min(1, m.strength + C.consolidation) : m.strength * C.retention

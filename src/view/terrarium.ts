@@ -261,6 +261,7 @@ function refresh(player: Player, _tick: number) {
   else if (guest.longevity < 0.8) tags.push('Breve')
   if (guest.hybrid) tags.push('Ibrido')
   if (guest.spines) tags.push('Spinosa')
+  if (guest.venom) tags.push('Velenosa')
   if (guest.aquatic !== undefined)
     tags.push(guest.aquatic < 0.4 ? 'Terrestre' : guest.aquatic > 0.6 ? 'Acquatica' : 'Anfibia')
   el('tags').replaceChildren(...tags.map((text) => {

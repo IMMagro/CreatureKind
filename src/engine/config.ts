@@ -158,6 +158,15 @@ export const ecology = {
   spineCost: 0.135,
   spineWound: 10,
   spineShield: 0.4,
+  // Veleno (solo nei mondi primordiali): gene da 0 a 1 che nasce e cambia per mutazione. Chi mangia la carne
+  // si ammala in proporzione al veleno e al boccone; chi è velenoso resiste al veleno altrui.
+  toxinMutation: 0.08,
+  toxinSigma: 0.25,
+  toxinCost: 0.12,
+  toxinDamage: 30,
+  toxinPerSecond: 3,
+  // Da qui in su il veleno si vede sul corpo.
+  toxinVisible: 0.15,
   biteDamage: 24,
   biteInterval: 3,
   biteReach: 64,
@@ -278,6 +287,7 @@ const rateKeys = [
   'algaePerSecond',
   'basalCost',
   'spineCost',
+  'toxinCost',
   'movementCost',
   'thirstPerSecond',
   'fatigueRate',
@@ -325,6 +335,11 @@ export const cognition = {
   consolidation: 0.16,
   retention: 0.65,
   forgetBelow: 0.12,
+  // Gusto: un pasto che fa male lascia disgusto per chi ha quell'aspetto. Ogni cellula cerebrale ne ricorda uno.
+  // Un danno di tasteScale basta a impararlo del tutto; i pasti innocui e il tempo lo attenuano.
+  tasteScale: 12,
+  tasteSafe: 0.7,
+  tasteRetention: 0.9,
 } as const
 
 export const targets = {

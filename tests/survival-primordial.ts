@@ -29,6 +29,9 @@ for (const seed of seeds) {
     'spine %': Math.round((100 * sim.creatures.filter((c) => c.spines).length) / sim.creatures.length),
     morsi: sim.bites,
     punture: sim.pricks,
+    'veleno %': Math.round((100 * sim.creatures.filter((c) => c.venom).length) / sim.creatures.length),
+    avvelenamenti: sim.poisonings,
+    rifiuti: sim.refusals,
   })
   const rows = [row()]
   let min = sim.creatures.length
