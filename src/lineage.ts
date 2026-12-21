@@ -73,7 +73,7 @@ export function prune(lineage: Lineage, keep: Iterable<number>, depth = 10) {
 }
 
 // Il ramo sopra un individuo: lui, i genitori, i nonni e così via.
-export function family(lineage: Lineage, id: number, depth = 3) {
+export function family(lineage: Pick<Lineage, 'get'>, id: number, depth = 3) {
   const nodes: Ancestor[] = []
   const seen = new Set<number>()
   let level = [id]

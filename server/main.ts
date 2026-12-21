@@ -2,15 +2,19 @@ import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { HZ } from '../src/engine/config.ts'
-import { WorldHost } from './world.ts'
-import { frame, overview, inside, type Rect } from './view.ts'
-import { Players, rules, type Player } from './players.ts'
-import type { Captured } from '../src/engine/simulation.ts'
+import { discover } from '../src/catalog.ts'
+import { Encoder } from '../src/delta.ts'
+import { family } from '../src/lineage.ts'
+import { captive as describe, left, refusal, refusals, rules, type Captive, type Kind } from '../src/player.ts'
+import type { Captured, Creature, Egg } from '../src/engine/simulation.ts'
+import { Archive } from './archive.ts'
+import { WorldHost, type Move } from './world.ts'
+import { activity, frame, inside, overview, totals, type Rect } from './view.ts'
+import { Players, type Account } from './players.ts'
 
 /** Server del mondo condiviso. Uso:
  *   node --experimental-strip-types server/main.ts [porta] [file] [seme]
- * Il client si collega a ws://host:porta/world e invia { view: {x,y,w,h} } e { focus: id }.
- * Riceve { frame } dieci volte al secondo, { overview } ogni 2 s e { environment } ogni 5 s. */
+ * Il client si collega a ws://host:porta/world; i messaggi sono descritti nel README. */
 export async function start(
   port = 8787,
   file = 'data/world.bin',
@@ -19,35 +23,45 @@ export async function start(
 ) {
   const host = await WorldHost.open(file, seed)
   const players = new Players(database)
-  type Client = { socket: WebSocket; view?: Rect; focus: number; player?: Player }
+  const archive = new Archive(players.db, host.epoch)
+  const { sim, chronicle } = host
+  chronicle.archive = () => archive.store(chronicle.lineage)
+  host.pending = players.moves(host.epoch, host.applied)
+  // Un mondo salvato subito ha la sua data di nascita: le mosse successive si possono sempre ripetere.
+  await host.save()
+
+  type Client = {
+    socket: WebSocket
+    view?: Rect
+    focus: number
+    player?: Account
+    // Ciò che questo giocatore ha già ricevuto.
+    encoder: Encoder
+    species: Encoder
+    shown: { creatures: Set<number>; eggs: Set<number> }
+  }
   const clients = new Set<Client>()
-  const http = createServer((req, res) => {
+  const http = createServer((_, res) => {
     // Stato pubblico del mondo, utile per controllare che giri.
     res.setHeader('content-type', 'application/json')
     res.end(
       JSON.stringify({
-        tick: host.sim.tick,
-        behind: host.target() - host.sim.tick,
-        creatures: host.sim.creatures.length,
+        tick: sim.tick,
+        behind: host.target() - sim.tick,
+        creatures: sim.creatures.length,
         players: clients.size,
       }),
     )
   })
-  const sim = () => host.sim
-  // Quante creature libere ha ogni specie, e quante sono nei terrari.
-  const wild = () => {
-    const counts = new Map<string, number>()
-    for (const c of sim().creatures) counts.set(c.species, (counts.get(c.species) ?? 0) + 1)
-    return counts
-  }
+  const send = (c: Client, data: unknown) => c.socket.readyState === 1 && c.socket.send(JSON.stringify(data))
+  const population = (species: string) => sim.creatures.reduce((n, c) => n + Number(c.species === species), 0)
   const encyclopedia = () => {
-    const free = wild(),
-      kept = players.captive()
+    const kept = players.captive()
     return players.encyclopedia().map((e) => {
-      const n = free.get(e.name) ?? 0,
+      const n = population(e.name),
         captive = kept.get(e.name) ?? 0
       const status = n
-        ? n < rules.endangeredBelow
+        ? n <= rules.endangered
           ? 'in pericolo'
           : 'presente'
         : captive
@@ -56,113 +70,225 @@ export async function start(
       return { ...e, cells: JSON.parse(e.cells), wild: n, captive, status }
     })
   }
-  const terrarium = (player: Player) =>
-    players.terrarium(player.id).map((k) => ({
-      id: k.id,
-      kind: k.kind,
-      species: k.species,
-      captured: k.captured,
-      creature: (k.data as Captured).creature,
-    }))
-  const reply = (c: Client, action: string, ok: boolean, reason = '') => send(c, { result: { action, ok, reason } })
+  // Il cervello dell'ospite resta sul server: al browser bastano i dati da mostrare.
+  const visit = (c: Captive): Captive => {
+    const { creature, egg } = c.source as Captured & { egg?: Egg }
+    return { ...c, source: { creature, egg } }
+  }
+  const wallet = (c: Client, now = Date.now()) => {
+    if (!c.player) return
+    const p = players.state(c.player.id)
+    // Le catture di oggi sono già calcolate con il giorno del server.
+    const used = rules.daily - left(p, now)
+    send(c, { player: { ...p, used, terrarium: p.terrarium.map(visit) }, now })
+  }
+  const catalog = (c: Client) => send(c, { catalog: c.species.encode({ species: [...chronicle.catalog.species.values()] }) })
+  // Gli scopritori sono nel database: il catalogo del mondo potrebbe essere più vecchio dopo un arresto brusco.
+  const credit = () => {
+    for (const e of players.encyclopedia()) discover(chronicle.catalog, e.name, e.tick, e.discoverer)
+  }
+  credit()
+
+  const reply = (c: Client, action: string, ok: boolean, reason = '', extra: object = {}) =>
+    send(c, { result: { action, ok, reason, ...extra } })
   // Ciò su cui un giocatore agisce deve essere dentro la sua vista.
-  const visible = (c: Client, p: { x: number; y: number } | undefined) => !!p && !!c.view && inside(p, c.view, 200)
+  const visible = <T extends { x: number; y: number }>(c: Client, p: T | undefined): p is T =>
+    !!p && !!c.view && inside(p, c.view, 200)
 
   function handle(c: Client, m: Record<string, any>) {
-    if (m.view) c.view = m.view
+    if (m.view && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(m.view[k]))) {
+      const { x, y, w, h } = m.view
+      c.view = { x, y, w, h }
+    }
     if (typeof m.focus === 'number') c.focus = m.focus
+    if (typeof m.tree === 'number') {
+      const find = { get: (id: number) => chronicle.lineage.get(id) ?? archive.get(id) }
+      send(c, { tree: { root: m.tree, nodes: family(find, m.tree, 3) } })
+    }
     if (m.login) {
       const result = players.login(String(m.login.name ?? ''), m.login.token)
       if ('error' in result) return reply(c, 'login', false, result.error)
       c.player = result
-      send(c, { login: result, terrarium: terrarium(result), encyclopedia: encyclopedia() })
+      send(c, { login: result, encyclopedia: encyclopedia() })
+      wallet(c)
       return
     }
     if (!('study' in m || 'capture' in m || 'captureEgg' in m || 'release' in m)) return
     if (!c.player) return reply(c, 'login', false, 'Prima entra con il tuo nome da naturalista.')
-    const player = c.player
-    if ('study' in m) {
-      const target = sim().creatures.find((x) => x.id === m.study)
-      if (!visible(c, target)) return reply(c, 'study', false, 'Avvicinati con la lente.')
-      const first = players.discover(player.id, target!.species, sim().tick, target!.color, target!.genome)
-      reply(c, 'study', true, first ? 'Prima scoperta: la specie porta il tuo nome come scopritore.' : '')
-      if (first) for (const other of clients) send(other, { encyclopedia: encyclopedia() })
-      return
-    }
-    if ('capture' in m || 'captureEgg' in m) {
-      const egg = 'captureEgg' in m
-      const id = egg ? m.captureEgg : m.capture
-      const target = egg ? sim().eggs.find((e) => e.id === id) : sim().creatures.find((x) => x.id === id)
-      const action = egg ? 'captureEgg' : 'capture'
-      if (!visible(c, target)) return reply(c, action, false, 'È troppo lontana per il retino.')
-      const endangered = (wild().get(target!.species) ?? 0) < rules.endangeredBelow
-      const refusal = players.canCapture(player.id, endangered)
-      if (refusal) return reply(c, action, false, refusal)
-      const caught = egg ? sim().captureEgg(id) : sim().capture(id)
-      if (!caught) return reply(c, action, false, 'Scappata.')
-      players.keep(player.id, egg ? 'egg' : 'creature', target!.species, caught, endangered)
-      reply(c, action, true, endangered ? 'Specie in pericolo: la cattura non conta nel limite di oggi.' : '')
-      send(c, { terrarium: terrarium(player) })
-      return
-    }
-    const { release: id, x, y } = m
-    if (!visible(c, { x, y })) return reply(c, 'release', false, 'Puoi liberarla solo dove stai guardando.')
-    const kept = players.terrarium(player.id).find((k) => k.id === id)
-    if (!kept) return reply(c, 'release', false, 'Non è nel tuo terrario.')
-    const data = { ...(kept.data as Captured), kind: kept.kind }
-    if (!sim().release(data, x, y)) return reply(c, 'release', false, 'Il mondo non ha spazio adesso.')
-    players.take(player.id, id)
-    reply(c, 'release', true)
-    send(c, { terrarium: terrarium(player) })
+    if ('study' in m) study(c, c.player, m.study)
+    else if ('release' in m) release(c, c.player, m.release, m.x, m.y)
+    else if ('capture' in m) capture(c, c.player, 'creature', m.capture)
+    else capture(c, c.player, 'egg', m.captureEgg)
   }
 
-  const wss = new WebSocketServer({ server: http, path: '/world' })
-  const send = (c: Client, data: unknown) => c.socket.readyState === 1 && c.socket.send(JSON.stringify(data))
+  function study(c: Client, player: Account, id: number) {
+    const target = sim.creatures.find((x) => x.id === id)
+    if (!visible(c, target)) return reply(c, 'study', false, 'Avvicinati con la lente.')
+    const { species, color, genome } = target
+    const first = players.discover(player.id, species, sim.tick, color, genome)
+    if (first) {
+      chronicle.census()
+      credit()
+      chronicle.note(player.name + ' ha catalogato ' + species + '.')
+      for (const other of clients) {
+        send(other, { encyclopedia: encyclopedia() })
+        catalog(other)
+      }
+      wallet(c)
+    }
+    const reason = first ? 'Prima scoperta: la specie porta il tuo nome come scopritore.' : ''
+    reply(c, 'study', true, reason, { species })
+  }
+
+  function capture(c: Client, player: Account, kind: Kind, id: number) {
+    const action = kind === 'egg' ? 'captureEgg' : 'capture'
+    const no = (code: string, reason: string) => reply(c, action, false, reason, { id, kind, code })
+    if (host.behind()) return no('busy', 'Il mondo si sta riallineando: riprova tra poco.')
+    const list: (Creature | Egg)[] = kind === 'egg' ? sim.eggs : sim.creatures
+    const target = list.find((x) => x.id === id)
+    if (!visible(c, target)) return no('gone', 'È troppo lontana per il retino.')
+    const now = Date.now(),
+      n = population(target.species)
+    const refused = refusal(players.state(player.id), kind, n, now)
+    if (refused) return no(refused, refusals[refused])
+    const verb = kind === 'egg' ? ' ha raccolto col retino un uovo di ' : ' ha catturato col retino un esemplare di '
+    const move: Move = { take: id, kind, text: player.name + verb + target.species + '.' }
+    const seen = structuredClone(target)
+    const taken = host.perform(move) as Captured | undefined
+    if (!taken) return no('gone', 'Scappata.')
+    const guest = describe(kind, seen, taken, sim.tick)
+    settle(() => players.keep(player.id, guest, n, host.epoch, move, now))
+    for (const other of clients) other.shown[kind === 'egg' ? 'eggs' : 'creatures'].delete(id)
+    const reason = n <= rules.endangered ? 'Specie in pericolo: la cattura è gratis e non conta nel limite di oggi.' : ''
+    reply(c, action, true, reason, { id, kind, captive: visit(guest) })
+    wallet(c)
+  }
+
+  function release(c: Client, player: Account, id: number, x: number, y: number) {
+    const no = (reason: string) => reply(c, 'release', false, reason, { id })
+    if (host.behind()) return no('Il mondo si sta riallineando: riprova tra poco.')
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !visible(c, { x, y })) return no('Puoi liberarla solo dove stai guardando.')
+    const guest = players.state(player.id).terrarium.find((k) => k.id === id)
+    if (!guest) return no('Non è nel tuo terrario.')
+    const { kind, species } = guest
+    const verb = kind === 'egg' ? ' ha rimesso nel mondo un uovo di ' : ' ha liberato nel mondo un esemplare di '
+    const put = { at: guest.caught, ...(guest.source as Captured), kind }
+    const move: Move = { put, x, y, text: player.name + verb + species + '.' }
+    if (!host.perform(move)) return no('Qui il mondo non ha spazio o energia per accoglierla. Riprova più tardi.')
+    settle(() => players.take(player.id, id, host.epoch, sim.tick, move))
+    reply(c, 'release', true, '', { id, kind, species })
+    wallet(c)
+  }
+
+  // Un errore dopo aver toccato il mondo lo lascerebbe in disaccordo con il terrario: meglio ripartire
+  // dall'ultimo salvataggio, che ripete solo le mosse registrate davvero.
+  function settle(record: () => number) {
+    try {
+      host.applied = record()
+    } catch (error) {
+      void crash()
+      throw error
+    }
+  }
+
+  const wss = new WebSocketServer({ server: http, path: '/world', maxPayload: 4096 })
   wss.on('connection', (socket) => {
-    const client: Client = { socket, focus: 0 }
+    const client: Client = {
+      socket,
+      focus: 0,
+      encoder: new Encoder(),
+      species: new Encoder(),
+      shown: { creatures: new Set(), eggs: new Set() },
+    }
     clients.add(client)
-    send(client, { hello: { tick: host.sim.tick, seed: host.seed, epoch: host.epoch, hz: HZ } })
-    send(client, { overview: overview(host.sim) })
-    send(client, { environment: host.sim.environment() })
+    send(client, { hello: { tick: sim.tick, seed: host.seed, epoch: host.epoch, hz: HZ } })
+    send(client, { overview: overview(sim) })
+    send(client, { zones: sim.weather.zones })
+    send(client, { journal: chronicle.journal })
+    catalog(client)
+    socket.on('error', () => socket.close())
     socket.on('message', (raw) => {
+      let message
       try {
-        handle(client, JSON.parse(String(raw)))
+        message = JSON.parse(String(raw))
       } catch {
-        // Messaggi malformati: si ignorano.
+        return // Messaggi malformati: si ignorano.
+      }
+      if (!message || typeof message !== 'object') return
+      try {
+        handle(client, message)
+      } catch (error) {
+        console.error('Richiesta non riuscita:', error)
       }
     })
     socket.on('close', () => clients.delete(client))
   })
 
+  function show(c: Client) {
+    // Chi riceve troppo piano salta qualche fotogramma, senza perdere le differenze.
+    if (!c.view || c.socket.bufferedAmount > 1_000_000) return
+    const lists = frame(sim, c.view, 200, c.focus)
+    const creatures = new Set(lists.creatures.map((x) => x.id)),
+      eggs = new Set(lists.eggs.map((x) => x.id))
+    // Uscite dalla vista ma ancora nel mondo: il client non deve mostrarle come morte.
+    const away = [...c.shown.creatures].filter((id) => !creatures.has(id))
+    const lost = [...c.shown.eggs].filter((id) => !eggs.has(id))
+    const gone = [
+      ...(away.length ? sim.creatures.filter((x) => away.includes(x.id)) : []),
+      ...(lost.length ? sim.eggs.filter((x) => lost.includes(x.id)) : []),
+    ].map((x) => x.id)
+    c.shown = { creatures, eggs }
+    send(c, {
+      frame: {
+        tick: sim.tick,
+        ...totals(sim),
+        storms: sim.weather.storms,
+        left: gone,
+        lists: c.encoder.encode(lists),
+        activity: c.focus ? activity(sim, c.focus) : undefined,
+      },
+    })
+  }
+  const everyone = (ms: number, work: (c: Client) => void) =>
+    setInterval(() => {
+      for (const c of clients) work(c)
+    }, ms)
+  const persist = async () => players.forget(host.epoch, await host.save())
   const timers = [
     setInterval(() => host.advance(), 1000 / HZ),
+    everyone(100, show),
+    everyone(2000, (c) => send(c, { overview: overview(sim) })),
+    everyone(5000, (c) => {
+      send(c, { zones: sim.weather.zones })
+      catalog(c)
+    }),
     setInterval(() => {
-      for (const c of clients) {
-        if (!c.view) continue
-        const data = frame(host.sim, c.view)
-        send(c, { frame: c.focus ? { ...data, activity: host.sim.activity(c.focus) } : data })
-      }
-    }, 100),
-    setInterval(() => {
-      const data = overview(host.sim)
-      for (const c of clients) send(c, { overview: data })
-    }, 2000),
-    setInterval(() => {
-      const data = host.sim.environment()
-      for (const c of clients) send(c, { environment: data })
-    }, 5000),
-    setInterval(() => void host.save(), 30_000),
+      if (!chronicle.logged) return
+      chronicle.logged = false
+      for (const c of clients) send(c, { journal: chronicle.journal })
+    }, 500),
+    setInterval(() => void persist().catch((e) => console.error('Salvataggio non riuscito:', e)), 30_000),
   ]
   await new Promise<void>((resolve) => http.listen(port, resolve))
-  const stop = async () => {
+  const close = async () => {
     for (const t of timers) clearInterval(t)
     for (const c of clients) c.socket.close()
     wss.close()
     await new Promise((resolve) => http.close(resolve))
-    await host.save()
+  }
+  const stop = async () => {
+    await close()
+    await persist()
+    archive.store(chronicle.lineage)
     players.db.close()
   }
-  return { host, players, http, stop, port: (http.address() as { port: number }).port }
+  // Chiusura senza salvare: vedi `settle`.
+  const crash = async () => {
+    await close()
+    players.db.close()
+    if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exit(1)
+  }
+  return { host, players, archive, http, stop, crash, port: (http.address() as { port: number }).port }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

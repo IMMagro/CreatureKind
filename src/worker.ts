@@ -231,5 +231,5 @@ self.onmessage = ({ data }: MessageEvent<Command>) => {
     void save()
   } else if ('tree' in data) send({ tree: { root: data.tree, nodes: family(chronicle.lineage, data.tree, 3) } })
   else if ('net' in data) net(data.net, data.id)
-  else release(data.release, data.x, data.y)
+  else if ('release' in data) release(data.release, data.x, data.y)
 }

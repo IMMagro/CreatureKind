@@ -18,6 +18,7 @@ import { inspectEgg } from './view/eggcard.ts'
 import { codex } from './view/codex.ts'
 import type { Catalog } from './catalog.ts'
 import { recentSeeds } from './storage.ts'
+import { Remote } from './remote.ts'
 import type { Reply } from './protocol.ts'
 import { icons, icon, cursor } from './view/icons.ts'
 import { navigation } from './view/controls.ts'
@@ -35,7 +36,11 @@ favicon.rel = 'icon'
 favicon.href = icons.logo
 document.head.append(favicon)
 
-const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+// Con ?mondo=ws://host:porta/world si gioca nel mondo condiviso, dove decide il server.
+// Senza, il mondo gira in questo browser e serve solo per le prove.
+const shared = new URLSearchParams(location.search).get('mondo')
+const remote = shared ? new Remote(shared, () => observer.value.trim()) : undefined
+const worker = remote ?? new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
 const send = (command: Command) => worker.postMessage(command)
 const audio = new Ambience()
 const scene = new Scene(),
@@ -59,7 +64,7 @@ function known(c: Creature) {
   return !!catalog?.species.get(c.species)?.discoverer
 }
 function save(manual = false) {
-  if (frame) send({ save: { x: cam.x, y: cam.y, z: cam.z }, manual })
+  if (frame && !remote) send({ save: { x: cam.x, y: cam.y, z: cam.z }, manual })
 }
 function openBook(species?: string) {
   show()
@@ -70,7 +75,7 @@ $('#study').onclick = () => {
   const c = frame.creatures.find((c) => c.id === cam.selected)
   if (!c) return
   if (known(c)) openBook(c.species)
-  else send({ study: c.species, observer: observer.value.trim() || 'Naturalista locale' })
+  else send({ study: c.species, id: c.id, observer: observer.value.trim() || 'Naturalista locale' })
 }
 // Con ?dev la pagina espone scena e ultimo fotogramma, per prove e catture di schermo.
 const dev = new URLSearchParams(location.search).has('dev')
@@ -127,6 +132,7 @@ function selectTool(t: Tool) {
   })
 }
 function population(species: string) {
+  if (remote) return catalog?.species.get(species)?.population ?? 0
   let n = 0
   for (const c of frame.creatures) if (c.species === species) n++
   return n
@@ -159,6 +165,7 @@ function click(x: number, y: number) {
     show('eggCard')
     scene.egg = target.id
     inspectEgg(target.point, frame.tick)
+    send({ focus: target.id })
     audio.ping()
   } else select(target.point)
 }
@@ -221,7 +228,11 @@ function update(s: Snapshot) {
           ? 'Troppo tardi: non c’è più.'
           : reason === 'unsupported'
             ? 'Il retino non è ancora collegato al mondo.'
-            : refusals[reason || 'cooldown'],
+            : reason === 'busy'
+              ? 'Il mondo si sta riallineando: riprova tra poco.'
+              : reason === 'offline'
+                ? 'Il mondo condiviso non risponde: riprova tra poco.'
+                : refusals[reason || 'cooldown'],
       )
   }
   if (s.released) {
@@ -229,7 +240,8 @@ function update(s: Snapshot) {
       terrarium.close()
       scene.flash(cam, 0xa3ffbb)
       toast(s.released.kind === 'egg' ? 'Uovo rimesso nel mondo.' : 'Liberata nel mondo: buona fortuna.')
-    } else toast('Qui il mondo non ha spazio o energia per accoglierla. Riprova altrove o più tardi.')
+    } else if (s.released.reason) toast(s.released.reason)
+    else toast('Qui il mondo non ha spazio o energia per accoglierla. Riprova altrove o più tardi.')
   }
   if (s.tree && s.tree.root === treeRoot) drawTree(s.tree.root, s.tree.nodes, cam.selected, s.tick)
   if (s.catalog) {
@@ -253,9 +265,11 @@ function update(s: Snapshot) {
     }
     setSpeed(s.resume.speed, false)
     $('#loading').hidden = true
-    if (s.resume.loaded)
+    if (remote) toast('Sei nel mondo condiviso')
+    else if (s.resume.loaded)
       toast(s.resume.recovered ? 'Mondo ripreso · +' + s.resume.recovered + ' s' : 'Mondo ripreso')
   }
+  if (s.notice) toast(s.notice)
   if (s.studied) {
     audio.chime('study', 1)
     openBook(s.studied)
@@ -306,7 +320,7 @@ function update(s: Snapshot) {
     '#hour',
     String(Math.floor(minutes / 60) % 24).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0'),
   )
-  write('#eggs', s.eggs.length)
+  write('#eggs', s.eggTotal ?? s.eggs.length)
   write('#hatches', s.hatches)
   write('#bites', s.bites)
   write('#eggsEaten', s.eggsEaten)
@@ -332,11 +346,13 @@ function update(s: Snapshot) {
     write('#precipitation', zone.precipitation === 'rain' ? 'Pioggia'
       : zone.precipitation === 'snow' ? 'Neve' : zone.ice ? 'Ghiaccio' : '')
   }
-  const species = new Set(s.creatures.map((c) => c.species))
+  let species = 0
+  if (s.dots) for (const e of catalog?.species.values() ?? []) species += Number(e.population > 0)
+  else species = new Set(s.creatures.map((c) => c.species)).size
   const night = light(s.tick) < 0.32
   if (night !== !!$('#dayIcon').querySelector('.moon')) $('#dayIcon').innerHTML = icon(night ? 'moon' : 'sun')
-  write('#population', s.creatures.length)
-  write('#species', species.size)
+  write('#population', s.dots?.length ?? s.creatures.length)
+  write('#species', species)
   write('#births', s.births)
   write('#deaths', s.deaths)
   if (cam.selected) {
@@ -352,7 +368,7 @@ function update(s: Snapshot) {
     treeAsked = performance.now()
     send({ tree: treeRoot })
   }
-  audio.update(s.tick, s.creatures.length)
+  audio.update(s.tick, s.dots?.length ?? s.creatures.length)
 }
 
 function follow() {
@@ -364,7 +380,9 @@ $('#sight').onclick = () => {
   $('#sight').classList.toggle('on', scene.rays)
 }
 $('#pause').onclick = () => setSpeed(speed ? 0 : lastSpeed)
-$('#time').hidden = !dev
+$('#time').hidden = !dev || !!remote
+// Salvataggi e semi riguardano solo il mondo locale.
+if (remote) all('#settings h4, #settings h4 ~ *').forEach((el) => (el.hidden = true))
 // Con i controlli del tempo la barra non ci sta: in prova si rinuncia al marchio.
 document.body.classList.toggle('dev', dev)
 $('#tank').onclick = () => openTank()
@@ -449,11 +467,11 @@ window.onkeydown = (e) => {
   }
   if (e.target instanceof HTMLInputElement || e.ctrlKey || e.altKey || e.metaKey) return
   const key = e.key.toLowerCase()
-  if (dev && key === ' ') {
+  if (dev && !remote && key === ' ') {
     e.preventDefault()
     if (!e.repeat) $('#pause').click()
   }
-  if (dev && ['1', '2', '3'].includes(key)) setSpeed(([1, 2, 10] as const)[Number(key) - 1])
+  if (dev && !remote && ['1', '2', '3'].includes(key)) setSpeed(([1, 2, 10] as const)[Number(key) - 1])
   if (key === 'f') follow()
   if (key === 'r') selectTool(tool === 'net' ? 'observe' : 'net')
   if (key === 't') openTank()
@@ -530,9 +548,10 @@ navigation(scene, click, home)
 
 let map: Terrain
 async function start() {
-  if (seedParam === null) seed = (await recentSeeds().catch(() => []))[0] ?? randomSeed()
+  if (remote) seed = await remote.seed
+  else if (seedParam === null) seed = (await recentSeeds().catch(() => []))[0] ?? randomSeed()
   const url = new URL(location.href)
-  url.searchParams.set('seed', String(seed))
+  if (!remote) url.searchParams.set('seed', String(seed))
   history.replaceState(null, '', url)
   let fresh = false
   try {
@@ -545,6 +564,7 @@ async function start() {
   worker.onmessage = ({ data }: MessageEvent<Reply>) => {
     if ('loading' in data) {
       write('#loading', data.loading)
+      $('#loading').hidden = false
       return
     }
     if ('saved' in data) {
@@ -568,6 +588,20 @@ async function start() {
     update(data)
   }
   send({ start: seed, fresh })
+  if (remote) {
+    let sent = ''
+    setInterval(() => {
+      const look = {
+        x: Math.round(cam.x - innerWidth / 2 / cam.scale),
+        y: Math.round(cam.y - innerHeight / 2 / cam.scale),
+        w: Math.ceil(innerWidth / cam.scale),
+        h: Math.ceil(innerHeight / cam.scale),
+      }
+      const view = JSON.stringify(look)
+      if (view !== sent) send({ look })
+      sent = view
+    }, 150)
+  }
   setInterval(() => {
     if (speed) save()
     netButton()

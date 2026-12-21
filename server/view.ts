@@ -1,5 +1,4 @@
 import { W, H, delta, type Point } from '../src/engine/terrain.ts'
-import { ZONE_COLS, ZONE_ROWS } from '../src/engine/climate.ts'
 import type { Simulation } from '../src/engine/simulation.ts'
 
 /** Rettangolo visto dalla telecamera di un giocatore, in unità del mondo. */
@@ -12,33 +11,38 @@ export function inside(p: Point, r: Rect, margin = 0) {
   return Math.abs(delta(p.x - cx, W)) <= r.w / 2 + margin && Math.abs(delta(p.y - cy, H)) <= r.h / 2 + margin
 }
 
-/** Solo ciò che la telecamera vede (più un margine per non far comparire le cose di colpo). */
-export function frame(sim: Simulation, r: Rect, margin = 200) {
+/** Solo ciò che la telecamera vede (più un margine per non far comparire le cose di colpo).
+ * La creatura o l'uovo che il giocatore sta seguendo c'è sempre, anche fuori dalla vista. */
+export function frame(sim: Simulation, r: Rect, margin = 200, focus = 0) {
   const near = (p: Point) => inside(p, r, margin)
+  const chosen = (p: Point & { id: number }) => p.id === focus || near(p)
   return {
-    tick: sim.tick,
-    creatures: sim.creatures.filter(near),
-    food: sim.food.filter(near),
-    remains: sim.remains.filter(near),
-    eggs: sim.eggs.filter(near),
+    creatures: sim.creatures.filter(chosen),
+    food: sim.food.filter(near).map(({ x, y, born }) => ({ x, y, born })),
+    // L'energia dei resti si ricava dall'età: non serve ritrasmetterla.
+    remains: sim.remains.filter(near).map(({ x, y, initial, born }) => ({ x, y, initial, born })),
+    eggs: sim.eggs.filter(chosen),
     signals: sim.signals.filter(near),
-    births: sim.births,
-    deaths: sim.deaths,
-    bites: sim.bites,
-    hatches: sim.hatches,
-    population: sim.creatures.length,
   }
 }
 
-/** Visione d'insieme per la minimappa: quante creature per zona e di che colore è la più comune. */
+/** Sensi e memoria della creatura scelta. JSON scriverebbe i vettori del cervello come oggetti. */
+export function activity(sim: Simulation, id: number) {
+  const plain = (_: string, value: unknown) =>
+    ArrayBuffer.isView(value) ? Array.from(value as Float32Array, (n) => Math.round(n * 1000) / 1000) : value
+  const data = sim.activity(id)
+  return data && JSON.parse(JSON.stringify(data, plain))
+}
+
+/** Contatori del mondo intero, per la barra in alto e il diario. */
+export function totals(sim: Simulation) {
+  const { births, deaths, bites, hatches, eggsEaten, hybrids, speciations } = sim
+  return { births, deaths, bites, hatches, eggsEaten, hybrids, speciations }
+}
+
+/** Visione d'insieme per la minimappa: posizione e colore di ogni creatura, in un elenco piatto x, y, colore. */
 export function overview(sim: Simulation) {
-  const counts = new Uint16Array(ZONE_COLS * ZONE_ROWS)
-  const colors = new Uint32Array(ZONE_COLS * ZONE_ROWS)
-  for (const c of sim.creatures) {
-    const i = sim.weather.index(c.x, c.y)
-    counts[i]++
-    colors[i] = c.color
-  }
-  const species = new Set(sim.creatures.map((c) => c.species)).size
-  return { tick: sim.tick, cols: ZONE_COLS, rows: ZONE_ROWS, counts: [...counts], colors: [...colors], species }
+  const dots: number[] = []
+  for (const c of sim.creatures) dots.push(Math.round(c.x), Math.round(c.y), c.color)
+  return { dots, eggs: sim.eggs.length }
 }

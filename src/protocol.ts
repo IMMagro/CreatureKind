@@ -15,7 +15,9 @@ export type Command =
   | { release: number; x: number; y: number }
   | { tree: number }
   | { focus: number }
-  | { study: string; observer: string }
+  | { study: string; id: number; observer: string }
+  // Rettangolo inquadrato, in unità del mondo: il server invia solo ciò che contiene.
+  | { look: { x: number; y: number; w: number; h: number } }
   | { save: View; manual: boolean }
 export type Snapshot = {
   tick: number
@@ -41,10 +43,17 @@ export type Snapshot = {
     ok: boolean
     kind: Kind
     id: number
-    reason?: Refusal | 'gone' | 'unsupported'
+    reason?: Refusal | 'gone' | 'unsupported' | 'busy' | 'offline'
     captive?: Captive
   }
-  released?: { ok: boolean; id: number; species: string; kind: Kind }
+  released?: { ok: boolean; id: number; species: string; kind: Kind; reason?: string }
+  notice?: string
+  // Solo dal mondo condiviso, che invia la parte inquadrata: usciti dalla vista ma ancora
+  // vivi, tick dal fotogramma precedente, tutte le creature per la minimappa, uova in totale.
+  left?: number[]
+  span?: number
+  dots?: (Point & { color: number })[]
+  eggTotal?: number
   tree?: { root: number; nodes: Ancestor[] }
   catalog?: Catalog
   journal?: Entry[]

@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { WebSocket } from 'ws'
 import { HZ } from '../src/engine/config.ts'
 import { W } from '../src/engine/terrain.ts'
+import { Decoder, Encoder } from '../src/delta.ts'
+import { rules } from '../src/player.ts'
 import { WorldHost } from '../server/world.ts'
 import { inside, frame } from '../server/view.ts'
 import { start } from '../server/main.ts'
@@ -49,26 +51,59 @@ test('La vista include ciò che sta oltre la cucitura del mondo', async () => {
   const host = await WorldHost.open(join(tmpdir(), 'ck-none', 'w.bin'), 42)
   const all = frame(host.sim, { x: 0, y: 0, w: W, h: 3600 })
   assert.equal(all.creatures.length, host.sim.creatures.length)
-  const part = frame(host.sim, { x: 0, y: 0, w: 400, h: 400 }, 0)
+  const small = { x: 0, y: 0, w: 400, h: 400 }
+  const part = frame(host.sim, small, 0)
   assert.ok(part.creatures.length < all.creatures.length)
+  // La creatura scelta resta visibile anche fuori dalla vista.
+  const far = host.sim.creatures.find((c) => !part.creatures.includes(c))!
+  assert.ok(frame(host.sim, small, 0, far.id).creatures.includes(far))
+})
+
+test('Le differenze ricostruiscono gli elenchi e tacciono quando nulla cambia', () => {
+  const encoder = new Encoder(),
+    decoder = new Decoder()
+  const show = (creatures: object[]) => {
+    const changes = encoder.encode({ creatures })
+    decoder.apply(JSON.parse(JSON.stringify(changes)))
+    return changes
+  }
+  const a = { id: 1, x: 10.123, genome: [{ x: 0 }], stage: 'Giovane', father: 3 as number | undefined }
+  show([a, { id: 2, x: 5 }])
+  assert.deepEqual(decoder.list('creatures'), [
+    { ...a, x: 10.1 },
+    { id: 2, x: 5 },
+  ])
+  assert.deepEqual(show([a, { id: 2, x: 5 }]), {})
+  // Solo il campo cambiato; un campo sparito si toglie; chi manca si cancella.
+  const { creatures } = show([{ ...a, x: 11, father: undefined }])
+  assert.deepEqual(creatures, { set: [['1', { x: 11, father: null }]], del: ['2'] })
+  assert.deepEqual(decoder.list('creatures'), [{ id: 1, x: 11, genome: [{ x: 0 }], stage: 'Giovane' }])
 })
 
 test('Un giocatore collegato riceve solo ciò che vede e la visione d’insieme', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
   const server = await start(0, join(dir, 'w.bin'), 42)
   const socket = new WebSocket(`ws://localhost:${server.port}/world`)
-  const messages: Record<string, unknown>[] = []
+  const messages: Record<string, any>[] = []
   socket.on('message', (raw) => messages.push(JSON.parse(String(raw))))
   await new Promise((resolve) => socket.on('open', resolve))
   const c = server.host.sim.creatures[0]
   socket.send(JSON.stringify({ view: { x: c.x - 300, y: c.y - 200, w: 600, h: 400 } }))
   const until = Date.now() + 3000
   while (!messages.some((m) => m.frame) && Date.now() < until) await new Promise((r) => setTimeout(r, 50))
-  const hello = messages.find((m) => m.hello) as { hello: { seed: number } }
-  const view = messages.find((m) => m.frame) as { frame: { creatures: { id: number }[]; population: number } }
-  assert.equal(hello.hello.seed, 42)
-  assert.ok(messages.some((m) => m.overview) && messages.some((m) => m.environment))
-  assert.ok(view.frame.creatures.length > 0 && view.frame.creatures.length < view.frame.population)
+  assert.equal(messages.find((m) => m.hello)!.hello.seed, 42)
+  for (const kind of ['overview', 'zones', 'catalog', 'journal']) assert.ok(messages.some((m) => m[kind]), kind)
+  const world = new Decoder()
+  world.apply(messages.find((m) => m.frame)!.frame.lists)
+  const seen = world.list<{ id: number; genome: unknown }>('creatures')
+  assert.ok(seen.length > 0 && seen.length < server.host.sim.creatures.length)
+  assert.deepEqual(seen.find((x) => x.id === c.id)?.genome, c.genome)
+  // La scheda scorre sensi e memoria: devono arrivare come elenchi, non come oggetti.
+  socket.send(JSON.stringify({ focus: c.id }))
+  const limit = Date.now() + 3000
+  while (!messages.some((m) => m.frame?.activity) && Date.now() < limit) await new Promise((r) => setTimeout(r, 50))
+  const { activity } = messages.find((m) => m.frame?.activity)!.frame
+  for (const key of ['senses', 'memory', 'outputs']) assert.ok(Array.isArray(activity[key]) && activity[key].length, key)
   socket.close()
   await server.stop()
   await rm(dir, { recursive: true })
@@ -95,13 +130,13 @@ async function player(port: number) {
   }
   return { socket, ask, wait }
 }
+const result = (action: string) => (m: Record<string, any>) => m.result?.action === action
 
 test('Naturalisti, enciclopedia comune, retino con limiti e rilascio', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
   const server = await start(0, join(dir, 'w.bin'), 42)
   const sim = server.host.sim
   const anna = await player(server.port)
-  const result = (action: string) => (m: Record<string, any>) => m.result?.action === action
   // Senza nome non si entra; poi il token riapre lo stesso account.
   assert.equal((await anna.ask({ capture: 1 }, result('login'))).result.ok, false)
   const login = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
@@ -115,24 +150,109 @@ test('Naturalisti, enciclopedia comune, retino con limiti e rilascio', async () 
   assert.equal((await anna.ask({ study: far.id }, result('study'))).result.ok, false)
   const study = (await anna.ask({ study: c.id }, result('study'))).result
   assert.ok(study.ok && study.reason.includes('Prima scoperta'))
-  const book = (await anna.wait((m) => m.encyclopedia)).encyclopedia
+  const book = (await anna.wait((m) => m.encyclopedia?.length)).encyclopedia
   assert.equal(book[0].name, c.species)
   assert.equal(book[0].discoverer, 'Anna')
-  // Cattura: entra nel terrario (uno solo nel terrario base), poi il retino si ricarica.
+  assert.equal(server.host.chronicle.catalog.species.get(c.species)?.discoverer, 'Anna')
+  assert.equal(server.players.state(login.id).credits, rules.start + rules.discovery)
+  // Cattura: si paga, entra nel terrario (uno solo nel terrario base), poi il retino si ricarica.
   const caught = await anna.ask({ capture: c.id }, result('capture'))
   assert.ok(caught.result.ok)
   assert.ok(!sim.creatures.includes(c))
-  const box = (await anna.wait((m) => m.terrarium)).terrarium
-  assert.equal(box.length, 1)
+  const { player: purse } = await anna.wait((m) => m.player?.terrarium.length === 1)
+  const box = purse.terrarium
+  assert.equal(purse.credits, rules.start + rules.discovery - rules.creature)
+  assert.equal(purse.used, 1)
+  // Il cervello della creatura non esce dal server.
+  assert.equal(box[0].source.internal, undefined)
   const other = sim.creatures.find((x) => Math.hypot(x.x - c.x, x.y - c.y) < 300)
   if (other) assert.equal((await anna.ask({ capture: other.id }, result('capture'))).result.ok, false)
   // Rilascio dove si sta guardando: torna nel mondo e il terrario si svuota.
+  assert.equal((await anna.ask({ release: box[0].id, x: String(c.x), y: c.y }, result('release'))).result.ok, false)
   const back = await anna.ask({ release: box[0].id, x: c.x, y: c.y }, result('release'))
   assert.ok(back.result.ok)
-  assert.equal((await anna.wait((m) => m.terrarium)).terrarium.length, 0)
-  assert.ok(sim.creatures.some((x) => x.species === c.species && x.x === c.x && x.y === c.y))
+  await anna.wait((m) => m.player?.terrarium.length === 0)
+  // Il mondo non si ferma ad aspettare la risposta: nel frattempo può aver fatto qualche passo.
+  const free = sim.creatures.find((x) => x.id === c.id)!
+  assert.equal(free.species, c.species)
+  assert.ok(Math.hypot(free.x - c.x, free.y - c.y) < 100)
   anna.socket.close()
   again.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Dopo un arresto brusco nessuna creatura è doppia né perduta', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.bin')
+  let server = await start(0, file, 42)
+  const caughtUp = async () => {
+    const until = Date.now() + 5000
+    while (server.host.behind() && Date.now() < until) await new Promise((r) => setTimeout(r, 20))
+  }
+  const anna = await player(server.port)
+  const { token, id: account } = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
+  const c = server.host.sim.creatures[0]
+  const view = { x: c.x - 100, y: c.y - 100, w: 200, h: 200 }
+  anna.socket.send(JSON.stringify({ view }))
+  assert.ok((await anna.ask({ capture: c.id }, result('capture'))).result.ok)
+  // Si spegne senza salvare: su disco c'è ancora il mondo di prima della cattura.
+  await server.crash()
+  assert.ok((await WorldHost.open(file, 42)).sim.creatures.some((x) => x.id === c.id))
+  server = await start(0, file, 42)
+  await caughtUp()
+  assert.ok(!server.host.sim.creatures.some((x) => x.id === c.id))
+  assert.equal(server.players.state(account).terrarium[0].id, c.id)
+  // Lo stesso per il rilascio: torna nel mondo una volta sola e lascia il terrario.
+  await server.host.save()
+  const again = await player(server.port)
+  await again.ask({ login: { token } }, (m) => m.login)
+  again.socket.send(JSON.stringify({ view }))
+  assert.ok((await again.ask({ release: c.id, x: c.x, y: c.y }, result('release'))).result.ok)
+  await server.crash()
+  server = await start(0, file, 42)
+  await caughtUp()
+  assert.equal(server.host.sim.creatures.filter((x) => x.id === c.id).length, 1)
+  assert.equal(server.players.state(account).terrarium.length, 0)
+  const { journal } = server.host.chronicle
+  assert.equal(journal.filter((e) => e.text.includes('Anna ha liberato')).length, 1)
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Un uovo raccolto dal server riprende l’attesa dove era e costa meno di una creatura', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42)
+  const { sim } = server.host
+  // Il mondo corre avanti fino al primo uovo, poi aspetta l'orologio globale: resta fermo durante la prova.
+  let egg
+  while (!(egg = sim.eggs.find((e) => sim.tick - e.born > 40)) && sim.tick < HZ * 600) sim.step()
+  assert.ok(egg)
+  const remaining = egg.hatch - sim.tick
+  const anna = await player(server.port)
+  await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)
+  anna.socket.send(JSON.stringify({ view: { x: egg.x - 100, y: egg.y - 100, w: 200, h: 200 } }))
+  const { captive } = (await anna.ask({ captureEgg: egg.id }, result('captureEgg'))).result
+  assert.equal(captive.source.egg.id, egg.id)
+  const { player: purse } = await anna.wait((m) => m.player?.terrarium.length === 1)
+  assert.equal(purse.credits, rules.start - rules.egg)
+  assert.ok((await anna.ask({ release: egg.id, x: egg.x, y: egg.y }, result('release'))).result.ok)
+  assert.equal(sim.eggs.find((e) => e.id === egg.id)!.hatch - sim.tick, remaining)
+  anna.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('La genealogia archiviata resta quando il registro in memoria la dimentica', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42)
+  const { lineage } = server.host.chronicle
+  const old = { ...lineage.values().next().value!, id: 900001, parent: 0, father: 0, died: 5 }
+  lineage.set(old.id, old)
+  server.archive.store(lineage)
+  lineage.delete(old.id)
+  assert.deepEqual({ ...server.archive.get(old.id) }, old)
+  assert.equal(server.archive.get(900002), undefined)
   await server.stop()
   await rm(dir, { recursive: true })
 })

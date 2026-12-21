@@ -66,7 +66,7 @@ export class Camera {
     this.z = Math.max(this.z, (innerWidth * TILE) / W, (innerHeight * TILE) / H)
   }
   // Preferire un tratto di costa abitato che mostri tutti i biomi.
-  start(map: Terrain, animals: Creature[]) {
+  start(map: Terrain, animals: readonly Point[]) {
     let best = Infinity
     for (let i = 0; i < map.shore.length; i += 29) {
       const p = map.shore[i]
@@ -170,22 +170,24 @@ export class Scene {
     })
   }
   accept(s: Snapshot, map: Terrain) {
-    if (!this.current) this.cam.start(map, s.creatures)
+    if (!this.current) this.cam.start(map, s.dots ?? s.creatures)
     this.prev.clear()
     if (this.current) for (const c of this.current.creatures) this.prev.set(c.id, c)
     this.arrival = performance.now()
     this.current = s
     if (s.climateZones) this.env = { ...s.climateZones, plants: [] }
     const gone = new Set(this.prev.keys())
+    // Entrare o uscire dall'inquadratura non è nascere o morire.
+    const left = new Set(s.left)
     for (const c of s.creatures) {
-      if (!gone.delete(c.id) && this.prev.size) this.flash(c, 0xecff82)
+      if (!gone.delete(c.id) && this.prev.size && (!s.left || c.age < 1)) this.flash(c, 0xecff82)
     }
-    for (const id of gone) if (!this.taken.delete(id)) this.flash(this.prev.get(id)!, 0xffab79)
+    for (const id of gone) if (!this.taken.delete(id) && !left.has(id)) this.flash(this.prev.get(id)!, 0xffab79)
     // Un uovo che sparisce prima della schiusa è stato mangiato: il guscio va in frantumi.
     const eggs = new Map<number, Egg>()
     for (const egg of s.eggs) eggs.set(egg.id, egg)
     for (const [id, egg] of this.prevEggs)
-      if (!eggs.has(id) && !this.taken.delete(id) && s.tick < egg.hatch) this.flash(egg, egg.color, 'shell')
+      if (!eggs.has(id) && !this.taken.delete(id) && !left.has(id) && s.tick < egg.hatch) this.flash(egg, egg.color, 'shell')
     this.prevEggs = eggs
   }
   flash(p: Point, color: number, kind?: 'shell' | 'net') {
@@ -273,7 +275,7 @@ export class Scene {
       this.app.renderer.resize(innerWidth, innerHeight, resolution)
     const time = tick / HZ,
       sun = light(tick)
-    const t = paused ? 1 : Math.max(0, Math.min(1, ((now - this.arrival) * HZ) / 1000))
+    const t = paused ? 1 : Math.max(0, Math.min(1, ((now - this.arrival) * HZ) / 1000 / (this.current.span ?? 1)))
     const lerp = (c: Creature) => {
       const old = this.prev.get(c.id) ?? c
       return { x: old.x + t * delta(c.x - old.x, W), y: old.y + t * delta(c.y - old.y, H) }
@@ -495,7 +497,7 @@ export class Scene {
     for (let i = this.used; i < this.pool.length && this.pool[i].visible; i++) this.pool[i].visible = false
     this.app.render()
     if (now - this.lastMini > 80) {
-      this.minimap(creatures)
+      this.minimap(this.current.dots ?? creatures)
       this.lastMini = now
     }
   }
@@ -503,7 +505,7 @@ export class Scene {
   zone() {
     return this.env && zoneAt(this.env, this.cam)
   }
-  private minimap(creatures: Creature[]) {
+  private minimap(creatures: readonly (Point & { color: number })[]) {
     const ctx = this.mini.getContext('2d')!,
       { width: w, height: h } = this.mini,
       cam = this.cam
