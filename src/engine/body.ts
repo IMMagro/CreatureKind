@@ -1,7 +1,42 @@
 import { ecology as E } from './config.ts'
 import type { Point } from './terrain.ts'
 export type Kind = keyof typeof E.cellCost
-export type Cell = Point & { type: Kind }
+// Il genoma conserva il corpo a riposo in coordinate cartesiane locali.
+// bonds è la maschera dei legami verso gli indici precedenti nel corpo espresso.
+export type Cell = Point & {
+  type: Kind
+  radius?: number
+  elasticity?: number
+  adhesion?: number
+  bonds?: number
+}
+export const radius = (c: Cell) => c.radius ?? 0.5
+export const sq = (p: Point, q: Point) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2
+export const adjacent = (p: Cell, q: Cell) => sq(p, q) <= ((radius(p) + radius(q)) * 1.28) ** 2
+
+// Unica conversione per i vecchi salvataggi e i campioni storici.
+export function cartesian(cells: readonly Cell[]): readonly Cell[] {
+  if (
+    cells.some(
+      (c) =>
+        c.radius !== undefined || c.bonds !== undefined || !Number.isInteger(c.x) || !Number.isInteger(c.y),
+    )
+  )
+    return cells
+  return cells.map((c) =>
+    c.radius !== undefined || c.type === 'core'
+      ? c
+      : { ...c, x: c.x + c.y / 2, y: (c.y * Math.sqrt(3)) / 2, radius: 0.5, elasticity: 0.5, adhesion: 0.5 },
+  )
+}
+function material(random: () => number) {
+  return {
+    radius: 0.43 + 0.12 * random(),
+    elasticity: 0.28 + 0.44 * random(),
+    adhesion: 0.4 + 0.5 * random(),
+  }
+}
+
 const organs: Kind[] = [
   'eye',
   'gut',
@@ -14,43 +49,41 @@ const organs: Kind[] = [
   'signal',
   'reserve',
 ]
-const directions = [
-  [1, 0],
-  [0, 1],
-  [-1, 1],
-  [-1, 0],
-  [0, -1],
-  [1, -1],
-]
-function neighbors(p: Point) {
-  return directions.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy }))
-}
-function same(p: Point, q: Point) {
-  return p.x === q.x && p.y === q.y
-}
 export function connected(body: Cell[]) {
-  const reached = new Set([body[0]])
-  for (const c of reached)
-    for (const p of neighbors(c)) {
-      const next = body.find((q) => same(p, q))
-      if (next) reached.add(next)
+  if (!body.length) return false
+  const cells = cartesian(body)
+  const reached = new Set([0])
+  for (const i of reached)
+    for (let j = 0; j < cells.length; j++) {
+      if (reached.has(j)) continue
+      const a = Math.max(i, j),
+        b = Math.min(i, j)
+      const mask = cells[a].bonds
+      if (mask === undefined ? adjacent(cells[a], cells[b]) : mask & (1 << b)) reached.add(j)
     }
-  return reached.size === body.length
+  return reached.size === cells.length
 }
 export function founder(random: () => number, predator?: boolean, reproductive?: boolean) {
   const flip = random() < 0.5 ? 1 : -1
-  const cells: Cell[] = [
-    { type: 'core', x: 0, y: 0 },
-    { type: 'eye', x: 1, y: 0 },
-    { type: 'motor', x: -1, y: 0 },
-    { type: 'gut', x: 0, y: flip },
-    { type: 'brain', x: 0, y: -flip },
-  ]
+  const cells: Cell[] = [{ type: 'core', x: 0, y: 0 }]
+  // Polarità iniziale delle funzioni, con direzione e distanza continue.
+  for (const [type, axis] of [
+    ['eye', 0],
+    ['motor', Math.PI],
+    ['gut', (flip * Math.PI) / 2],
+    ['brain', (-flip * Math.PI) / 2],
+  ] as const) {
+    const a = axis + (random() - 0.5) * 0.57,
+      gene = material(random)
+    const length = (0.5 + gene.radius) * (0.99 + 0.12 * random())
+    cells.push({ type, x: length * Math.cos(a), y: length * Math.sin(a), ...gene })
+  }
   const extras = Math.floor(random() * (E.maxExtras + 1))
   for (let i = 0; i < extras; i++) mutate(cells, random, 0)
   const add = (type: Kind) => {
-    mutate(cells, random, 0)
-    cells[cells.length - 1].type = type
+    const n = cells.length
+    if (n < E.maxCells) mutate(cells, random, 0)
+    if (cells.length > n) cells[n].type = type
   }
   if (predator ?? random() < E.predatorChance) {
     for (const c of cells) if (c.type === 'gut') c.type = 'meat'
@@ -72,17 +105,15 @@ export function primordial(index: number, flip: number) {
   const fourth = (['eye', undefined, 'gut', 'eye', undefined, 'motor'] as const)[index % 6]
   if (fourth === 'eye') cells.push({ type: 'eye', x: 1, y: 0 })
   else if (fourth) cells.push({ type: fourth, x: 0, y: -flip })
-  return cells
+  return cartesian(cells).map((c) => ({ ...c }))
 }
 
 // Una visita per adiacenza consente di esprimere qualunque prefisso
 // del genoma senza lasciare cellule isolate durante la crescita.
 export function growthOrder(body: Cell[]) {
   const reached = new Set([body[0]])
-  for (const c of reached)
-    for (const d of body) {
-      if (!reached.has(d) && directions.some(([x, y]) => d.x === c.x + x && d.y === c.y + y)) reached.add(d)
-    }
+  for (const c of reached) for (const d of body) if (!reached.has(d) && adjacent(c, d)) reached.add(d)
+  if (reached.size !== body.length) throw Error('Genoma disconnesso')
   return [...reached]
 }
 export function mutate(
@@ -94,10 +125,24 @@ export function mutate(
   dietShift = 0,
 ) {
   const pick = <T>(a: T[]) => a[Math.floor(random() * a.length)]
-  const free = (p: Point) => !cells.some((q) => same(p, q))
+  const fits = (p: Cell, skip = -1) =>
+    cells.every((other, i) => i === skip || sq(other, p) >= ((radius(other) + radius(p)) * 0.89) ** 2)
   if (cells.length === 1 || (kind < addUntil && cells.length < E.maxCells)) {
-    const spots = cells.flatMap(neighbors).filter(free)
-    cells.push({ ...pick(spots), type: pick(organs) })
+    const gene = material(random),
+      type = pick(organs)
+    // La divisione esplora direzioni continue anche con un generatore costante.
+    const start = random() * 2 * Math.PI,
+      first = Math.floor(random() * cells.length)
+    for (let i = 0; i < cells.length * 16; i++) {
+      const origin = cells[(first + (i % cells.length)) % cells.length]
+      const a = start + Math.floor(i / cells.length) * 2.39996323
+      const d = (radius(origin) + gene.radius) * 1.03
+      const candidate = { ...gene, type, x: origin.x + d * Math.cos(a), y: origin.y + d * Math.sin(a) }
+      if (fits(candidate)) {
+        cells.push(candidate)
+        return
+      }
+    }
     return
   }
   const i = 1 + Math.floor(random() * (cells.length - 1))
@@ -110,20 +155,29 @@ export function mutate(
     const diet = dietShift && c.type === 'gut' && random() < dietShift
     cells[i] = { ...c, type: diet ? 'meat' : pick(organs.filter((t) => t !== c.type)) }
   } else {
-    const valid = neighbors(c)
-      .filter(free)
-      .filter((p) => {
-        const copy = cells.slice()
-        copy[i] = { ...p, type: c.type }
-        return connected(copy)
-      })
-    if (valid.length) cells[i] = { ...pick(valid), type: c.type }
+    const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const a = random() * Math.PI * 2,
+        d = 0.08 + 0.46 * random()
+      const v = {
+        ...c,
+        x: c.x + Math.cos(a) * d,
+        y: c.y + Math.sin(a) * d,
+        radius: clamp(radius(c) + 0.12 * (random() - 0.5), 0.38, 0.63),
+        elasticity: clamp((c.elasticity ?? 0.5) + 0.28 * (random() - 0.5), 0.1, 0.9),
+        adhesion: clamp((c.adhesion ?? 0.5) + 0.28 * (random() - 0.5), 0.15, 1),
+      }
+      if (!fits(v, i)) continue
+      cells[i] = v
+      if (connected(cells)) return
+      cells[i] = c
+    }
   }
 }
-// Coordinate assiali esagonali. Il muso punta verso +X nella proiezione.
-// Posizione di una cellula nel piano del corpo: u in avanti, v di lato.
+// Posizione di una cellula nel piano del corpo: u in avanti (il muso punta verso +x), v di lato.
+// Accetta anche i vecchi genomi esagonali, convertiti con la stessa proiezione di `cartesian`.
 export function place(c: Point) {
-  return { u: c.x + c.y / 2, v: (c.y * Math.sqrt(3)) / 2 }
+  return { u: c.x, v: c.y }
 }
 /**
  * Fisica del corpo. Ogni cellula motoria spinge lungo l'asse del corpo: libera
@@ -133,7 +187,8 @@ export function place(c: Point) {
  * (positivo = verso +v): a piena andatura il corpo gira di `torqueTurn · spin` rad/s.
  * Ogni occhio guarda nella direzione in cui sta rispetto al nucleo.
  */
-export function anatomy(cells: Cell[]) {
+export function anatomy(body: readonly Cell[]) {
+  const cells = cartesian(body)
   let thrust = 0,
     cu = 0,
     cv = 0
@@ -166,9 +221,10 @@ export function anatomy(cells: Cell[]) {
  * terreno sotto la creatura. Acquatiche tutte pinne, terrestri tutte zampe; le anfibie
  * hanno pinne sulle cellule motorie più arretrate (in proporzione al gene) e zampe sulle altre.
  */
-export function limbsOf(cells: readonly { type: string; x: number; y: number }[], aquatic?: number) {
+export function limbsOf(body: readonly { type: string; x: number; y: number }[], aquatic?: number) {
+  const cells = cartesian(body as readonly Cell[])
   const motors = cells
-    .map((c, i) => ({ i, u: c.x + c.y / 2, motor: c.type === 'motor' }))
+    .map((c, i) => ({ i, u: c.x, motor: c.type === 'motor' }))
     .filter((m) => m.motor)
     .sort((a, b) => a.u - b.u || a.i - b.i)
   const share = aquatic === undefined ? 0 : Math.min(1, Math.max(0, (aquatic - 0.4) / 0.2))
@@ -177,4 +233,29 @@ export function limbsOf(cells: readonly { type: string; x: number; y: number }[]
   const limbs: ('fin' | 'legs' | undefined)[] = cells.map(() => undefined)
   motors.forEach((m, k) => (limbs[m.i] = k < fins ? 'fin' : 'legs'))
   return limbs
+}
+
+/**
+ * Omologia fra due corpi a cellule libere: ogni cellula di `a` si abbina al più a una
+ * cellula di `b`, la più vicina entro mezzo diametro. Le piccole derive di posizione
+ * dovute alle mutazioni non spezzano l'abbinamento, che resta uno a uno.
+ */
+export function homologous(a: readonly Cell[], b: readonly Cell[], sameType = false) {
+  const pairs: [number, number, number][] = []
+  for (let i = 0; i < a.length; i++)
+    for (let j = 0; j < b.length; j++) {
+      if (sameType && a[i].type !== b[j].type) continue
+      const d = sq(a[i], b[j]),
+        reach = (radius(a[i]) + radius(b[j])) / 2
+      if (d < reach * reach) pairs.push([d, i, j])
+    }
+  pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2])
+  const match: (number | undefined)[] = a.map(() => undefined)
+  const used = new Set<number>()
+  for (const [, i, j] of pairs) {
+    if (match[i] !== undefined || used.has(j)) continue
+    match[i] = j
+    used.add(j)
+  }
+  return match
 }

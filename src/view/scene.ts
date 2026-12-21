@@ -462,7 +462,8 @@ export class Scene {
     }
     // Stessi raggi e stessa portata del cervello: uno per settore coperto da un occhio.
     if (this.rays && target) {
-      const body = anatomy(target.cells)
+      // Raggi dalla forma a riposo: la deformazione non fa tremare la vista.
+      const body = anatomy(target.genome.slice(0, target.cells.length))
       const length = body.range * cam.scale
       const { x, y } = cam.screen(lerp(target))
       for (const a of rayAngles(body.eyes)) {
@@ -483,14 +484,20 @@ export class Scene {
     this.hits.length = 0
     for (const c of creatures) {
       const { x, y } = cam.screen(lerp(c))
-      if (x < -16 * z || y < -16 * z || x > w + 16 * z || y > h + 16 * z) continue
+      const margin = z < 1.6 ? 16 * z : z * (17 + 10 * c.cells.length)
+      if (x < -margin || y < -margin || x > w + margin || y > h + margin) continue
+      if (z >= 1.6 && (x < 0 || y < 0 || x > w || y > h)) {
+        const extent =
+          z * c.growth * (17 + 6 * c.cells.reduce((r, p) => Math.max(r, Math.hypot(p.x, p.y)), 0))
+        if (x < -extent || y < -extent || x > w + extent || y > h + extent) continue
+      }
       this.hits.push({ x, y, id: c.id })
       const old = this.prev.get(c.id)
       const moving = !!old && (old.x !== c.x || old.y !== c.y)
       drawCreature(this.draw, c, x, y, z, time, false, moving)
       if (!this.egg && c.id === (cam.selected || this.hover)) {
         this.marker.hidden = false
-        const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x + 3 * p.y, 5 * p.y)), 6)
+        const span = c.cells.reduce((max, p) => Math.max(max, Math.hypot(6 * p.x, 6 * p.y)), 6)
         this.marker.style.width = Math.max(22, z * (2 * span + 15) * c.growth) + 'px'
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }

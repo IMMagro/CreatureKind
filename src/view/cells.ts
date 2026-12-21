@@ -1,7 +1,8 @@
+import { cartesian, limbsOf, place } from '../engine/body.ts'
+import { outward } from './anatomy.ts'
 import { blend as mix, detail, raster } from './gel.ts'
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
-import { limbsOf, place } from '../engine/body.ts'
 import { paint } from './icons.ts'
 import { adaptationArt, camouflageDraw, drawTraits, hasTraits, type Adaptations } from './adaptations.ts'
 
@@ -334,7 +335,18 @@ function bake(c: Appearance, look: ReturnType<typeof lifeLook>) {
 const cache = new Map<string, ReturnType<typeof bake>>()
 function bodyOf(c: Appearance, look: ReturnType<typeof lifeLook>) {
   let key = c.color + '|' + c.stage + '|' + look.specks
-  for (const cell of c.cells) key += '|' + cell.type + cell.x + ',' + cell.y
+  // Quantizziamo solo la texture al pixel. Le coordinate fisiche restano continue.
+  for (const cell of c.cells)
+    key +=
+      '|' +
+      cell.type +
+      Math.round(cell.x * 15) +
+      ',' +
+      Math.round(cell.y * 15) +
+      ',' +
+      cell.bonds +
+      ',' +
+      cell.radius
   let body = cache.get(key)
   if (body) cache.delete(key)
   else body = bake(c, look)
@@ -391,7 +403,8 @@ export function drawCreature(
   const look = lifeLook(c)
   // L'arto dipende solo dal corpo e dal gene `aquatic` (come nel motore), mai dal terreno.
   // Le zampe delle terrestri usano per ora la coda ondulata, in attesa di un disegno proprio.
-  const limbs = limbsOf(c.cells, c.aquatic)
+  // Dalla forma a riposo, così la deformazione non scambia pinne e zampe.
+  const limbs = limbsOf(c.genome?.slice(0, c.cells.length) ?? c.cells, c.aquatic)
   const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
@@ -404,35 +417,33 @@ export function drawCreature(
   z *= c.growth ?? 1
   const sin = Math.sin(angle),
     cos = Math.cos(angle)
+  const cells = cartesian(c.cells)
   const body = bodyOf(c, look)
   const pulse = Math.sin(phase)
   const unit = (z / detail) * (1 + Math.round(2 * pulse) * 0.009)
-  const parts = c.cells.map(({ type: key, x: q, y: r }) => {
-    const u = (6 * q + 3 * r) * detail * unit,
-      v = 5 * r * detail * unit
+  const parts = cells.map(({ type: key, x: q, y: r }) => {
+    const u = 6 * q * detail * unit,
+      v = 6 * r * detail * unit
     return { key, x: x + u * cos - v * sin, y: y + v * cos + u * sin }
   })
-  // Ogni arto parte dalla sua cellula motoria, dal lato libero più arretrato:
+  // Ogni arto parte dalla sua cellula motoria, dal lato libero:
   // la spinta nasce dove sta la cellula, come nella fisica del corpo.
   let motor = 0
   const still = !moving || sleeping
   parts.forEach((p, i) => {
     const limb = limbs[i]
     if (!limb) return
-    const face = limbFace(c.cells, i)
-    if (face === null) return
     const step = still ? 0 : (((Math.floor(phase * 2) + motor * 2) % 12) + 12) % 12
     motor++
-    const a = angle + face
-    const kind = limb === 'fin' ? 'fin' : 'tail'
+    const axis = angle + (outward(cells, i) ?? Math.PI) - Math.PI
     draw(
-      kind + step,
-      p.x + 19.5 * unit * Math.cos(a),
-      p.y + 19.5 * unit * Math.sin(a),
+      (limb === 'fin' ? 'fin' : 'tail') + step,
+      p.x - 19.5 * unit * Math.cos(axis),
+      p.y - 19.5 * unit * Math.sin(axis),
       unit,
       look.tint,
       1,
-      a + Math.PI,
+      axis,
     )
   })
   const bx = x + (body.cx * cos - body.cy * sin) * unit,
@@ -455,7 +466,7 @@ export function drawCreature(
       if (sleeping || (seconds + id * 0.87) % 4.5 < 0.16) draw('blink', p.x, p.y, unit * 1.45)
       else {
         // Ogni occhio guarda dalla sua posizione rispetto al nucleo, come nel cervello.
-        const cell = c.cells[parts.indexOf(p)]
+        const cell = cells[parts.indexOf(p)]
         const at = place(cell)
         const gaze = angle + (at.u || at.v ? Math.atan2(at.v, at.u) : 0)
         draw('iris', p.x, p.y, unit, look.tint)
@@ -482,35 +493,6 @@ export function drawCreature(
   const traits = c as Adaptations
   // I segni si ancorano al profilo delle cellule, anche su corpi asimmetrici.
   if (hasTraits(traits)) drawTraits(draw, traits, x, y, z, seconds, 6, parts)
-}
-
-const faces = [0, 1, 2, 3, 4, 5].map((i) => {
-  const [q, r] = [
-    [1, 0],
-    [0, 1],
-    [-1, 1],
-    [-1, 0],
-    [0, -1],
-    [1, -1],
-  ][i]
-  const { u, v } = place({ x: q, y: r })
-  return { q, r, angle: Math.atan2(v, u) }
-})
-// Lato libero di una cellula motoria da cui parte l'arto: il più arretrato fra quelli
-// che non toccano altre cellule. Una cellula tutta circondata non ha arto visibile.
-export function limbFace(cells: readonly { x: number; y: number }[], index: number) {
-  const cell = cells[index]
-  let best = -Infinity,
-    face: number | null = null
-  for (const f of faces) {
-    if (cells.some((o) => o.x === cell.x + f.q && o.y === cell.y + f.r)) continue
-    const score = -Math.cos(f.angle)
-    if (score > best + 1e-9) {
-      best = score
-      face = f.angle
-    }
-  }
-  return face
 }
 
 // Stessa interfaccia di disegno della scena, ma su un canvas 2D.

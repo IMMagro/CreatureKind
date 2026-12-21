@@ -1,8 +1,8 @@
-import type { Cell, Kind } from '../engine/body.ts'
+import { cartesian, radius as cellRadius, type Cell, type Kind } from '../engine/body.ts'
 import { anatomyView } from './anatomy.ts'
 
 // Due pixel e mezzo di disegno per unità della scena. Le posizioni coincidono
-// con la proiezione assiale usata dalla lente e dal motore.
+// con la proiezione cartesiana usata dalla lente e dal motore.
 export const detail = 2.5
 const ink = 0x061126
 const tones: Partial<Record<Kind, number[]>> = {
@@ -30,9 +30,15 @@ function merge(a: number, b: number, k: number) {
 
 // Campo di distanza dalla superficie. I raccordi si disegnano solo fra
 // celle adiacenti, prima di calcolare il bordo e la luce della forma intera.
-export function raster(cells: readonly Cell[], color: number, young: boolean, age: number) {
+export function raster(input: readonly Cell[], color: number, young: boolean, age: number) {
+  const cells = cartesian(input)
   const anatomy = anatomyView(cells)
-  const nodes = cells.map((c) => ({ x: (6 * c.x + 3 * c.y) * detail, y: 5 * c.y * detail, type: c.type }))
+  const nodes = cells.map((c) => ({
+    x: 6 * c.x * detail,
+    y: 6 * c.y * detail,
+    type: c.type,
+    size: 2 * cellRadius(c),
+  }))
   const xs = nodes.map((n) => n.x),
     ys = nodes.map((n) => n.y)
   const left = Math.floor(Math.min(0, ...xs)) - 19,
@@ -65,7 +71,7 @@ export function raster(cells: readonly Cell[], color: number, young: boolean, ag
         field[i] = merge(field[i], Math.sqrt((u - t * dx) ** 2 + (v - t * dy) ** 2) - r, 6)
       }
   }
-  for (const n of nodes) capsule(n, n, n.type === 'motor' ? 10 : 12)
+  for (const n of nodes) capsule(n, n, (n.type === 'motor' ? 10 : 12) + 5 * (n.size - 1))
   for (const [a, b] of anatomy.contacts) capsule(nodes[a], nodes[b], 9)
   const base = blend(color, 0x0b263e, 0.38)
   const shades = [
@@ -132,7 +138,7 @@ export function raster(cells: readonly Cell[], color: number, young: boolean, ag
         for (const n of group) {
           const dx = x - n.x,
             dy = y - n.y
-          const s = Math.sqrt(dx * dx + dy * dy) - radius
+          const s = Math.sqrt(dx * dx + dy * dy) - radius * n.size
           if (s < nearest) {
             nearest = s
             u = dx
