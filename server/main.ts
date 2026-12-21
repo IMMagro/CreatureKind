@@ -7,15 +7,33 @@ import { discover } from '../src/catalog.ts'
 import { Encoder } from '../src/delta.ts'
 import { family } from '../src/lineage.ts'
 import { freed, refusal as denied, type Supply } from '../src/habitat.ts'
-import { captive as describe, left, refusal, refusals, rules, type Captive, type Kind } from '../src/player.ts'
+import {
+  captive as describe,
+  left,
+  refusal,
+  refusals,
+  rules,
+  type Captive,
+  type Kind,
+} from '../src/player.ts'
 import type { Captured, Creature, Egg } from '../src/engine/simulation.ts'
 import { Archive } from './archive.ts'
 import { WorldHost, type Move } from './world.ts'
-import { local, shelve } from './renew.ts'
-import { activity, frame, inside, overview, totals, type Rect } from './view.ts'
+import { adminFrom, allowed, local, shelve, type Admin } from './renew.ts'
+import { activity, clampView, frame, inside, overview, totals, type Rect } from './view.ts'
 import { Players, type Account } from './players.ts'
 
 const databaseOf = (file: string) => file.replace(/\.bin$/, '') + '.db'
+const renewRefusals = {
+  token: 'Serve la chiave di amministrazione del server.',
+  local: 'Solo chi gioca dal computer del server può farlo ripartire.',
+  disabled:
+    'Questo server non permette di far nascere un mondo nuovo: va avviato con CK_ADMIN_TOKEN o --locale.',
+}
+// Messaggi al secondo concessi a ogni collegamento, con una piccola riserva per le raffiche:
+// il gioco ne manda pochi (la vista ogni 150 ms, i clic). Quelli in più si scartano senza risposta.
+const RATE = 20,
+  BURST = 40
 
 /** Server del mondo condiviso. Uso:
  *   node --experimental-strip-types server/main.ts [porta] [file] [seme]
@@ -26,6 +44,8 @@ export async function start(
   seed = 42,
   database = databaseOf(file),
   renew?: () => void,
+  // Chi può far ripartire il mondo: vedi `Admin` in renew.ts. Di base nessuno.
+  admin: Admin = {},
 ) {
   const host = await WorldHost.open(file, seed)
   const players = new Players(database)
@@ -38,7 +58,7 @@ export async function start(
 
   type Client = {
     socket: WebSocket
-    // Collegato dal computer del server: può far ripartire il mondo.
+    // Collegato dal computer del server: con --locale può far ripartire il mondo senza chiave.
     local: boolean
     view?: Rect
     focus: number
@@ -47,6 +67,8 @@ export async function start(
     encoder: Encoder
     species: Encoder
     shown: { creatures: Set<number>; eggs: Set<number> }
+    // Secchio dei messaggi: si riempie di RATE gettoni al secondo, fino a BURST.
+    bucket: { tokens: number; at: number }
   }
   const clients = new Set<Client>()
   const http = createServer((_, res) => {
@@ -102,7 +124,8 @@ export async function start(
     const used = rules.daily - left(p, now)
     send(c, { player: { ...p, used, terrarium: p.terrarium.map(visit) }, now })
   }
-  const catalog = (c: Client) => send(c, { catalog: c.species.encode({ species: [...chronicle.catalog.species.values()] }) })
+  const catalog = (c: Client) =>
+    send(c, { catalog: c.species.encode({ species: [...chronicle.catalog.species.values()] }) })
   // Gli scopritori sono nel database: il catalogo del mondo potrebbe essere più vecchio dopo un arresto brusco.
   const credit = () => {
     for (const e of players.encyclopedia()) discover(chronicle.catalog, e.name, e.tick, e.discoverer)
@@ -119,9 +142,9 @@ export async function start(
   function handle(c: Client, m: Record<string, any>) {
     // Un messaggio ancora in viaggio non deve toccare un mondo già salvato.
     if (closing) return
-    if (m.view && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(m.view[k]))) {
-      const { x, y, w, h } = m.view
-      c.view = { x, y, w, h }
+    if ('view' in m) {
+      const view = clampView(m.view)
+      if (view) c.view = view
     }
     if (typeof m.focus === 'number') c.focus = m.focus
     if (typeof m.tree === 'number') {
@@ -137,9 +160,10 @@ export async function start(
       return
     }
     if (m.renew === true) {
-      if (!renew || !c.local) return reply(c, 'renew', false, 'Solo chi ospita il mondo può farlo ripartire.')
+      const verdict = renew ? allowed(admin, m.token, c.local) : 'disabled'
+      if (verdict !== 'ok') return reply(c, 'renew', false, renewRefusals[verdict], { code: verdict })
       reply(c, 'renew', true)
-      return renew()
+      return renew!()
     }
     if (!('study' in m || 'capture' in m || 'captureEgg' in m || 'release' in m || 'refill' in m)) return
     if (!c.player) return reply(c, 'login', false, 'Prima entra con il tuo nome da naturalista.')
@@ -180,7 +204,8 @@ export async function start(
       n = population(target.species)
     const refused = refusal(players.state(player.id), kind, n, now)
     if (refused) return no(refused, refusals[refused])
-    const verb = kind === 'egg' ? ' ha raccolto col retino un uovo di ' : ' ha catturato col retino un esemplare di '
+    const verb =
+      kind === 'egg' ? ' ha raccolto col retino un uovo di ' : ' ha catturato col retino un esemplare di '
     const move: Move = { take: id, kind, text: player.name + verb + target.species + '.' }
     const seen = structuredClone(target)
     const taken = host.perform(move) as Captured | undefined
@@ -188,7 +213,8 @@ export async function start(
     const guest = describe(kind, seen, taken, sim.tick)
     settle(() => players.keep(player.id, guest, n, host.epoch, move, now))
     for (const other of clients) other.shown[kind === 'egg' ? 'eggs' : 'creatures'].delete(id)
-    const reason = n <= rules.endangered ? 'Specie in pericolo: la cattura è gratis e non conta nel limite di oggi.' : ''
+    const reason =
+      n <= rules.endangered ? 'Specie in pericolo: la cattura è gratis e non conta nel limite di oggi.' : ''
     reply(c, action, true, reason, { id, kind, captive: visit(guest) })
     wallet(c)
   }
@@ -196,7 +222,9 @@ export async function start(
   function supply(c: Client, player: Account, kind: unknown) {
     if (kind !== 'water' && kind !== 'food') return
     const done = tend(player.id, { supply: kind })
-    const reason = !done ? 'Il mondo si sta riallineando: riprova tra poco.' : done.refused && denied[done.refused]
+    const reason = !done
+      ? 'Il mondo si sta riallineando: riprova tra poco.'
+      : done.refused && denied[done.refused]
     reply(c, 'refill', !reason, reason || '')
     wallet(c)
   }
@@ -204,7 +232,8 @@ export async function start(
   function release(c: Client, player: Account, id: number, x: number, y: number) {
     const no = (reason: string) => reply(c, 'release', false, reason, { id })
     if (host.behind()) return no('Il mondo si sta riallineando: riprova tra poco.')
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !visible(c, { x, y })) return no('Puoi liberarla solo dove stai guardando.')
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !visible(c, { x, y }))
+      return no('Puoi liberarla solo dove stai guardando.')
     tend(player.id)
     const guest = players.state(player.id).terrarium.find((k) => k.id === id)
     if (!guest) {
@@ -212,10 +241,12 @@ export async function start(
       return no('Non è più nel tuo terrario.')
     }
     const { kind, species } = guest
-    const verb = kind === 'egg' ? ' ha rimesso nel mondo un uovo di ' : ' ha liberato nel mondo un esemplare di '
+    const verb =
+      kind === 'egg' ? ' ha rimesso nel mondo un uovo di ' : ' ha liberato nel mondo un esemplare di '
     const put = freed(guest)
     const move: Move = { put, x, y, text: player.name + verb + species + '.' }
-    if (!host.perform(move)) return no('Qui il mondo non ha spazio o energia per accoglierla. Riprova più tardi.')
+    if (!host.perform(move))
+      return no('Qui il mondo non ha spazio o energia per accoglierla. Riprova più tardi.')
     settle(() => players.take(player.id, id, host.epoch, sim.tick, move))
     reply(c, 'release', true, '', { id, kind, species })
     wallet(c)
@@ -237,12 +268,15 @@ export async function start(
     const client: Client = {
       socket,
       // Dietro un proxy tutti sembrano locali: in quel caso nessuno lo è.
-      local: !request.headers['x-forwarded-for'] && !request.headers.forwarded &&
+      local:
+        !request.headers['x-forwarded-for'] &&
+        !request.headers.forwarded &&
         local(request.socket.remoteAddress, request.headers.origin),
       focus: 0,
       encoder: new Encoder(),
       species: new Encoder(),
       shown: { creatures: new Set(), eggs: new Set() },
+      bucket: { tokens: BURST, at: Date.now() },
     }
     clients.add(client)
     send(client, { hello: { tick: sim.tick, seed: host.seed, epoch: host.epoch, hz: HZ } })
@@ -252,6 +286,12 @@ export async function start(
     catalog(client)
     socket.on('error', () => socket.close())
     socket.on('message', (raw) => {
+      const b = client.bucket,
+        now = Date.now()
+      b.tokens = Math.min(BURST, b.tokens + ((now - b.at) * RATE) / 1000)
+      b.at = now
+      if (b.tokens < 1) return
+      b.tokens--
       let message
       try {
         message = JSON.parse(String(raw))
@@ -342,10 +382,10 @@ export async function start(
 
 /** Il server che sa anche ricominciare: spegne il mondo, lo archivia e ne fa nascere uno con un altro seme.
  * I giocatori collegati si ricollegano da soli. */
-export async function serve(port = 8787, file = 'data/world.bin', seed = 42) {
+export async function serve(port = 8787, file = 'data/world.bin', seed = 42, admin: Admin = {}) {
   let current: Awaited<ReturnType<typeof start>>
   let changing: Promise<void> | undefined
-  const open = (chosen: number) => start(port, file, chosen, undefined, renew)
+  const open = (chosen: number) => start(port, file, chosen, undefined, renew, admin)
   const replace = async () => {
     const old = current.host.seed
     await current.stop()
@@ -358,7 +398,8 @@ export async function serve(port = 8787, file = 'data/world.bin', seed = 42) {
     }
     // Se l'archivio non riesce si riapre il mondo di prima, e il diario lo dice.
     current = await open(failed ? old : randomInt(2 ** 32))
-    if (failed) current.host.chronicle.note('Il mondo nuovo non è nato: quello attuale non si è potuto archiviare.')
+    if (failed)
+      current.host.chronicle.note('Il mondo nuovo non è nato: quello attuale non si è potuto archiviare.')
     port = current.port
   }
   // Un secondo clic mentre il mondo sta cambiando non ne crea un altro.
@@ -384,10 +425,19 @@ export async function serve(port = 8787, file = 'data/world.bin', seed = 42) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [port, file, seed] = process.argv.slice(2)
-  const server = await serve(Number(port ?? 8787), file ?? 'data/world.bin', Number(seed ?? 42))
+  const args = process.argv.slice(2)
+  const [port, file, seed] = args.filter((a) => !a.startsWith('--'))
+  // Nuovo mondo: CK_ADMIN_TOKEN=chiave per chiunque la conosca, --locale (o CK_LOCALE=1) per lo sviluppo.
+  const admin = adminFrom(process.env, args)
+  const server = await serve(Number(port ?? 8787), file ?? 'data/world.bin', Number(seed ?? 42), admin)
   const { port: used, host } = server.current
   console.log(`Mondo condiviso su ws://localhost:${used}/world (tick ${host.sim.tick})`)
+  const how = admin.token
+    ? 'con la chiave CK_ADMIN_TOKEN'
+    : admin.locale
+      ? 'dal computer del server (--locale)'
+      : 'spento'
+  console.log('Nuovo mondo: ' + how)
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
     process.on(signal, () => void server.stop().then(() => process.exit(0)))
 }

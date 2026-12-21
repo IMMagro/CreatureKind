@@ -5,6 +5,7 @@ import type { Entry as Species } from './catalog.ts'
 import { Decoder, type Changes } from './delta.ts'
 import { today, type Captive, type Kind, type Player } from './player.ts'
 import type { Command, Entry, Reply, Snapshot } from './protocol.ts'
+import { unpack, type Packed } from './wire.ts'
 
 type Totals = Pick<
   Snapshot,
@@ -21,7 +22,13 @@ type Message = {
   now?: number
   notice?: string
   tree?: Snapshot['tree']
-  frame?: Totals & { tick: number; left: number[]; lists: Changes; activity?: Snapshot['activity']; storms: Storm[] }
+  frame?: Totals & {
+    tick: number
+    left: number[]
+    lists: Changes
+    activity?: Snapshot['activity']
+    storms: Storm[]
+  }
   result?: {
     action: string
     ok: boolean
@@ -61,6 +68,10 @@ export class Remote {
   private started = false
   private opened = false
   private world = new Decoder()
+  // Creature ricostruite: il decodificatore crea un oggetto nuovo solo quando qualcosa cambia.
+  private bodies = new WeakMap<Packed, Creature>()
+  // Il clic su «Nuovo mondo» in corso: la chiave si chiede al massimo una volta per clic.
+  private renewing = false
   private species = new Decoder()
   private totals = empty
   private tick = 0
@@ -91,7 +102,8 @@ export class Remote {
       const sent = this.send(command.net === 'egg' ? { captureEgg: command.id } : { capture: command.id })
       if (!sent) this.emit({ caught: { ok: false, kind: command.net, id: command.id, reason: 'offline' } })
     } else if ('renew' in command) {
-      if (!this.send({ renew: true })) this.emit({ notice: 'Il server non risponde: riprova tra poco.' })
+      this.renewing = true
+      if (!this.renew()) this.emit({ notice: 'Il server non risponde: riprova tra poco.' })
     } else if ('release' in command) this.send({ release: command.release, x: command.x, y: command.y })
     // Velocità e salvataggio non esistono nel mondo condiviso: il tempo è uguale per tutti.
   }
@@ -121,6 +133,14 @@ export class Remote {
   private key() {
     return 'ck.token.' + this.url
   }
+  // La chiave di amministrazione (CK_ADMIN_TOKEN sul server), ricordata in questo browser.
+  private renew() {
+    let token: string | undefined
+    try {
+      token = localStorage.getItem('ck.admin.' + this.url) ?? undefined
+    } catch {}
+    return this.send({ renew: true, token })
+  }
   private login(name = this.name()) {
     let token: string | undefined
     try {
@@ -145,7 +165,8 @@ export class Remote {
       const { dots, eggs } = m.overview
       this.eggs = eggs
       this.dots = []
-      for (let i = 0; i < dots.length; i += 3) this.dots.push({ x: dots[i], y: dots[i + 1], color: dots[i + 2] })
+      for (let i = 0; i < dots.length; i += 3)
+        this.dots.push({ x: dots[i], y: dots[i + 1], color: dots[i + 2] })
       // Il seme si annuncia quando si sa anche dove sono le creature: la vista parte da una costa abitata.
       this.resolve(this.known!)
     }
@@ -191,10 +212,22 @@ export class Remote {
     }
   }
 
-  private result({ action, ok, reason, code, id = 0, kind = 'creature', species = '', captive }: NonNullable<Message['result']>) {
+  private result({
+    action,
+    ok,
+    reason,
+    code,
+    id = 0,
+    kind = 'creature',
+    species = '',
+    captive,
+  }: NonNullable<Message['result']>) {
     if (action === 'login') {
       // Il nome è di un altro naturalista: si entra con un numero in coda, senza fermare il gioco.
-      if (!ok) this.login(((this.name() || 'Naturalista') + ' ').slice(0, 19) + Math.floor(1000 + Math.random() * 9000))
+      if (!ok)
+        this.login(
+          ((this.name() || 'Naturalista') + ' ').slice(0, 19) + Math.floor(1000 + Math.random() * 9000),
+        )
     } else if (action === 'capture' || action === 'captureEgg') {
       this.emit({
         caught: ok
@@ -202,8 +235,17 @@ export class Remote {
           : { ok, kind, id, reason: code as NonNullable<Snapshot['caught']>['reason'] },
       })
     } else if (action === 'release') this.emit({ released: { ok, id, species, kind, reason } })
-    else if (action === 'renew') this.emit({ notice: ok ? 'Sta nascendo un mondo nuovo…' : reason })
-    else if (action === 'refill') {
+    else if (action === 'renew') {
+      const ask = !ok && code === 'token' && this.renewing
+      this.renewing = false
+      const key = ask ? prompt('Chiave di amministrazione del server (CK_ADMIN_TOKEN):')?.trim() : ''
+      if (key) {
+        try {
+          localStorage.setItem('ck.admin.' + this.url, key)
+        } catch {}
+        this.renew()
+      } else this.emit({ notice: ok ? 'Sta nascendo un mondo nuovo…' : reason })
+    } else if (action === 'refill') {
       if (!ok) this.emit({ notice: reason })
     } else if (action === 'study') {
       if (ok) this.emit({ studied: species })
@@ -226,7 +268,11 @@ export class Remote {
     const droppings = aged<Dropping>('droppings', ecology.dungSeconds)
     const snapshot: Snapshot = {
       tick: this.tick,
-      creatures: this.world.list<Creature>('creatures'),
+      creatures: this.world.list<Packed>('creatures').map((p) => {
+        let c = this.bodies.get(p)
+        if (!c) this.bodies.set(p, (c = unpack(p)))
+        return c
+      }),
       food: this.world.list('food'),
       eggs: this.world.list<Egg>('eggs'),
       signals: this.world.list<Signal>('signals'),

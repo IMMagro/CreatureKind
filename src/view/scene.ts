@@ -35,6 +35,8 @@ export class Camera {
   z = innerWidth < 1100 ? 2 : 3
   follow = false
   selected = 0
+  // Il rettangolo più grande che si può inquadrare (nel mondo condiviso il limite è del server).
+  span = { w: W, h: H }
   get scale() {
     return this.z / TILE
   }
@@ -64,7 +66,7 @@ export class Camera {
     if (!this.follow) this.center({ x: this.x + before.x - after.x, y: this.y + before.y - after.y })
   }
   limit() {
-    this.z = Math.max(this.z, (innerWidth * TILE) / W, (innerHeight * TILE) / H)
+    this.z = Math.max(this.z, (innerWidth * TILE) / this.span.w, (innerHeight * TILE) / this.span.h)
   }
   // Preferire un tratto di costa abitato che mostri tutti i biomi.
   start(map: Terrain, animals: readonly Point[]) {
