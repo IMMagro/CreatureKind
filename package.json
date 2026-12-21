@@ -9,15 +9,18 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "survival": "node --experimental-strip-types tests/survival.ts",
-    "survival:long": "node --experimental-strip-types tests/survival-long.ts"
+    "survival:long": "node --experimental-strip-types tests/survival-long.ts",
+    "server": "node --experimental-strip-types server/main.ts"
   },
   "dependencies": {
     "@fontsource-variable/nunito-sans": "^5.3.1",
     "@fontsource/jersey-10": "^5.3.1",
-    "pixi.js": "^8.24.0"
+    "pixi.js": "^8.24.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }
