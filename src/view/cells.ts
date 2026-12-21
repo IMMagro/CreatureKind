@@ -1,3 +1,5 @@
+import { cartesian } from '../engine/body.ts'
+import { outward } from './anatomy.ts'
 import { blend as mix, detail, raster } from './gel.ts'
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
@@ -328,7 +330,18 @@ function bake(c: Appearance, look: ReturnType<typeof lifeLook>) {
 const cache = new Map<string, ReturnType<typeof bake>>()
 function bodyOf(c: Appearance, look: ReturnType<typeof lifeLook>) {
   let key = c.color + '|' + c.stage + '|' + look.specks
-  for (const cell of c.cells) key += '|' + cell.type + cell.x + ',' + cell.y
+  // Quantizziamo solo la texture al pixel. Le coordinate fisiche restano continue.
+  for (const cell of c.cells)
+    key +=
+      '|' +
+      cell.type +
+      Math.round(cell.x * 15) +
+      ',' +
+      Math.round(cell.y * 15) +
+      ',' +
+      cell.bonds +
+      ',' +
+      cell.radius
   let body = cache.get(key)
   if (body) cache.delete(key)
   else body = bake(c, look)
@@ -396,20 +409,31 @@ export function drawCreature(
   z *= c.growth ?? 1
   const sin = Math.sin(angle),
     cos = Math.cos(angle)
+  const cells = cartesian(c.cells)
   const body = bodyOf(c, look)
   const pulse = Math.sin(phase)
   const unit = (z / detail) * (1 + Math.round(2 * pulse) * 0.009)
-  const parts = c.cells.map(({ type: key, x: q, y: r }) => {
-    const u = (6 * q + 3 * r) * detail * unit,
-      v = 5 * r * detail * unit
+  const parts = cells.map(({ type: key, x: q, y: r }) => {
+    const u = 6 * q * detail * unit,
+      v = 6 * r * detail * unit
     return { key, x: x + u * cos - v * sin, y: y + v * cos + u * sin }
   })
   let motor = 0
-  for (const p of parts)
-    if (p.key === 'motor') {
-      const step = (((Math.floor(phase * 2) + motor++ * 2) % 12) + 12) % 12
-      draw(limb + step, p.x - 19.5 * unit * cos, p.y - 19.5 * unit * sin, unit, look.tint, 1, angle)
-    }
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]
+    if (p.key !== 'motor') continue
+    const step = (((Math.floor(phase * 2) + motor++ * 2) % 12) + 12) % 12
+    const axis = angle + (outward(cells, i) ?? Math.PI) - Math.PI
+    draw(
+      limb + step,
+      p.x - 19.5 * unit * Math.cos(axis),
+      p.y - 19.5 * unit * Math.sin(axis),
+      unit,
+      look.tint,
+      1,
+      axis,
+    )
+  }
   const bx = x + (body.cx * cos - body.cy * sin) * unit,
     by = y + (body.cx * sin + body.cy * cos) * unit
   draw('gel', bx, by, unit, 0xffffff, 1, angle, body.canvas)

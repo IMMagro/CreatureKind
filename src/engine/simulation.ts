@@ -6,7 +6,8 @@ import { Soil, SOIL, SOIL_COLS } from './soil.ts'
 import { Climate, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
-import { growthOrder, anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
+import { growBody, deform, contactImpulse, type Motion } from './soft.ts'
+import { cartesian, sq, growthOrder, anatomy, founder, mutate, type Cell, type Kind } from './body.ts'
 export type Creature = Point & {
   power: number
   armed: boolean
@@ -58,6 +59,7 @@ type Lineage = {
 export type Remains = Point & { energy: number; initial: number; born: number }
 type Alga = Point & { index: number; born?: number }
 type State = {
+  motion: Motion
   experience: Experience
   escaping: boolean
   drinking: boolean
@@ -152,7 +154,7 @@ export function distance(a: Cell[], b: Cell[]) {
   for (const c of a) counts.set(c.type, (counts.get(c.type) ?? 0) + 1)
   for (const c of b) counts.set(c.type, (counts.get(c.type) ?? 0) - 1)
   const difference = [...counts.values()].reduce((s, n) => s + Math.abs(n), 0)
-  const matches = a.filter((c) => b.some((d) => c.x === d.x && c.y === d.y && c.type === d.type)).length
+  const matches = a.filter((c) => b.some((d) => sq(c, d) < 0.09 && c.type === d.type)).length
   return difference + Math.max(a.length, b.length) - matches
 }
 
@@ -337,8 +339,10 @@ export class Simulation {
   private mutate(parent: Creature, mate?: Creature) {
     // Conserva la struttura materna e incrocia i tipi nei loci omologhi.
     const cells = parent.genome.map((c) => {
-      const other = mate?.genome.find((d) => c.x === d.x && c.y === d.y)
-      return other && this.random() < 0.5 ? other : c
+      const other = mate?.genome.find((d) => sq(c, d) < 0.09)
+      return other && c.type !== 'core' && other.type !== 'core' && this.random() < 0.5
+        ? { ...c, type: other.type, elasticity: other.elasticity, adhesion: other.adhesion }
+        : c
     })
     if (this.random() < E.bodyMutation) mutate(cells, this.random)
     return cells
@@ -369,19 +373,22 @@ export class Simulation {
     const aquatic = this.habitat(lineage, parent, mate)
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
     const visible = parent ? cells.slice(0, Math.ceil(cells.length * (mate ? E.eggGrowth : 0.5))) : cells
+    const angle = this.random() * 2 * Math.PI
+    const pose: Cell[] = []
+    const motion = growBody(pose, cells, visible.length, angle)
     const animal: Animal = {
       ...position,
       power: 0,
       armed: false,
       id: this.nextId++,
-      angle: this.random() * 2 * Math.PI,
+      angle,
       energy,
       hydration: parent ? parent.hydration : E.founderMinHydration + this.random() * (100 - E.founderMinHydration),
       generation: parent ? Math.max(parent.generation, mate?.generation ?? 0) + 1 : 1,
       parent: parent?.id ?? 0,
       species: lineage.species,
       color,
-      cells: visible,
+      cells: pose,
       genome: cells,
       growth: mate ? E.eggGrowth : parent ? 0.5 : 1,
       father: mate?.id ?? 0,
@@ -401,6 +408,7 @@ export class Simulation {
       maxAge: 0,
       mood: 'Calma',
       [state]: {
+        motion,
         pushX: 0,
         pushY: 0,
         brain: new Brain(count('brain'), this.random, parent?.[state].brain, mate?.[state].brain, !!count('meat')),
@@ -735,6 +743,13 @@ export class Simulation {
         const x = delta(c.x - other.x, W),
           y = delta(c.y - other.y, H)
         const d2 = x * x + y * y
+        // Il raggio di ricerca comprende anche cellule lontane dal nucleo.
+        const reach = 15 * (c[state].motion.reach * c.growth + other[state].motion.reach * other.growth)
+        if (d2 < reach * reach) {
+          const hit = contactImpulse(c.cells, c[state].motion, c.angle, c.growth, other, x, y)
+          pushX += hit.x
+          pushY += hit.y
+        }
         if (d2 >= E.spacing ** 2) continue
         if (d2 === 0) {
           pushX += c.id > other.id ? 1 : -1
@@ -790,8 +805,8 @@ export class Simulation {
       c.growth = Math.min(1, c.growth + 0.5 / (HZ * E.growSeconds))
       const size = Math.ceil(c.genome.length * c.growth)
       if (size !== c.cells.length) {
-        c.cells = c.genome.slice(0, size)
-        Object.assign(s, traits(c.cells))
+        growBody(c.cells, c.genome, size, c.angle, s.motion)
+        Object.assign(s, traits(c.genome.slice(0, size)))
       }
     }
     c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
@@ -853,7 +868,8 @@ export class Simulation {
     const before = sector(c)
     if ((this.tick + c.id) % E.thinkEvery === 0) this.separate(c, before)
     if (!fear && !s.sleeping) c.angle += (brain.turn * E.turnSpeed) / HZ
-    const step = (speed * E.terrainSpeed[biome] * swim(biome, aquatic)) / HZ
+    const step = (speed * E.terrainSpeed[biome] * swim(biome, aquatic) * s.motion.drag) / HZ
+    deform(c.cells, c.genome, s.motion, c.angle, step, this.tick, s.pushX, s.pushY)
     c.x = wrap(c.x + s.pushX + step * Math.cos(c.angle), W)
     c.y = wrap(c.y + s.pushY + step * Math.sin(c.angle), H)
     if (before !== sector(c)) {
@@ -1011,6 +1027,14 @@ export class Simulation {
       pace,
     }
   }
+  private static restoreBody(c: Creature, s: State) {
+    if (s.motion) return
+    c.genome = [...cartesian(c.genome)]
+    s.lineage.cells = [...cartesian(s.lineage.cells)]
+    const size = c.cells.length
+    c.cells = []
+    s.motion = growBody(c.cells, c.genome, size, c.angle)
+  }
   static restore(map: Terrain, data: SavedWorld) {
     if (data.pace && data.pace !== pace) applyPace(data.pace)
     const sim = new Simulation(map, true)
@@ -1029,6 +1053,7 @@ export class Simulation {
       ...rest
     } = data
     Object.assign(sim, rest)
+    for (const family of sim.families) family.cells = [...cartesian(family.cells)]
     sim.random.setState(randomState)
     if (soil) sim.soil.fertility.set(soil)
     if (weather) {
@@ -1037,6 +1062,7 @@ export class Simulation {
     }
     sim.dropped ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
+      Simulation.restoreBody(animal, internal)
       Brain.restore(internal.brain)
       if (!internal.experience) {
         internal.experience = new Experience(map.seed ^ Math.imul(animal.id, 0x9e3779b1))
@@ -1138,6 +1164,7 @@ export class Simulation {
     const taken = this.creatures.some((c) => c.id === animal.id) || this.young.has(animal.id)
     if (taken || animal.id >= this.nextId) animal.id = taken ? this.nextId++ : animal.id
     this.nextId = Math.max(this.nextId, animal.id + 1)
+    Simulation.restoreBody(animal, internal)
     animal.x = wrap(x, W)
     animal.y = wrap(y, H)
     Brain.restore(internal.brain)
