@@ -38,6 +38,7 @@ export type Captive = {
   hybrid?: boolean
   aquatic?: number
   spines?: boolean
+  venom?: boolean
   // Ciò che il motore ha restituito alla cattura: opaco, serve a rimetterla nel mondo.
   source?: unknown
   // Tick del mondo e posizione al momento della cattura.
@@ -112,6 +113,7 @@ export function captive(kind: Kind, seen: Creature | Egg, taken: Captured, tick:
     hybrid: body.hybrid,
     aquatic: body.aquatic,
     ...(body.spines && { spines: true }),
+    ...(body.venom && { venom: true }),
     source: taken,
     caught: tick,
     x: seen.x,

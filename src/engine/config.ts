@@ -10,10 +10,15 @@ export const ecology = {
   lineages: 14,
   safetyLimit: 3000,
   // Inizio primordiale: poche stirpi di 3 o 4 cellule, nate in acqua. Finché un corpo ha meno di
-  // simpleUntil cellule muta più spesso e tende ad aggiungerne, così gli organi si guadagnano in ore e non in giorni.
+  // simpleUntil cellule tende ad aggiungerne, così gli organi si guadagnano in ore e non in giorni.
+  primordialFounders: 16,
+  // Il mondo primordiale ha regions × regions zone con una propria parte di energia per le piante: chi prospera
+  // in una non affama le altre, e i fondatori sono divisi fra tutte. A separarle è solo la distanza.
+  regions: 2,
   primordialLineages: 6,
   primordialAquatic: [0.55, 0.8, 0.65],
   simpleUntil: 7,
+  // Probabilità di mutazione dei corpi semplici nei mondi nati prima del tasso ereditabile.
   simpleMutation: 0.4,
   simpleAddUntil: 0.58,
   simpleRemoveUntil: 0.66,
@@ -93,6 +98,14 @@ export const ecology = {
   stormSpeed: 6,
   stormRadius: 500,
   stormSeconds: 150,
+  // Cicli lunghi (solo nei mondi primordiali): periodi caldi e freddi, siccità e anni umidi. I periodi, in giorni,
+  // non sono multipli dell'anno (24 giorni) né fra loro, quindi il clima non si ripete mai uguale.
+  // Dipendono solo da seme e tempo, mai da quante creature vivono, e crescono piano nei primi epochRamp giorni.
+  epochHeat: [65, 41],
+  epochRain: [37, 91],
+  epochTemperature: 4,
+  epochDrought: 0.6,
+  epochRamp: 48,
   // Sotto freezeAt °C l'acqua bassa ghiaccia: si cammina, non si beve.
   freezeAt: 0,
   // Freddo: sotto coldBelow °C si spende energia per scaldarsi (meno con riserve e taglia).
@@ -113,6 +126,11 @@ export const ecology = {
   dryRate: 8,
   // Chi è terrestre (sotto 0,4) annega in acqua profonda: danni al secondo.
   drownDamage: 8,
+  // Mondi primordiali: nessuna soglia sul gene. Le branchie danno ossigeno e acqua in proporzione al gene elevato
+  // a questi esponenti, e seccano all'aria; ciò che manca di ossigeno in acqua profonda diventa danno.
+  breathPower: 4,
+  soakPower: 4,
+  dryPower: 3,
   basalCost: 0.24,
   cellCost: {
     core: 0.05,
@@ -159,11 +177,28 @@ export const ecology = {
   // Spine (solo nei mondi primordiali): chi morde si ferisce e affonda meno.
   // Portarle costa energia; compaiono e si perdono per mutazione alla nascita. Valori scelti su 6 ore simulate:
   // più forti dimezzano i carnivori, più deboli non si diffondono.
+  // Tasso di mutazione ereditabile (solo nei mondi primordiali): probabilità che il corpo di un figlio muti.
+  // Si parte da una mutazione ogni 2,5 figli; il tasso stesso varia a ogni nascita e vale, in proporzione,
+  // anche per i pesi del cervello. Copiare con precisione costa energia al figlio: fidelityCost × (1 − tasso).
+  founderMutability: 0.4,
+  mutabilitySigma: 0.1,
+  mutabilityMin: 0.02,
+  mutabilityMax: 1,
+  fidelityCost: 1,
   spineGain: 0.004,
   spineLoss: 0.02,
   spineCost: 0.135,
   spineWound: 10,
   spineShield: 0.4,
+  // Veleno (solo nei mondi primordiali): gene da 0 a 1 che nasce e cambia per mutazione. Chi mangia la carne
+  // si ammala in proporzione al veleno e al boccone; chi è velenoso resiste al veleno altrui.
+  toxinMutation: 0.08,
+  toxinSigma: 0.25,
+  toxinCost: 0.12,
+  toxinDamage: 30,
+  toxinPerSecond: 3,
+  // Da qui in su il veleno si vede sul corpo.
+  toxinVisible: 0.15,
   biteDamage: 24,
   biteInterval: 3,
   biteReach: 64,
@@ -284,6 +319,7 @@ const rateKeys = [
   'algaePerSecond',
   'basalCost',
   'spineCost',
+  'toxinCost',
   'movementCost',
   'thirstPerSecond',
   'fatigueRate',
@@ -331,6 +367,11 @@ export const cognition = {
   consolidation: 0.16,
   retention: 0.65,
   forgetBelow: 0.12,
+  // Gusto: un pasto che fa male lascia disgusto per chi ha quell'aspetto. Ogni cellula cerebrale ne ricorda uno.
+  // Un danno di tasteScale basta a impararlo del tutto; i pasti innocui e il tempo lo attenuano.
+  tasteScale: 12,
+  tasteSafe: 0.7,
+  tasteRetention: 0.9,
 } as const
 
 export const targets = {

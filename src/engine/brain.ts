@@ -27,7 +27,7 @@ export function rayAngles(eyes: readonly number[] = [0]) {
 }
 
 // La forza dipende dalla morfologia attuale e dalle risorse residue.
-export type Visible = Point & { id?: number; species?: string; power?: number; armed?: boolean }
+export type Visible = Point & { id?: number; species?: string; power?: number; armed?: boolean; color?: number }
 export function strength(size: number, jaws: number, shells: number, health: number, energy: number) {
   return (
     (size + E.jawPower * jaws + E.shellPower * shells) *
@@ -43,6 +43,9 @@ export function look(
   others: Grid<Visible>,
   inputs: Float32Array,
   recognize?: (id: number) => number,
+  // Disgusto imparato: una preda che ha fatto male attira meno.
+  aversion?: (color: number) => number,
+  // Direzione di ogni occhio rispetto al muso.
   eyes: readonly number[] = [0],
 ) {
   const cos = Math.cos(angle),
@@ -73,12 +76,16 @@ export function look(
         if (!covers(eyes, bearing)) continue
         const side = Math.abs(bearing)
         const index = side < 0.1 * Math.PI ? 0 : side < 0.3 * Math.PI ? 1 : 2
-        let base = channel
+        let base = channel,
+          appeal = 1
         if (channel) {
           const animal: Visible = target
           if (animal.id && recognize) inputs[39] = Math.max(inputs[39], recognize(animal.id))
           if (animal.species !== p.species) {
-            if ((animal.power ?? 0) < (p.power ?? 0)) base = 23
+            if ((animal.power ?? 0) < (p.power ?? 0)) {
+              base = 23
+              if (aversion && animal.color !== undefined) appeal = 1 - aversion(animal.color)
+            }
             else if (animal.armed && (animal.power ?? 0) > (p.power ?? 0)) {
               base = 28
               if (d2 < nearest) {
@@ -89,7 +96,7 @@ export function look(
           }
         }
         const i = base + 2 + (lateral < 0 ? -index : index)
-        inputs[i] = Math.max(inputs[i], 1 - Math.sqrt(d2) / range)
+        inputs[i] = Math.max(inputs[i], appeal * (1 - Math.sqrt(d2) / range))
       }
     }
   }
@@ -129,7 +136,7 @@ export class Brain {
   speed = 0
   eat = false
   divide = false
-  constructor(count: number, random: () => number, parent?: Brain, mate?: Brain, hunter = false) {
+  constructor(count: number, random: () => number, parent?: Brain, mate?: Brain, hunter = false, mutation: number = E.weightMutation) {
     this.senses[22] = 1
     this.memory = new Float32Array(Math.min(E.maxNeurons, E.neuronsPerCell * (1 + count)))
     this.plastic = new Float32Array(this.memory.length * actions.length)
@@ -146,7 +153,7 @@ export class Brain {
     for (let j = 0; j < g.length; j++) {
       if (parent && j < parent.genome.length) {
         const source = mate && j < mate.genome.length && random() < 0.5 ? mate : parent
-        g[j] = source.genome[j] + (random() < E.weightMutation ? gaussian(random) * E.weightSigma : 0)
+        g[j] = source.genome[j] + (random() < mutation ? gaussian(random) * E.weightSigma : 0)
       } else g[j] += gaussian(random) * E.initialSigma
     }
   }

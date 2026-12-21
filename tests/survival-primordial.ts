@@ -27,8 +27,14 @@ for (const seed of seeds) {
     'riproduttive %': share('repro'),
     'corazza %': share('armor'),
     'spine %': Math.round((100 * sim.creatures.filter((c) => c.spines).length) / sim.creatures.length),
+    'mutazione': +(sim.creatures.reduce((s, c) => s + (c.mutability ?? 0), 0) / sim.creatures.length).toFixed(3),
+    schiuse: sim.hatches,
+    nascite: sim.births,
     morsi: sim.bites,
     punture: sim.pricks,
+    'veleno %': Math.round((100 * sim.creatures.filter((c) => c.venom).length) / sim.creatures.length),
+    avvelenamenti: sim.poisonings,
+    rifiuti: sim.refusals,
   })
   const rows = [row()]
   let min = sim.creatures.length
@@ -43,7 +49,7 @@ for (const seed of seeds) {
   console.table(rows)
   const [first, last] = [rows[0], rows.at(-1)!]
   const check = (ok: boolean, text: string) => ok || failures.push(`Seme ${seed}: ${text}`)
-  check(min > E.founders / 4, 'popolazione troppo bassa')
+  check(min >= E.primordialFounders / 2, 'popolazione troppo bassa')
   check(sim.peakPopulation < E.safetyLimit, 'raggiunta la soglia tecnica')
   check(last.cellule > first.cellule + 1.5, 'i corpi non crescono')
   check(last['occhi %'] > 80, 'la vista non si diffonde')

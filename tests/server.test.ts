@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -11,7 +11,8 @@ import { Decoder, Encoder } from '../src/delta.ts'
 import { rules } from '../src/player.ts'
 import { WorldHost } from '../server/world.ts'
 import { inside, frame } from '../server/view.ts'
-import { start } from '../server/main.ts'
+import { serve, start } from '../server/main.ts'
+import { local, shelve } from '../server/renew.ts'
 
 test('L’orologio globale decide il tick e il recupero è a rate', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
@@ -133,10 +134,18 @@ async function player(port: number) {
 }
 const result = (action: string) => (m: Record<string, any>) => m.result?.action === action
 
+// All'inizio ogni stirpe ha pochi individui ed è «in pericolo»: catturarla è gratis.
+// Per provare i prezzi serve una specie comune.
+function common(sim: Simulation) {
+  for (const c of sim.creatures) c.species = sim.creatures[0].species
+  assert.ok(sim.creatures.length > rules.endangered)
+}
+
 test('Naturalisti, enciclopedia comune, retino con limiti e rilascio', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
   const server = await start(0, join(dir, 'w.bin'), 42)
   const sim = server.host.sim
+  common(sim)
   const anna = await player(server.port)
   // Senza nome non si entra; poi il token riapre lo stesso account.
   assert.equal((await anna.ask({ capture: 1 }, result('login'))).result.ok, false)
@@ -231,6 +240,7 @@ test('Un uovo raccolto dal server riprende l’attesa dove era e costa meno di u
   let laid
   while (!(laid = nursery.eggs.find((e) => nursery.tick - e.born > 40)) && nursery.tick < HZ * 600) nursery.step()
   while (sim.tick < HZ * 120) sim.step()
+  common(sim)
   const before = new Set(sim.eggs.map((e) => e.id))
   // Di una specie comune, altrimenti la cattura sarebbe gratuita.
   const taken = nursery.captureEgg(laid!.id)!
@@ -270,6 +280,7 @@ test('La serra sul server: riempire le ciotole, morte in assenza e genealogia do
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
   const file = join(dir, 'w.bin')
   let server = await start(0, file, 42)
+  common(server.host.sim)
   const anna = await player(server.port)
   const { token, id } = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
   const c = server.host.sim.creatures[0]
@@ -297,6 +308,59 @@ test('La serra sul server: riempire le ciotole, morte in assenza e genealogia do
   const node = server.host.chronicle.lineage.get(c.id)!
   assert.ok(node.died !== undefined && !node.caught)
   assert.equal(server.host.chronicle.journal.filter((e) => e.text.includes('Nella serra di Anna')).length, 1)
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Solo chi ospita il mondo può farlo ripartire', () => {
+  assert.ok(local('127.0.0.1', 'http://localhost:5173'))
+  assert.ok(local('::1', undefined))
+  assert.ok(!local('192.168.1.20', 'http://localhost:5173'))
+  assert.ok(!local('127.0.0.1', 'https://esempio.it'))
+  assert.ok(!local('127.0.0.1', 'null'))
+  assert.ok(!local(undefined, undefined))
+})
+
+test('L’archivio tiene i nomi dei file anche senza cartella, e se fallisce rimette tutto a posto', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const here = process.cwd()
+  try {
+    process.chdir(dir)
+    await writeFile('w.bin', 'mondo')
+    await writeFile('w.db', 'giocatori')
+    assert.deepEqual((await readdir(await shelve('w.bin', 'w.db'))).sort(), ['w.bin', 'w.db'])
+    await writeFile('w.bin', 'mondo')
+    // Una cartella con lo stesso nome già occupata impedisce di spostare il secondo file.
+    await writeFile('w.db', 'giocatori')
+    const now = new Date(5)
+    await mkdir(join('archivio', now.toISOString().replace(/[:.]/g, '-'), 'w.db', 'x'), { recursive: true })
+    await assert.rejects(shelve('w.bin', 'w.db', now))
+    assert.ok((await readdir('.')).includes('w.bin'))
+  } finally {
+    process.chdir(here)
+    await rm(dir, { recursive: true })
+  }
+})
+
+test('Il mondo nuovo archivia il precedente e riparte da pochi fondatori', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await serve(0, join(dir, 'w.bin'), 42)
+  const first = server.current
+  const anna = await player(first.port)
+  assert.ok((await anna.ask({ renew: true }, result('renew'))).result.ok)
+  // Un secondo clic non crea un altro mondo.
+  anna.socket.send(JSON.stringify({ renew: true }))
+  const until = Date.now() + 15_000
+  while (server.current === first && Date.now() < until) await new Promise((r) => setTimeout(r, 50))
+  assert.notEqual(server.current, first)
+  assert.notEqual(server.current.host.seed, 42)
+  assert.equal(server.current.port, first.port)
+  assert.ok(server.current.host.sim.creatures.length <= 20)
+  const kept = await readdir(join(dir, 'archivio'))
+  assert.equal(kept.length, 1)
+  const old = await WorldHost.open(join(dir, 'archivio', kept[0], 'w.bin'), 1)
+  assert.equal(old.seed, 42)
+  assert.ok((await readdir(join(dir, 'archivio', kept[0]))).includes('w.db'))
   await server.stop()
   await rm(dir, { recursive: true })
 })

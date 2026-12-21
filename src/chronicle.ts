@@ -1,6 +1,7 @@
 import type { Simulation } from './engine/simulation.ts'
 import type { Entry } from './protocol.ts'
 import { DAY, HZ } from './engine/config.ts'
+import { epoch } from './engine/climate.ts'
 import { createCatalog, updateCatalog, type Catalog } from './catalog.ts'
 import { prune, record, type Lineage } from './lineage.ts'
 
@@ -44,6 +45,18 @@ export class Chronicle {
     this.logged = true
   }
 
+  // I grandi periodi del clima si annunciano quando cominciano: si confronta l'alba di oggi con quella di ieri.
+  private weather() {
+    const { laws, worldSeed: seed, tick } = this.sim
+    if (laws < 2) return
+    const now = epoch(seed, tick),
+      before = epoch(seed, tick - HZ * DAY)
+    const begins = (value: (e: typeof now) => number, limit: number) => value(now) >= limit && value(before) < limit
+    if (begins((e) => e.drought, 0.15)) this.note('Comincia una lunga siccità: le piante cresceranno meno.')
+    if (begins((e) => -e.temperature, 1.5)) this.note('Comincia un’epoca fredda, più lunga di un inverno.')
+    if (begins((e) => e.temperature, 1.5)) this.note('Comincia un’epoca calda, più lunga di un’estate.')
+  }
+
   /** Da chiamare una volta al secondo di mondo, e all'apertura. */
   census() {
     const { tick, creatures, births, bites, hatches, eggs, eggsEaten, hybrids, speciations } = this.sim
@@ -77,6 +90,7 @@ export class Chronicle {
       for (const name of names) if (!known.has(name)) this.note('È comparsa la specie ' + name + '.')
       for (const name of known) if (!names.has(name)) this.note('Non vedo più esemplari di ' + name + '.')
     }
+    if (tick % (HZ * DAY) === 0) this.weather()
     this.known = names
     this.previous = { births, bites, hatches, eggs: eggs.length, eggsEaten, hybrids, speciations }
   }

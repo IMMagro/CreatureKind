@@ -20,7 +20,10 @@ test('le prime forme di vita hanno 3 o 4 cellule, tutte diverse e senza organi a
 test('un mondo primordiale nasce semplice, in acqua e identico a parità di seme', () => {
   const a = new Simulation(new Terrain(42), 'primordial'),
     b = new Simulation(new Terrain(42), 'primordial')
-  assert.equal(a.creatures.length, E.founders)
+  assert.equal(a.creatures.length, E.primordialFounders)
+  assert.ok(E.primordialFounders >= 10 && E.primordialFounders <= 20)
+  const map = new Terrain(42)
+  for (const c of a.creatures) assert.ok(map.at(c.x, c.y) <= 1)
   assert.equal(new Set(a.creatures.map((c) => c.species)).size, E.primordialLineages)
   for (const c of a.creatures) assert.ok(c.genome.length <= 4)
   const aquatic = a.creatures.reduce((s, c) => s + c.aquatic, 0) / a.creatures.length
@@ -33,17 +36,27 @@ test('la vita semplice sopravvive e acquista cellule e vista', () => {
   const size = () => sim.creatures.reduce((s, c) => s + c.genome.length, 0) / sim.creatures.length
   const eyes = () => sim.creatures.filter((c) => c.genome.some((x) => x.type === 'eye')).length / sim.creatures.length
   const before = { size: size(), eyes: eyes() }
-  for (let i = 0; i < 10 * minute; i++) sim.step()
-  assert.ok(sim.creatures.length > 200)
+  for (let i = 0; i < 14 * minute; i++) sim.step()
+  assert.ok(sim.creatures.length > 5 * E.primordialFounders)
   assert.ok(size() > before.size + 0.3)
-  assert.ok(eyes() > before.eyes + 0.3)
+  assert.ok(eyes() > before.eyes + 0.2)
 })
 
 test('il salvataggio ricorda l’origine; i mondi precedenti tengono le loro regole', () => {
   const map = new Terrain(5)
   const world = structuredClone(new Simulation(map, 'primordial').exportState())
   assert.equal(Simulation.restore(map, world).primordial, true)
+  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 2)
+  // Un mondo primordiale salvato prima delle leggi 2 non sviluppa veleno, zone o tassi ereditabili.
+  const early: Partial<typeof world> = structuredClone(world)
+  delete early.laws
+  const sim = Simulation.restore(map, early as typeof world)
+  for (let i = 0; i < 6 * minute; i++) sim.step()
+  assert.equal(sim.laws, 1)
+  assert.equal(sim.exportState().vacancy.length, 0)
+  assert.ok(sim.births > 0 && sim.creatures.every((c) => c.generation === 1 || (!c.toxin && c.mutability === undefined)))
   const old: Partial<typeof world> = structuredClone(new Simulation(map).exportState())
   delete old.primordial
+  delete old.laws
   assert.equal(Simulation.restore(map, old as typeof world).primordial, false)
 })

@@ -35,7 +35,8 @@ test('chi mangia una pianta può portarne il seme e lasciarlo dove arriva', () =
   for (const { animal } of saved.creatures) delete animal.carryingSeed
   sim = Simulation.restore(map, saved)
   assert.deepEqual(sim.creatures.filter((c) => c.carryingSeed).map((c) => c.id), carrying)
-  for (let i = 0; i < 30 * HZ; i++) step()
+  // Con pochi fondatori servono alcuni minuti per vedere abbastanza semi.
+  for (let i = 0; i < 600 * HZ && durations.length <= 20; i++) step()
   assert.ok(durations.length > 20)
   // Un secondo pasto può rinnovare l'attesa, mai accorciarla.
   assert.ok(Math.min(...durations) >= E.seedDelay * HZ - 1, String(Math.min(...durations)))

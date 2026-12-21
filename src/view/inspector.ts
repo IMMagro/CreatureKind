@@ -34,13 +34,21 @@ function tags(c: Creature) {
       aquatic > 0.6
         ? ['water', 'Acquatica', 'Vive in acqua: sulla terra si secca in fretta']
         : aquatic < 0.4
-          ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda annega']
+          ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda le manca il respiro']
           : ['both', 'Anfibia', 'Se la cava sia in acqua sia sulla terra'],
     )
   if (c.hybrid)
     list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])
   if (c.spines)
     list.push(['spines', 'Spinosa', 'Chi la morde si ferisce e le fa meno male'])
+  if (c.mutability !== undefined && (c.mutability < 0.25 || c.mutability > 0.55))
+    list.push(c.mutability < 0.4
+      ? ['stable', 'Stabile', 'I suoi figli mutano di rado']
+      : ['mutable', 'Mutevole', 'I suoi figli mutano spesso'])
+  if (c.venom)
+    list.push(['venom', 'Velenosa', 'Chi ne mangia la carne si ammala e, se ha un cervello, impara a evitarla'])
+  if (c.sick)
+    list.push(['sick', 'Avvelenata', 'Sta male per qualcosa che ha mangiato'])
   if (c.carryingSeed)
     list.push(['seed', 'Porta un seme', 'Ha mangiato una pianta: tra poco ne lascerà il seme dove si trova'])
   const key = list.map((t) => t[0]).join()
