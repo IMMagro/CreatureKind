@@ -41,6 +41,10 @@ function tags(c: Creature) {
     list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])
   if (c.spines)
     list.push(['spines', 'Spinosa', 'Chi la morde si ferisce e le fa meno male'])
+  if (c.mutability !== undefined && (c.mutability < 0.25 || c.mutability > 0.55))
+    list.push(c.mutability < 0.4
+      ? ['stable', 'Stabile', 'I suoi figli mutano di rado']
+      : ['mutable', 'Mutevole', 'I suoi figli mutano spesso'])
   if (c.venom)
     list.push(['venom', 'Velenosa', 'Chi ne mangia la carne si ammala e, se ha un cervello, impara a evitarla'])
   if (c.sick)

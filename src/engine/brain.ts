@@ -112,7 +112,7 @@ export class Brain {
   speed = 0
   eat = false
   divide = false
-  constructor(count: number, random: () => number, parent?: Brain, mate?: Brain, hunter = false) {
+  constructor(count: number, random: () => number, parent?: Brain, mate?: Brain, hunter = false, mutation: number = E.weightMutation) {
     this.senses[22] = 1
     this.memory = new Float32Array(Math.min(E.maxNeurons, E.neuronsPerCell * (1 + count)))
     this.plastic = new Float32Array(this.memory.length * actions.length)
@@ -129,7 +129,7 @@ export class Brain {
     for (let j = 0; j < g.length; j++) {
       if (parent && j < parent.genome.length) {
         const source = mate && j < mate.genome.length && random() < 0.5 ? mate : parent
-        g[j] = source.genome[j] + (random() < E.weightMutation ? gaussian(random) * E.weightSigma : 0)
+        g[j] = source.genome[j] + (random() < mutation ? gaussian(random) * E.weightSigma : 0)
       } else g[j] += gaussian(random) * E.initialSigma
     }
   }

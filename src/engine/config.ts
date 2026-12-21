@@ -10,12 +10,11 @@ export const ecology = {
   lineages: 14,
   safetyLimit: 3000,
   // Inizio primordiale: poche stirpi di 3 o 4 cellule, nate in acqua. Finché un corpo ha meno di
-  // simpleUntil cellule muta più spesso e tende ad aggiungerne, così gli organi si guadagnano in ore e non in giorni.
+  // simpleUntil cellule tende ad aggiungerne, così gli organi si guadagnano in ore e non in giorni.
   primordialFounders: 16,
   primordialLineages: 6,
   primordialAquatic: [0.55, 0.8, 0.65],
   simpleUntil: 7,
-  simpleMutation: 0.4,
   simpleAddUntil: 0.58,
   simpleRemoveUntil: 0.66,
   // Distanza di specie per corpi piccoli: numero di cellule della stirpe più questo, fino a speciesDistance.
@@ -153,6 +152,14 @@ export const ecology = {
   // Spine (solo nei mondi primordiali): chi morde si ferisce e affonda meno.
   // Portarle costa energia; compaiono e si perdono per mutazione alla nascita. Valori scelti su 6 ore simulate:
   // più forti dimezzano i carnivori, più deboli non si diffondono.
+  // Tasso di mutazione ereditabile (solo nei mondi primordiali): probabilità che il corpo di un figlio muti.
+  // Si parte da una mutazione ogni 2,5 figli; il tasso stesso varia a ogni nascita e vale, in proporzione,
+  // anche per i pesi del cervello. Copiare con precisione costa energia al figlio: fidelityCost × (1 − tasso).
+  founderMutability: 0.4,
+  mutabilitySigma: 0.1,
+  mutabilityMin: 0.02,
+  mutabilityMax: 1,
+  fidelityCost: 1,
   spineGain: 0.004,
   spineLoss: 0.02,
   spineCost: 0.135,

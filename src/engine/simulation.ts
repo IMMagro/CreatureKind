@@ -49,6 +49,8 @@ export type Creature = Point & {
   // Gene del veleno (0–1): fa ammalare chi ne mangia la carne. Assente = innocua.
   toxin?: number
   venom?: boolean
+  // Gene del tasso di mutazione: probabilità che il corpo di un figlio muti. Assente nei mondi già evoluti.
+  mutability?: number
   // Sta male per il veleno di ciò che ha mangiato.
   sick?: boolean
 }
@@ -364,14 +366,14 @@ export class Simulation {
     }
   }
 
-  private mutate(parent: Creature, mate?: Creature) {
+  private mutate(parent: Creature, mate?: Creature, rate: number = E.bodyMutation) {
     // Conserva la struttura materna e incrocia i tipi nei loci omologhi.
     const cells = parent.genome.map((c) => {
       const other = mate?.genome.find((d) => c.x === d.x && c.y === d.y)
       return other && this.random() < 0.5 ? other : c
     })
     const simple = this.primordial && cells.length < E.simpleUntil
-    if (this.random() < (simple ? E.simpleMutation : E.bodyMutation))
+    if (this.random() < rate)
       if (simple)
         mutate(cells, this.random, this.random(), E.simpleAddUntil, E.simpleRemoveUntil, E.primordialDiet)
       else if (this.primordial)
@@ -402,6 +404,16 @@ export class Simulation {
     return this.random() < (has ? E.spineLoss : E.spineGain) ? !has : has
   }
 
+  // Il tasso con cui un figlio muta è già il suo, ereditato e appena variato.
+  private mutability(parent?: Animal, mate?: Animal) {
+    if (!this.primordial) return
+    if (!parent) return E.founderMutability
+    const own = (c: Animal) => c.mutability ?? E.founderMutability
+    const base = mate ? (own(parent) + own(mate)) / 2 : own(parent)
+    const value = base * Math.exp(gaussian(this.random) * E.mutabilitySigma)
+    return Math.min(E.mutabilityMax, Math.max(E.mutabilityMin, value))
+  }
+
   // Anche il veleno viene da un genitore; compare da zero e cambia per mutazione.
   private venom(parent?: Animal, mate?: Animal) {
     if (!parent || !this.primordial) return 0
@@ -412,7 +424,8 @@ export class Simulation {
 
   private spawn(position: Point, energy: number, parent?: Animal, mate?: Animal, founder?: Lineage) {
     let lineage = parent ? parent[state].lineage : (founder ?? this.families[Math.floor(this.random() * E.lineages)])
-    const cells = growthOrder(parent ? this.mutate(parent, mate) : [...lineage.cells])
+    const mutability = this.mutability(parent, mate)
+    const cells = growthOrder(parent ? this.mutate(parent, mate, mutability) : [...lineage.cells])
     // Tra corpi di poche cellule basta meno per essere diversi: due organi nuovi su tre cellule cambiano tutto.
     const apart = this.primordial ? Math.min(E.speciesDistance, lineage.cells.length + E.simpleDistance) : E.speciesDistance
     if (distance(cells, lineage.cells) >= apart) {
@@ -451,6 +464,7 @@ export class Simulation {
       age: 0,
       longevity,
       aquatic,
+      ...(mutability !== undefined && { mutability }),
       ...(spines && { spines }),
       ...(toxin && { toxin, venom: toxin >= E.toxinVisible }),
       hybrid: !!mate && !!parent && mate.species !== parent.species,
@@ -461,7 +475,8 @@ export class Simulation {
       [state]: {
         pushX: 0,
         pushY: 0,
-        brain: new Brain(count('brain'), this.random, parent?.[state].brain, mate?.[state].brain, !!count('meat')),
+        brain: new Brain(count('brain'), this.random, parent?.[state].brain, mate?.[state].brain, !!count('meat'),
+          mutability === undefined ? undefined : (E.weightMutation * mutability) / E.founderMutability),
         lineage,
         life: E.lifespan * longevity * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
         upkeep: E.basalCost * E.longevityCost * (longevity - 1) + (spines ? E.spineCost : 0) + E.toxinCost * toxin,
@@ -482,6 +497,7 @@ export class Simulation {
       },
     }
     animal.maxAge = animal[state].life
+    if (parent && mutability !== undefined) animal.energy -= E.fidelityCost * (1 - mutability)
     if (mate) {
       // Il costo di una covata copre le cellule effettive e l’involucro.
       animal.energy -= E.cellEnergy * cells.length
