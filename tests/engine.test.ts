@@ -123,7 +123,8 @@ test('Un seme riproduce le stesse nascite e mutazioni con gli stessi interventi'
   for (const c of a.creatures) {
     assert.equal(c.cells.filter((x) => x.type === 'core').length, 1)
     assert.ok(c.cells.length <= E.maxCells)
-    assert.ok(c.energy > 0 && c.energy <= 100 && c.hydration > 0 && c.hydration <= 100)
+    // Una preda morsa fino a 0 resta in vita fino al passo successivo, quando muore di fame.
+    assert.ok(c.energy >= 0 && c.energy <= 100 && c.hydration > 0 && c.hydration <= 100)
   }
   assert.equal(light((HZ * DAY) / 4), 1)
   assert.equal(light(HZ * DAY * 0.75), 0)

@@ -61,6 +61,8 @@ test('i semi attaccati al corpo viaggiano, cadono dopo un po’ e non si vedono 
   assert.ok(Math.min(...waits) >= 0.5 * E.seedClingTime * HZ - HZ, String(Math.min(...waits)))
   assert.ok(new Set(waits).size > 10, 'il tempo di viaggio varia')
   assert.ok(far > waits.length / 4, `${far} su ${waits.length}`)
+  // Un seme caduto germoglia solo quando c'è posto per una nuova alga: si aspetta il primo, entro 10 minuti.
+  for (let i = 0; i < 600 && !sim.sprouted; i++) run(1)
   assert.ok(sim.shed > 0 && sim.sprouted > 0 && sim.sprouted <= sim.shed)
   console.log(
     `semi seguiti ${waits.length}, caduti lontano ${far}; caduti ${sim.shed}, germogliati ${sim.sprouted}`,

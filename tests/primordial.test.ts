@@ -42,7 +42,9 @@ test('la vita semplice sopravvive di ciò che assorbe e acquista cellule e vista
   assert.ok(sim.creatures.length > 3 * E.primordialFounders, String(sim.creatures.length))
   assert.ok(sim.nutrients.flows.absorbed > 50 * sim.creatures.length)
   assert.ok(size() > before.size + 0.3)
-  assert.ok(eyes() > before.eyes + 0.2)
+  // Con la locomozione per forze la quota di occhi a 14 minuti, su sei semi, va da 0,51 a 0,82 (prima da 0,57
+  // a 0,88): la soglia controlla che la vista si diffonda, non quanto in fretta su un solo seme.
+  assert.ok(eyes() > before.eyes + 0.1, String(eyes()))
 })
 
 test('il salvataggio ricorda l’origine; i mondi precedenti tengono le loro regole', () => {

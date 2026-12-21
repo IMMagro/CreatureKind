@@ -8,6 +8,7 @@ import { Climate, epoch, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growBody, deform, contactImpulse, type Motion } from './soft.ts'
+import { hull, locomote, type Hull } from './locomotion.ts'
 import {
   cartesian,
   exposure,
@@ -110,6 +111,11 @@ type State = {
   signalAt: number
   pushX: number
   pushY: number
+  // Velocità del corpo nel mondo (unità/s): persiste fra un passo e l'altro. Assente nei salvataggi più vecchi.
+  vx: number
+  vy: number
+  // Forma idrodinamica e muscoli del corpo a riposo espresso (locomotion.ts), ricalcolata alla crescita.
+  hull?: Hull
   brain: Brain
   lineage: Lineage
   life: number
@@ -159,11 +165,6 @@ export function region(p: Point) {
   const n = E.regions
   return Math.floor((p.y * n) / H) * n + Math.floor((p.x * n) / W)
 }
-// Pinne in acqua, zampe sulla terra: chi è bravo in un ambiente è lento nell'altro.
-export function swim(biome: number, aquatic: number) {
-  return biome === 0 ? 0.4 + 1.4 * aquatic : biome === 1 ? 0.7 + 0.6 * aquatic : 1.1 - 0.7 * aquatic
-}
-
 // Giovani lenti e fragili, adulti al massimo, anziani sempre più lenti e deboli.
 export function vigor(fraction: number) {
   if (fraction < E.youthUntil) return E.youthVigor + ((1 - E.youthVigor) * fraction) / E.youthUntil
@@ -173,7 +174,7 @@ export function vigor(fraction: number) {
 export function stage(fraction: number) {
   return fraction < E.youthUntil ? 'Giovane' : fraction <= E.elderFrom ? 'Adulta' : 'Anziana'
 }
-function traits(cells: Cell[]) {
+function traits(cells: Cell[], aquatic: number) {
   const counts: State['counts'] = {}
   for (const { type } of cells) counts[type] = (counts[type] ?? 0) + 1
   const { range, thrust, eyes, spin } = anatomy(cells)
@@ -184,6 +185,7 @@ function traits(cells: Cell[]) {
     spin,
     guts: counts.gut ?? 0,
     surface: exposure(cells),
+    hull: hull(cells, aquatic),
     speed:
       (E.speed * Math.sqrt((thrust * 6) / cells.length) * (counts.meat && !counts.gut ? E.huntingSpeed : 1)) /
       (1 + (counts.armor ?? 0) * E.armorDrag),
@@ -565,6 +567,8 @@ export class Simulation {
         motion,
         pushX: 0,
         pushY: 0,
+        vx: 0,
+        vy: 0,
         brain: new Brain(
           count('brain'),
           this.random,
@@ -577,7 +581,7 @@ export class Simulation {
         life: E.lifespan * longevity * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
         upkeep:
           E.basalCost * E.longevityCost * (longevity - 1) + (spines ? E.spineCost : 0) + E.toxinCost * toxin,
-        ...traits(visible),
+        ...traits(visible, aquatic),
         experience: new Experience(this.map.seed ^ Math.imul(this.nextId - 1, 0x9e3779b1)),
         escaping: false,
         drinking: false,
@@ -1180,7 +1184,7 @@ export class Simulation {
       const size = Math.ceil(c.genome.length * c.growth)
       if (size !== c.cells.length) {
         growBody(c.cells, c.genome, size, c.angle, s.motion)
-        Object.assign(s, traits(c.genome.slice(0, size)))
+        Object.assign(s, traits(c.genome.slice(0, size), aquatic))
       }
     }
     c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
@@ -1199,7 +1203,15 @@ export class Simulation {
       c.reserve -= amount
       c.energy += amount
     }
-    const speed = drink || s.sleeping ? 0 : s.speed * c.vigor * (fear ? E.flightSpeed : brain.speed)
+    // Velocità desiderata, come frazione della velocità di regime nel mezzo: diventa una spinta in locomote().
+    const command = drink || s.sleeping ? 0 : c.vigor * (fear ? E.flightSpeed : brain.speed)
+    s.hull ??= hull(c.genome.slice(0, c.cells.length), aquatic)
+    const velocity = { vx: s.vx, vy: s.vy }
+    const phase = c.id * 2.39996323 + (2 * Math.PI * E.gaitHz * this.tick) / HZ
+    // La deformazione del corpo (soft.ts) disperde parte della spinta.
+    const moved = locomote(s.hull, velocity, c.angle, command * s.motion.drag, biome, phase, 1 / HZ)
+    s.vx = velocity.vx
+    s.vy = velocity.vy
     // Il freddo costa energia (meno a chi ha riserve di grasso e un corpo grande);
     // il caldo fa venire sete.
     const chill = Math.max(0, E.coldBelow - zone.temperature)
@@ -1211,7 +1223,7 @@ export class Simulation {
         s.cost +
         s.upkeep +
         (s.counts.meat && !s.guts ? E.huntMetabolism : 0) +
-        (E.movementCost * speed) / E.speed) /
+        (E.movementCost * moved.work * HZ) / E.workUnit) /
       HZ
     c.energy -= burned
     this.ledger.metabolized += burned
@@ -1239,18 +1251,21 @@ export class Simulation {
                       ? 'In caccia'
                       : s.counts.repro && c.age >= s.matureAt && c.energy >= E.mateReserve
                         ? 'In cerca di partner'
-                        : speed < 1
+                        : Math.hypot(velocity.vx, velocity.vy) < 1
                           ? 'Riposa'
                           : 'Calma'
     const before = sector(c)
     if ((this.tick + c.id) % E.thinkEvery === 0) this.separate(c, before)
     if (!fear && !s.sleeping) c.angle += (brain.turn * E.turnSpeed) / HZ
-    const step = (speed * E.terrainSpeed[biome] * swim(biome, aquatic) * s.motion.drag) / HZ
+    // Spostamento dovuto alla velocità (calcolato con la direzione prima della virata di questo passo).
+    const dx = velocity.vx / HZ,
+      dy = velocity.vy / HZ
+    const step = moved.forward
     // Spinte sbilanciate: il corpo gira da sé in proporzione a quanto avanza.
-    if (step && s.spin) c.angle += (E.torqueTurn * s.spin * step) / s.speed
+    if (step > 0 && s.spin && s.speed) c.angle += (E.torqueTurn * s.spin * step) / s.speed
     deform(c.cells, c.genome, s.motion, c.angle, step, this.tick, s.pushX, s.pushY)
-    c.x = wrap(c.x + s.pushX + step * Math.cos(c.angle), W)
-    c.y = wrap(c.y + s.pushY + step * Math.sin(c.angle), H)
+    c.x = wrap(c.x + s.pushX + dx, W)
+    c.y = wrap(c.y + s.pushY + dy, H)
     if (before !== sector(c)) {
       this.animalGrid.remove(c, before)
       this.animalGrid.add(c)
@@ -1531,7 +1546,7 @@ export class Simulation {
       if (!internal.experience) {
         internal.experience = new Experience(map.seed ^ Math.imul(animal.id, 0x9e3779b1))
         internal.drinking = internal.escaping = false
-        Object.assign(internal, traits(animal.cells))
+        Object.assign(internal, traits(animal.cells, animal.aquatic ?? 0.12))
       } else Object.setPrototypeOf(internal.experience, Experience.prototype)
       animal.longevity ??= 1
       animal.aquatic ??= 0.12
@@ -1540,6 +1555,9 @@ export class Simulation {
       animal.stage ??= 'Adulta'
       animal.maxAge ??= internal.life
       internal.upkeep ??= 0
+      // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.
+      internal.vx ??= 0
+      internal.vy ??= 0
       // Mondi salvati prima della fisica del corpo: occhi orientati e rotazione si ricavano dal corpo.
       if (!internal.eyes) {
         const { eyes, spin } = anatomy(animal.cells)
@@ -1648,6 +1666,8 @@ export class Simulation {
     animal.y = wrap(y, H)
     Brain.restore(internal.brain)
     Object.setPrototypeOf(internal.experience, Experience.prototype)
+    // Posata dal retino: parte da ferma.
+    internal.vx = internal.vy = 0
     // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce.
     const lineage =
       this.families.find((f) => f.species === animal.species && !f.pending) ??

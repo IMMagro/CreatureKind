@@ -49,8 +49,9 @@ test('I fondatori usano organi, segnali, riserve e ciclo di sonno', () => {
 
 test('Il ripristino durante la cova preserva embrioni, crescita, griglie, cervelli e generatore', () => {
   const sim = new Simulation(terrain)
-  while (sim.eggs.length < 2 && sim.tick < HZ * 600) sim.step()
-  assert.ok(sim.eggs.length >= 2)
+  // Tre uova: con la locomozione per forze capita che le prime due vengano mangiate entrambe.
+  while (sim.eggs.length < 3 && sim.tick < HZ * 600) sim.step()
+  assert.ok(sim.eggs.length >= 3)
   const egg = sim.eggs[0]
   assert.notEqual(egg.parent, egg.father)
   const share = (egg.hatch - egg.born) / HZ / (E.lifespan * E.longevityMax * (1 + E.lifespanVariation))

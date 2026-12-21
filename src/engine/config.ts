@@ -171,16 +171,62 @@ export const ecology = {
     signal: 0.04,
     repro: 0.012,
   },
-  movementCost: 0.24,
+  // Costo del movimento: energia al secondo per `workUnit` di lavoro muscolare (spinta × avanzamento,
+  // diviso il rendimento degli arti). workUnit è circa il lavoro al secondo di un fondatore acquatico
+  // che nuota a piena andatura, quindi chi nuota spende quanto prima e chi cammina di più per metro.
+  movementCost: 0.3,
+  workUnit: 2500,
   flightSpeed: 1.3,
   thirstPerSecond: 0.74,
   drinkPerSecond: 41,
   drinkBelow: 93,
   digestionSeconds: 2,
   biteRadius: 19,
+  // Velocità nominale (traits in simulation.ts): non muove più il corpo, serve a stimare chi può fuggire
+  // e a misurare la rotazione dovuta alle spinte sbilanciate. Il moto vero viene da locomotion.ts.
   speed: 23,
   turnSpeed: 2.45,
-  terrainSpeed: [0.54, 0.84, 0.92, 1],
+  // Locomozione per forze (src/engine/locomotion.ts). Biomi: 0 acqua profonda, 1 acqua bassa, 2 sabbia, 3 prato.
+  // Spinta di una cellula motoria a pieno comando nuotando e camminando (unità · massa / s²). Le zampe
+  // spingono contro il terreno, quindi molto più forte: a terra però anche la resistenza è molto più alta.
+  swimForce: 100,
+  walkForce: 193,
+  // Zampe in acqua remano male; pinne a terra strisciano soltanto.
+  legSwim: 0.35,
+  finWalk: 0.25,
+  // Rendimento dovuto al gene aquatic: in acqua a + b·aquatic, a terra a − b·aquatic.
+  swimGene: [0.6, 0.8],
+  walkGene: [1.2, 0.6],
+  // Densità della corazza rispetto alle altre cellule (pesa di più, come in soft.ts).
+  armorDensity: 1.8,
+  // Resistenza dell'acqua: (waterLinear·v + waterQuad·v²) × ampiezza frontale (o lunghezza, di fianco),
+  // moltiplicata per il bioma: il largo ha onde e correnti, l'acqua bassa è calma.
+  waterLinear: 0.3,
+  waterQuad: 0.1,
+  // waterSkin è l'attrito della pelle: conta la lunghezza del corpo, così un corpo sottile non è mai senza resistenza.
+  waterSkin: 0.3,
+  waterDrag: [0.7, 0.43, 0, 0],
+  // Chiglia: rapidità (1/s) con cui l'acqua riallinea al muso la velocità di un corpo che vira, per un corpo
+  // lungo quanto largo; scala col rapporto fra resistenza di fianco e di fronte.
+  waterKeel: 6,
+  // Quanto poggiano sul fondo le zampe in ciascun bioma (a terra tutto il corpo).
+  groundContact: [0, 0.4, 1, 1],
+  // Terreno, tutto proporzionale al peso: attrito radente (decelerazione in unità/s²), attrito viscoso (1/s)
+  // e perdite dell'andatura che crescono col quadrato della velocità (1/unità). Il quadrato fa sì che la
+  // velocità a terra cresca come la radice della spinta per unità di peso: i corpi pesanti sono lenti, non fermi.
+  groundFriction: [0, 5, 6, 5],
+  groundViscous: [0, 0.3, 0.3, 0.3],
+  groundDrag: [0, 0.053, 0.063, 0.053],
+  // A terra il corpo non scivola di lato: smorzamento laterale (1/s) e attrito radente laterale (× quello in avanti).
+  groundGrip: 25,
+  sideFriction: 3,
+  // Andatura: a terra la spinta pulsa a gaitHz passi al secondo con ampiezza gaitPulse / numero di zampe.
+  gaitHz: 2,
+  gaitPulse: 0.9,
+  // Correzione della spinta verso la velocità desiderata (1/s).
+  thrustGain: 3,
+  // Frenata di chi poggia sul terreno (1/s): puntando gli arti si ferma in pochi decimi di secondo.
+  brakeGain: 15,
   thinkEvery: 5,
   vision: 120,
   visionBonus: 10,
@@ -198,6 +244,7 @@ export const ecology = {
   climateSpeed: 100,
   climateFraction: 0.18,
   climateRadius: 190,
+  // Corazza rigida e rugosa: la resistenza dell'acqua cresce di (1 + armorDrag · placche)².
   armorDrag: 0.14,
   armorShield: 0.5,
   // Spine (solo nei mondi primordiali): chi morde si ferisce e affonda meno.
