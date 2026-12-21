@@ -3,7 +3,7 @@ import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { Soil, SOIL, SOIL_COLS } from './soil.ts'
-import { Climate, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
+import { Climate, epoch, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growthOrder, anatomy, founder, mutate, primordial, type Cell, type Kind } from './body.ts'
@@ -113,6 +113,11 @@ export type Egg = Point & {
 export type Signal = Point & { id: number; born: number; color: number; strength: number }
 function d2(a: Point, b: Point) {
   return delta(a.x - b.x, W) ** 2 + delta(a.y - b.y, H) ** 2
+}
+/** La zona energetica di un punto. */
+export function region(p: Point) {
+  const n = E.regions
+  return Math.floor((p.y * n) / H) * n + Math.floor((p.x * n) / W)
 }
 // Pinne in acqua, zampe sulla terra: chi è bravo in un ambiente è lento nell'altro.
 export function swim(biome: number, aquatic: number) {
@@ -250,6 +255,9 @@ export class Simulation {
   /** Il mondo è nato da forme semplici: i corpi piccoli mutano più in fretta. I salvataggi precedenti no. */
   primordial = false
 
+  /** Quante piante può ancora accogliere ogni zona energetica: si ricalcola una volta al secondo. */
+  private vacancy: number[] = []
+
   constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature') {
     this.map = map
     this.soil = new Soil(map)
@@ -281,11 +289,13 @@ export class Simulation {
       // Con pochi fondatori ogni stirpe ne ha comunque almeno due.
       const lineage = this.primordial ? this.families[i % this.families.length] : this.pick(this.families)
       // I fondatori acquatici nascono in acqua, quelli terrestri sulla terra.
-      let p = this.scatter(this.pick(map.shore), E.spreadFounders)
+      const near = this.primordial ? map.shore.filter((s) => region(s) === i % E.regions ** 2) : []
+      const shore = near.length ? near : map.shore
+      let p = this.scatter(this.pick(shore), E.spreadFounders)
       // Le prime forme di vita nascono tutte in acqua.
       const fits = () => (this.primordial ? map.at(p.x, p.y) <= 1 : this.suits(p, lineage.aquatic ?? 0))
       for (let tries = 0; tries < (this.primordial ? 200 : 20) && !fits(); tries++)
-        p = this.scatter(this.pick(map.shore), E.spreadFounders)
+        p = this.scatter(this.pick(shore), E.spreadFounders)
       this.spawn(
         p,
         E.founderMinEnergy + this.random() * (E.founderMaxEnergy - E.founderMinEnergy),
@@ -536,6 +546,32 @@ export class Simulation {
     this.foodGrid.add(alga)
   }
 
+  // La parte di energia di ogni zona, meno ciò che è già nelle sue creature, uova, carcasse e piante.
+  private survey() {
+    const count = E.regions ** 2
+    const used = new Array<number>(count).fill(0)
+    for (const c of this.creatures) used[region(c)] += c.energy + c.reserve + E.cellEnergy * c.genome.length
+    for (const egg of this.eggs) {
+      const c = this.young.get(egg.id)!
+      used[region(egg)] += c.energy + E.cellEnergy * c.genome.length
+    }
+    for (const r of this.remains) used[region(r)] += r.energy
+    const plants = new Array<number>(count).fill(0)
+    for (const f of this.food) plants[region(f)]++
+    this.vacancy = used.map(
+      (energy, i) =>
+        Math.min(E.maxAlgae / count, Math.floor((E.energyBudget / count - energy) / E.algaeEnergy)) - plants[i],
+    )
+  }
+  // Vero se nella zona di `p` c'è ancora posto per una pianta, che da ora lo occupa.
+  private settle(p: Point) {
+    if (!this.vacancy.length) return true
+    const i = region(p)
+    if (this.vacancy[i] <= 0) return false
+    this.vacancy[i]--
+    return true
+  }
+
   // Un seme da un cespuglio a caso; un'alga ancora giovane non ne produce.
   private seed() {
     const parent = this.pick(this.food)
@@ -552,7 +588,7 @@ export class Simulation {
       if (!this.food.length || this.random() < E.sporeChance || attempt === E.seedAttempts - 1) {
         let p = this.scatter(this.pick(this.map.shore), E.spreadAlgae)
         if (this.map.at(p.x, p.y) === 0) p = this.pick(this.map.shore)
-        if (this.weather.growth(this.weather.at(p.x, p.y)) > 0) this.addAlga(p)
+        if (this.weather.growth(this.weather.at(p.x, p.y)) > 0 && this.settle(p)) this.addAlga(p)
         return
       }
       // Semi: da un seme lasciato da un erbivoro, dalla zona fertile o da un cespuglio vicino.
@@ -564,7 +600,7 @@ export class Simulation {
       if (!p) continue
       const crowd = this.foodGrid.nearby[sector(p)][4].length
       const fertile = this.soil.at(p.x, p.y) * this.weather.growth(this.weather.at(p.x, p.y))
-      if (this.random() < fertile && crowd < E.crowding) {
+      if (this.random() < fertile && crowd < E.crowding && this.settle(p)) {
         this.addAlga(p)
         return
       }
@@ -1031,7 +1067,9 @@ export class Simulation {
     }
     if (this.tick % HZ === 0) {
       this.soil.recover(E.soilRecovery)
-      this.weather.update(this.tick, this.random, (i) => this.zoneFertility(i))
+      this.weather.update(this.tick, this.random, (i) => this.zoneFertility(i),
+        this.primordial ? epoch(this.map.seed, this.tick) : undefined)
+      if (this.primordial) this.survey()
     }
     this.growth += (E.algaePerSecond * (E.minGrowth + light(this.tick) * E.sunBonus)) / HZ
     const limit = this.capacity()
@@ -1043,6 +1081,9 @@ export class Simulation {
 
   // Le cellule sono già pagate alla nascita. La decomposizione libera
   // gradualmente spazio per la ricrescita senza creare nuova energia.
+  get worldSeed() {
+    return this.map.seed
+  }
   storedEnergy() {
     return (
       this.creatures.reduce((sum, c) => sum + c.energy + c.reserve + E.cellEnergy * c.genome.length, 0) +
@@ -1125,6 +1166,7 @@ export class Simulation {
       families: this.families,
       nextId: this.nextId,
       primordial: this.primordial,
+      vacancy: this.vacancy,
       growth: this.growth,
       destination: this.destination,
       foodOrder: this.foodGrid.ordered(),
@@ -1170,6 +1212,7 @@ export class Simulation {
     sim.refusals ??= 0
     // I mondi salvati prima dell’inizio primordiale tengono le loro regole di mutazione.
     sim.primordial ??= false
+    sim.vacancy ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
       Brain.restore(internal.brain)
       if (!internal.experience) {

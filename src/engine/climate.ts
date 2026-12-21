@@ -1,4 +1,4 @@
-import { COLS, ROWS, TILE, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
+import { COLS, ROWS, TILE, W, H, rng, wrap, delta, type Point, type Terrain } from './terrain.ts'
 import { ecology as E, HZ, DAY } from './config.ts'
 
 /** Clima per zone. Il mondo è diviso in 32 × 18 zone di 200 unità. Ogni zona ha
@@ -25,6 +25,19 @@ export function season(tick: number) {
 export function seasonName(tick: number) {
   const phase = (tick / (HZ * DAY * E.seasonDays)) % 4
   return ['Primavera', 'Estate', 'Autunno', 'Inverno'][Math.floor(phase)]
+}
+
+/** Cicli più lunghi dell'anno: scarto di temperatura (°C) e siccità (0–1, frazione di umidità che manca). */
+export type Epoch = { temperature: number; drought: number }
+export function epoch(seed: number, tick: number): Epoch {
+  const day = tick / (HZ * DAY)
+  const strength = Math.min(1, day / E.epochRamp)
+  const phase = rng(seed ^ 0x51ab7e)
+  const wave = (periods: readonly number[]) =>
+    periods.reduce((sum, period) => sum + Math.sin(2 * Math.PI * (day / period + phase())), 0) / periods.length
+  const heat = wave(E.epochHeat),
+    rain = wave(E.epochRain)
+  return { temperature: E.epochTemperature * strength * heat, drought: E.epochDrought * strength * Math.max(0, rain) }
 }
 
 export class Climate {
@@ -73,7 +86,7 @@ export class Climate {
   }
 
   /** Una volta al secondo: muove le perturbazioni e aggiorna le zone. */
-  update(tick: number, random: () => number, fertility: (i: number) => number) {
+  update(tick: number, random: () => number, fertility: (i: number) => number, long?: Epoch) {
     const time = tick / HZ
     if (this.storms.length < E.maxStorms && random() < E.stormChance) {
       const angle = random() * 2 * Math.PI
@@ -105,9 +118,9 @@ export class Climate {
       }
       // L'acqua mitiga gli sbalzi; la pioggia rinfresca.
       const mild = 1 - 0.4 * (this.damp[i] - 0.25)
-      z.temperature = this.base[i] + (yearly + daily) * mild - rain * 2
+      z.temperature = this.base[i] + (yearly + daily) * mild - rain * 2 + (long?.temperature ?? 0)
       // L'umidità sale con la pioggia e torna piano verso quella di base.
-      z.humidity += ((rain ? 1 : this.damp[i]) - z.humidity) * (rain ? 0.2 : 0.02)
+      z.humidity += ((rain ? 1 : this.damp[i] * (1 - (long?.drought ?? 0))) - z.humidity) * (rain ? 0.2 : 0.02)
       z.precipitation = rain ? (z.temperature < 0 ? 'snow' : 'rain') : 'none'
       z.ice = z.temperature < E.freezeAt
       z.fertility = fertility(i)

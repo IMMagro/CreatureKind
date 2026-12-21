@@ -12,6 +12,9 @@ export const ecology = {
   // Inizio primordiale: poche stirpi di 3 o 4 cellule, nate in acqua. Finché un corpo ha meno di
   // simpleUntil cellule tende ad aggiungerne, così gli organi si guadagnano in ore e non in giorni.
   primordialFounders: 16,
+  // Il mondo primordiale ha regions × regions zone con una propria parte di energia per le piante: chi prospera
+  // in una non affama le altre, e i fondatori sono divisi fra tutte. A separarle è solo la distanza.
+  regions: 2,
   primordialLineages: 6,
   primordialAquatic: [0.55, 0.8, 0.65],
   simpleUntil: 7,
@@ -86,6 +89,14 @@ export const ecology = {
   stormSpeed: 6,
   stormRadius: 500,
   stormSeconds: 150,
+  // Cicli lunghi (solo nei mondi primordiali): periodi caldi e freddi, siccità e anni umidi. I periodi, in giorni,
+  // non sono multipli dell'anno (24 giorni) né fra loro, quindi il clima non si ripete mai uguale.
+  // Dipendono solo da seme e tempo, mai da quante creature vivono, e crescono piano nei primi epochRamp giorni.
+  epochHeat: [65, 41],
+  epochRain: [37, 91],
+  epochTemperature: 4,
+  epochDrought: 0.6,
+  epochRamp: 48,
   // Sotto freezeAt °C l'acqua bassa ghiaccia: si cammina, non si beve.
   freezeAt: 0,
   // Freddo: sotto coldBelow °C si spende energia per scaldarsi (meno con riserve e taglia).
