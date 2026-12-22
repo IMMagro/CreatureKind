@@ -140,7 +140,8 @@ export function refill(p: Player, supply: Supply): '' | 'full' | 'credits' {
 export function visit(p: Player, now: number) {
   const h = (p.habitat ??= createHabitat(now))
   const day = today(now)
-  if (h.visited === day) return false
+  // Le date «aaaa-mm-gg» si confrontano come testo. Se l'orologio torna indietro il giorno non si ripaga.
+  if (day <= h.visited) return false
   const first = !h.visited
   h.visited = day
   if (first) return false

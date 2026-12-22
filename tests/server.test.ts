@@ -845,3 +845,17 @@ test('Mentre recupera il tempo perso il server continua a rispondere', async () 
   await server.stop()
   await rm(dir, { recursive: true })
 })
+
+test('Se l’orologio va avanti e indietro il premio di visita si riceve una volta per giorno', () => {
+  const players = new Players(':memory:')
+  const { id } = players.login('Anna') as { id: number }
+  const DAY = 24 * 3_600_000
+  const T = new Date(2026, 5, 10, 12).getTime()
+  const credits = [0, 1, 0, 1, 0, 2, 1, 2].map((day) => {
+    players.tend(id, 1, 1, T + day * DAY, { visit: true })
+    return players.state(id).credits - rules.start
+  })
+  const { visit } = rules
+  assert.deepEqual(credits, [0, visit, visit, visit, visit, 2 * visit, 2 * visit, 2 * visit])
+  players.db.close()
+})
