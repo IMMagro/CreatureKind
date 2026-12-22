@@ -903,10 +903,11 @@ export class Simulation {
   private flesh(c: Animal) {
     return this.laws < 2 ? {} : { color: c.color, ...(c.toxin && { toxin: c.toxin }) }
   }
-  private scavenge(c: Animal) {
-    for (const bucket of this.eggGrid.nearby[sector(c)])
+  // Un uovo è una preda immobile: lo si mangia solo con l'impulso ad attaccare (hunt); le carcasse sempre.
+  private scavenge(c: Animal, hunt: boolean) {
+    for (const bucket of hunt ? this.eggGrid.nearby[sector(c)] : [])
       for (const egg of bucket) {
-        if (egg.species === c.species || c.energy >= E.huntBelow || d2(c, egg) > E.meatRange ** 2) continue
+        if (egg.species === c.species || d2(c, egg) > E.meatRange ** 2) continue
         if (this.disgusted(c, egg.color)) continue
         // L'uovo vale ciò che il genitore ha investito: energia e cellule del nascituro.
         const young = this.young.get(egg.id)!
@@ -1132,12 +1133,15 @@ export class Simulation {
     if (s.escaping) brain.speed = Math.min(1, brain.speed + C.caution * (1 - personality.boldness))
 
     if (s.counts.meat && brain.eat && this.tick >= s.digestUntil) {
-      this.scavenge(c)
+      // Se attaccare lo decide il cervello (l'uscita «morso», con l'istinto della fame dei fondatori), non una
+      // soglia di energia: restano solo i limiti fisici, la forza (bite) e l'energia per pagare il morso. Uno
+      // stomaco pieno non trattiene il boccone: l'eccesso va perso (absorb).
+      const hunt = brain.outputs[4] > (1 - personality.aggression) * C.aggressionThreshold
+      this.scavenge(c, hunt)
       if (
         s.counts.mouth &&
+        hunt &&
         c.energy > E.biteCost &&
-        c.energy < E.huntBelow &&
-        brain.outputs[4] > (1 - personality.aggression) * C.aggressionThreshold &&
         this.tick >= s.biteAt &&
         this.tick >= s.digestUntil
       )

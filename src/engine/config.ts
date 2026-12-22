@@ -5,6 +5,17 @@ export function light(tick: number) {
   return Math.min(1, Math.max(0, 0.78 + 0.85 * Math.sin((2 * Math.PI * tick) / (HZ * DAY))))
 }
 
+/**
+ * Istinto del morso dei fondatori: due pesi ereditari verso l'uscita «morso» (colonna 28), che la selezione
+ * può rafforzare, spostare o perdere. Il neurone 2 è quello della sazietà (tanh(4 × energia − 3,48): negativo
+ * a stomaco vuoto, zero verso l'87%); con peso negativo la fame spinge a mordere. Il neurone 3 è tonico (satura
+ * a circa 0,96) e trattiene con un freno costante. L'uscita vale circa tanh(−0,56 − sazietà): a energia 68 è
+ * vicina a 0,08, la soglia media della personalità ((1 − aggressività) × 0,16), a 50 tutti mordono, oltre 75
+ * nessuno. Alla nascita somiglia alla vecchia soglia fissa (68), ma è graduale, cambia con l'aggressività
+ * di ciascuno ed evolve. I due neuroni esistono in ogni cervello, anche senza cellule cerebrali.
+ */
+export const biteReflex = { satiety: -1, drive: -0.58 }
+
 export const ecology = {
   founders: 500,
   lineages: 14,
@@ -306,7 +317,6 @@ export const ecology = {
   biteReach: 64,
   biteDuration: 0.45,
   biteEnergy: 18,
-  huntBelow: 68,
   biteCost: 1,
   meatMeal: 29,
   meatRange: 34,
@@ -353,13 +363,15 @@ export const ecology = {
   // insieme e non fa girare, così qualcuno passa ancora da un'acqua all'altra (con pesi asimmetrici, su 6 semi,
   // il seme 42 restava chiuso nelle sue acque impoverite e quasi si estingueva). Sono pesi ereditari: la selezione
   // li rafforza, li cambia o li perde.
+  // Nessuna soglia di fame scritta a mano decide il morso: lo decide l'uscita «morso» del cervello (vedi
+  // biteReflex). Lo stesso impulso decide se mangiare un uovo, preda immobile.
   pursuit: { 30: -1.6, 31: -1, 33: 1, 34: 1.6, 24: 0.96, 25: 0.18 },
   evade: { 35: 1, 36: 1.3, 37: 0.9, 38: -1.3, 39: -1, 24: 0.46, 25: 0.18 },
   founderNetwork: [
     { 0: -1.6, 1: -1, 3: 1, 4: 1.6, 23: 0.14, 24: 1.4, 40: 0.15, 44: -0.24, 47: -3, 48: 3 },
     { 10: -1.5, 11: -1, 13: 1, 14: 1.5, 24: 0.18, 42: 0.65 },
-    { 15: 4, 22: -3.48, 27: 1.5 },
-    { 22: 2, 25: 0.87, 26: 1, 28: 0.57, 46: 0.22 },
+    { 15: 4, 22: -3.48, 27: 1.5, 28: biteReflex.satiety },
+    { 22: 2, 25: 0.87, 26: 1, 28: biteReflex.drive, 46: 0.22 },
     { 10: -1.4, 11: -1, 13: 1, 14: 1.4, 16: 6, 22: -3.4, 24: 1.2 },
     { 10: 1.4, 11: 1, 13: -1, 14: -1.4, 16: 6, 22: -3.4, 24: -1.2 },
     { 5: 1, 6: 0.6, 8: -0.6, 9: -1, 24: 0.23 },

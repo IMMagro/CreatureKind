@@ -112,7 +112,12 @@ test('Un carnivoro di un’altra specie mangia un uovo e ne libera l’energia',
   assert.ok(hunter)
   const before = sim.storedEnergy() + sim.food.length * E.algaeEnergy
   Object.assign(hunter, { x: egg.x, y: egg.y, energy: 20 })
-  ;(sim as unknown as { scavenge(c: unknown): void }).scavenge(hunter)
+  const scavenge = (hunt: boolean) =>
+    (sim as unknown as { scavenge(c: unknown, hunt: boolean): void }).scavenge(hunter, hunt)
+  // Senza l'impulso ad attaccare, deciso dal cervello, l'uovo resta dov'è; con l'impulso lo mangia.
+  scavenge(false)
+  assert.equal(sim.eggsEaten, 0)
+  scavenge(true)
   assert.equal(sim.eggsEaten, 1)
   assert.ok(!sim.eggs.includes(egg))
   assert.ok(hunter.energy > 20)

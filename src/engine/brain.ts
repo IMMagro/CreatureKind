@@ -1,4 +1,4 @@
-import { ecology as E, cognition as C } from './config.ts'
+import { biteReflex, ecology as E, cognition as C } from './config.ts'
 import { sector, type Grid, type Point } from './grid.ts'
 import { delta, H, W, type Terrain } from './terrain.ts'
 
@@ -139,6 +139,8 @@ export class Brain {
   // Plasticità delle sinapsi nascoste → azioni. Mai copiata nei gameti.
   plastic: Float32Array
   learned = 0
+  // Il morso deciso dal cervello (biteReflex): assente nei cervelli salvati quando decideva una soglia fissa.
+  appetite = true
   turn = 0
   speed = 0
   eat = false
@@ -185,6 +187,15 @@ export class Brain {
       senses.set(brain.senses)
       brain.senses = senses
       brain.genome = g
+    }
+    if (!brain.appetite) {
+      // Prima il morso lo frenava una soglia di energia e l'istinto spingeva sempre a mordere: si aggiunge ai
+      // pesi ereditati lo scarto fra il nuovo istinto e il vecchio (0,57 sul neurone tonico, nulla sulla
+      // sazietà), così le differenze evolute restano.
+      const g = brain.genome
+      g[2 * stride + 28] += biteReflex.satiety
+      g[3 * stride + 28] += biteReflex.drive - 0.57
+      brain.appetite = true
     }
   }
   reward(value: number) {
