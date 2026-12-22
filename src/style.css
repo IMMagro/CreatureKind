@@ -18,10 +18,16 @@ body {
   overflow: hidden;
   background: #142533;
   user-select: none;
-  touch-action: none;
+  touch-action: manipulation;
+  overscroll-behavior: none;
 }
 [hidden] {
   display: none !important;
+}
+/* Qui le dita muovono il mondo; altrove ingrandiscono la pagina. */
+#world,
+#mini {
+  touch-action: none;
 }
 #world {
   image-rendering: pixelated;
@@ -341,7 +347,7 @@ aside {
   overflow: auto;
   padding: 20px;
   scrollbar-width: thin;
-  touch-action: pan-y;
+  touch-action: manipulation;
   font:
     650 15px/1.45 'Nunito Sans Variable',
     sans-serif;
