@@ -74,10 +74,46 @@
   background: #f7fff0;
   z-index: 1;
 }
-#inspect #tags span {
+#inspect #tags span,
+#inspect #states span {
   border-radius: 2px;
   padding: 4px 7px;
   font-size: 19px;
+}
+/* Stati di salute: colore dello stato, più acceso quando è grave. */
+#inspect #states {
+  margin: 2px 0 8px;
+}
+#states [data-kind='poison1'] {
+  background: #3f4a2a;
+  color: #dcec9c;
+}
+#states [data-kind='poison2'] {
+  background: #5a2f72;
+  color: #e4f59a;
+}
+#states [data-kind='bleeding'] {
+  background: #7a1f33;
+  color: #ffd3d3;
+}
+#states [data-kind='healing'],
+#states [data-kind='lame'] {
+  background: #4c3029;
+  color: #f2c3a5;
+}
+#states [data-kind='hunger1'] {
+  background: #2f4a2c;
+  color: #c9f0a4;
+}
+#states [data-kind='thirst1'],
+#states [data-kind='choking'] {
+  background: #1f4a66;
+  color: #a9f3ff;
+}
+#states [data-kind='hunger2'],
+#states [data-kind='thirst2'] {
+  background: #6d431c;
+  color: #ffdf9e;
 }
 #inspect #health {
   color: #ff9890;
@@ -180,8 +216,8 @@
 #inspect #treeCard .fate {
   font-size: 13px;
 }
-/* Le tre barre vitali stanno sotto il ritratto; su schermi stretti una accanto all'altra. */
-@media (max-width: 680px) {
+/* Le tre barre vitali stanno sotto il ritratto; su schermi stretti o bassi una accanto all'altra. */
+@media (max-width: 680px), (max-height: 550px) {
   #inspect .portrait:has(#portrait) {
     min-height: 0;
     padding: 4px 0;

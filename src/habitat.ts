@@ -1,5 +1,6 @@
 import { TERRARIUM_PACE, WORLD_PACE } from './engine/config.ts'
-import { stage, vigor, type Captured, type Egg } from './engine/simulation.ts'
+import { healthy, type Condition } from './engine/condition.ts'
+import { stage, vigor, type Captured, type Creature, type Egg } from './engine/simulation.ts'
 import { rules, today, type Captive, type Player } from './player.ts'
 
 /** La serra vive con il tempo reale, separata dal mondo: niente simulazione, solo scorte che
@@ -31,6 +32,7 @@ export const hours = {
   eat: 12, // tornare sazia
   faint: 48, // salute, quando idratazione o energia sono a zero
   heal: 48,
+  detox: 6, // il veleno scende a circa un terzo
 }
 // Un secondo di vita nel mondo dura così tanti secondi in serra.
 const SLOW = TERRARIUM_PACE / WORLD_PACE
@@ -40,6 +42,15 @@ export function createHabitat(now = 0): Habitat {
   return { water: 1, food: 1, dry: {}, updated: now, visited: '' }
 }
 const body = (guest: Captive) => (guest.source as Captured).creature
+
+function recovered(guest: Captive) {
+  const { creature, internal } = guest.source as { creature: Creature; internal?: { condition?: Condition } }
+  delete creature.wounds
+  delete creature.toxicity
+  delete creature.choking
+  creature.fitness = 1
+  if (internal?.condition) internal.condition = healthy()
+}
 
 /** Un minuto di serra. Restituisce la causa se l'ospite muore. */
 function minute(h: Habitat, guest: Captive): Cause | undefined {
@@ -60,6 +71,18 @@ function minute(h: Habitat, guest: Captive): Cause | undefined {
   c.health = starving
     ? c.health - 100 * share(hours.faint)
     : Math.min(100, Math.max(0, c.health) + 100 * share(hours.heal))
+  // Al riparo e nutrita smaltisce il veleno in qualche ora; le ferite si chiudono quando torna in salute.
+  const k = (guest.source as { internal?: { condition?: Condition } }).internal?.condition
+  delete c.choking
+  if (!starving) {
+    const left = 1 - share(hours.detox)
+    if (k) {
+      k.gut *= left
+      k.blood *= left
+    }
+    if (c.toxicity) c.toxicity = c.toxicity * left > 0.02 ? c.toxicity * left : undefined
+    if (c.health >= 100) recovered(guest)
+  }
   c.age += MINUTE / 1000 / SLOW
   if (c.health <= 0) return c.hydration <= 0 ? 'sete' : 'fame'
   if (c.age >= c.maxAge) return 'vecchiaia'
