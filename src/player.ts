@@ -69,7 +69,8 @@ export function left(p: Player, now: number) {
   return rules.daily - (p.day === today(now) ? p.used : 0)
 }
 export function wait(p: Player, now: number) {
-  return Math.max(0, p.last + rules.cooldown * 1000 - now)
+  // Una cattura «nel futuro» viene da un orologio poi corretto: non deve bloccare il retino fino a quel giorno.
+  return p.last > now ? 0 : Math.max(0, p.last + rules.cooldown * 1000 - now)
 }
 export function refusal(p: Player, kind: Kind, population: number, now: number): Refusal {
   if (p.terrarium.length >= rules.capacity) return 'full'
@@ -87,7 +88,7 @@ export function keep(p: Player, captive: Captive, population: number, now: numbe
   if (population > rules.endangered) p.used++
   p.last = now
   // La serra riparte da adesso con le scorte che aveva.
-  p.habitat = { ...(p.habitat ?? createHabitat()), updated: now, lost: undefined }
+  p.habitat = { ...(p.habitat ?? createHabitat()), updated: now, back: undefined, lost: undefined }
   p.terrarium.push(captive)
 }
 /** Scheda dell'ospite: i dati visti prima della cattura più quelli restituiti dal motore. */

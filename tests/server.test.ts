@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
 import { HZ } from '../src/engine/config.ts'
-import { Simulation } from '../src/engine/simulation.ts'
+import { Simulation, type Captured } from '../src/engine/simulation.ts'
 import { Terrain, W } from '../src/engine/terrain.ts'
 import { Decoder, Encoder } from '../src/delta.ts'
 import { rules } from '../src/player.ts'
@@ -336,6 +336,24 @@ test('La serra sul server: riempire le ciotole, morte in assenza e genealogia do
   assert.ok(node.died !== undefined && !node.caught)
   assert.equal(server.host.chronicle.journal.filter((e) => e.text.includes('Nella serra di Anna')).length, 1)
   await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Liberata allo stremo e morta prima del censimento, risulta morta e non ancora catturata', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const host = await WorldHost.open(join(dir, 'w.bin'), 42)
+  const { sim, chronicle } = host
+  const { id, x, y } = sim.creatures[0]
+  const taken = host.perform({ take: id, kind: 'creature', text: '' }) as Captured
+  assert.ok(chronicle.lineage.get(id)!.caught)
+  taken.creature.health = 0
+  assert.ok(host.perform({ put: { ...taken, kind: 'creature' }, x, y, text: '' }))
+  do sim.step()
+  while (sim.tick % HZ)
+  assert.ok(!sim.creatures.some((c) => c.id === id))
+  chronicle.census()
+  const node = chronicle.lineage.get(id)!
+  assert.ok(node.died !== undefined && !node.caught)
   await rm(dir, { recursive: true })
 })
 

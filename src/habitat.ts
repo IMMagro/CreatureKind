@@ -13,6 +13,8 @@ export type Habitat = {
   dry: Partial<Record<Supply, number>>
   // Istante (ms) fino a cui è calcolato lo stato.
   updated: number
+  // Di quanto (ms) l'orologio è tornato indietro: se poi si corregge, quel salto non è un'assenza.
+  back?: number
   // Ultimo giorno in cui è stato dato il premio di visita.
   visited: string
   // Ultimo ospite morto in serra, finché non ne arriva un altro.
@@ -67,10 +69,21 @@ function minute(h: Habitat, guest: Captive): Cause | undefined {
 export function live(p: Player, now: number): (Captive & { cause: Cause }) | undefined {
   const h = (p.habitat ??= createHabitat(now))
   const guest = p.terrarium[0]
-  // Senza ospite, con un uovo sospeso o con l'orologio tornato indietro non succede nulla.
-  if (!guest || guest.kind === 'egg' || !guest.source || now < h.updated) {
+  // Senza ospite o con un uovo sospeso non succede nulla.
+  if (!guest || guest.kind === 'egg' || !guest.source) {
+    h.updated = now
+    delete h.back
+    return
+  }
+  // Orologio tornato indietro: si riparte da lì, ma il ritorno all'ora giusta non si conta come tempo passato.
+  if (now < h.updated) {
+    h.back = (h.back ?? 0) + h.updated - now
     h.updated = now
     return
+  }
+  if (h.back && now - h.updated >= h.back) {
+    h.updated += h.back
+    delete h.back
   }
   while (now - h.updated >= MINUTE) {
     h.updated += MINUTE

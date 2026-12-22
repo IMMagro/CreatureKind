@@ -281,6 +281,7 @@ export class Market {
     const habitat = {
       ...(this.players.state(buyer).habitat ?? createHabitat()),
       updated: now,
+      back: undefined,
       lost: undefined,
     }
     this.db.prepare('update players set habitat = ? where id = ?').run(JSON.stringify(habitat), buyer)
