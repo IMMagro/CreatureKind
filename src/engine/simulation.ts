@@ -1152,7 +1152,12 @@ export class Simulation {
           c.angle,
           s.sight,
           this.map,
-          s.guts ? this.foodGrid : [this.remainsGrid, this.eggGrid],
+          // Ciascuno sente ciò che sa digerire: chi ha stomaco e carne, tutto.
+          !s.guts
+            ? [this.remainsGrid, this.eggGrid]
+            : s.counts.meat
+              ? [this.foodGrid, this.remainsGrid, this.eggGrid]
+              : this.foodGrid,
           this.animalGrid,
           input,
           (id) => mind.recognizes(id),
