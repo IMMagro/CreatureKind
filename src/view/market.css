@@ -66,7 +66,7 @@ dialog.market {
   overflow-y: hidden;
   scrollbar-width: none;
   overscroll-behavior: contain;
-  touch-action: pan-x;
+  touch-action: manipulation;
   cursor: grab;
 }
 #mk-lane:active {
