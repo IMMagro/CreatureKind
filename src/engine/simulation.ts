@@ -1753,6 +1753,43 @@ export class Simulation {
     c.cells = []
     s.motion = growBody(c.cells, c.genome, size, c.angle)
   }
+  // Porta al formato attuale una creatura salvata, sia con il mondo sia come ospite del terrario.
+  private static upgrade(animal: Creature, internal: State, seed: number) {
+    Simulation.restoreBody(animal, internal)
+    Brain.restore(internal.brain)
+    if (!internal.experience) {
+      internal.experience = new Experience(seed ^ Math.imul(animal.id, 0x9e3779b1))
+      internal.drinking = internal.escaping = false
+      Object.assign(internal, traits(animal.cells, animal.aquatic ?? 0.12))
+    } else Object.setPrototypeOf(internal.experience, Experience.prototype)
+    animal.longevity ??= 1
+    animal.aquatic ??= 0.12
+    animal.hybrid ??= !!internal.hybrid
+    animal.vigor ??= 1
+    animal.stage ??= 'Adulta'
+    animal.maxAge ??= internal.life
+    internal.upkeep ??= 0
+    // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.
+    internal.vx ??= 0
+    internal.vy ??= 0
+    // Mondi salvati prima della rotazione per momenti: riparte senza girare, e la forma si ricalcola.
+    internal.omega ??= 0
+    if (internal.hull && internal.hull.inertia === undefined) delete internal.hull
+    delete (internal as { spin?: number }).spin
+    // Mondi salvati con la vecchia repulsione a distanza: lo spostamento salvato non serve più.
+    const pushed = internal as { pushX?: number; pushY?: number }
+    delete pushed.pushX
+    delete pushed.pushY
+    internal.impactX ??= 0
+    internal.impactY ??= 0
+    // Mondi salvati prima della fisica del corpo: occhi orientati e rotazione si ricavano dal corpo.
+    if (!internal.eyes) internal.eyes = anatomy(animal.cells).eyes
+    // I mondi salvati prima portavano un solo seme, segnato anche sulla creatura.
+    const old = internal as { seedAt?: number }
+    if (old.seedAt) internal.seeds = [old.seedAt]
+    delete old.seedAt
+    delete (animal as { carryingSeed?: boolean }).carryingSeed
+  }
   static restore(map: Terrain, data: SavedWorld) {
     if (data.pace && data.pace !== pace) applyPace(data.pace)
     const sim = new Simulation(map, 'empty')
@@ -1796,40 +1833,7 @@ export class Simulation {
     } else if (sim.laws >= 3) sim.nutrients.fill(E.nutrientInitial)
     sim.vacancy ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
-      Simulation.restoreBody(animal, internal)
-      Brain.restore(internal.brain)
-      if (!internal.experience) {
-        internal.experience = new Experience(map.seed ^ Math.imul(animal.id, 0x9e3779b1))
-        internal.drinking = internal.escaping = false
-        Object.assign(internal, traits(animal.cells, animal.aquatic ?? 0.12))
-      } else Object.setPrototypeOf(internal.experience, Experience.prototype)
-      animal.longevity ??= 1
-      animal.aquatic ??= 0.12
-      animal.hybrid ??= !!internal.hybrid
-      animal.vigor ??= 1
-      animal.stage ??= 'Adulta'
-      animal.maxAge ??= internal.life
-      internal.upkeep ??= 0
-      // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.
-      internal.vx ??= 0
-      internal.vy ??= 0
-      // Mondi salvati prima della rotazione per momenti: riparte senza girare, e la forma si ricalcola.
-      internal.omega ??= 0
-      if (internal.hull && internal.hull.inertia === undefined) delete internal.hull
-      delete (internal as { spin?: number }).spin
-      // Mondi salvati con la vecchia repulsione a distanza: lo spostamento salvato non serve più.
-      const pushed = internal as { pushX?: number; pushY?: number }
-      delete pushed.pushX
-      delete pushed.pushY
-      internal.impactX ??= 0
-      internal.impactY ??= 0
-      // Mondi salvati prima della fisica del corpo: occhi orientati e rotazione si ricavano dal corpo.
-      if (!internal.eyes) internal.eyes = anatomy(animal.cells).eyes
-      // I mondi salvati prima portavano un solo seme, segnato anche sulla creatura.
-      const old = internal as { seedAt?: number }
-      if (old.seedAt) internal.seeds = [old.seedAt]
-      delete old.seedAt
-      delete (animal as { carryingSeed?: boolean }).carryingSeed
+      Simulation.upgrade(animal, internal, map.seed)
       animal[state] = internal
       return animal
     }
@@ -1922,11 +1926,9 @@ export class Simulation {
     const taken = this.creatures.some((c) => c.id === animal.id) || this.young.has(animal.id)
     if (taken || animal.id >= this.nextId) animal.id = taken ? this.nextId++ : animal.id
     this.nextId = Math.max(this.nextId, animal.id + 1)
-    Simulation.restoreBody(animal, internal)
+    Simulation.upgrade(animal, internal, this.map.seed)
     animal.x = wrap(x, W)
     animal.y = wrap(y, H)
-    Brain.restore(internal.brain)
-    Object.setPrototypeOf(internal.experience, Experience.prototype)
     // Posata dal retino: parte da ferma.
     internal.vx = internal.vy = internal.omega = 0
     // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce.
