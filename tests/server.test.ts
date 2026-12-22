@@ -14,6 +14,7 @@ import { freed } from '../src/habitat.ts'
 import { WorldHost } from '../server/world.ts'
 import { inside, frame } from '../server/view.ts'
 import { serve, start } from '../server/main.ts'
+import { Births, household, limitsFrom } from '../server/limits.ts'
 import { allowed, local, shelve } from '../server/renew.ts'
 import { clampView } from '../server/view.ts'
 import { Players } from '../server/players.ts'
@@ -133,8 +134,8 @@ test('Un giocatore collegato riceve solo ciò che vede e la visione d’insieme'
 })
 
 // Un giocatore finto: invia messaggi e aspetta la prima risposta che soddisfa una condizione.
-async function player(port: number) {
-  const socket = new WebSocket(`ws://localhost:${port}/world`)
+async function player(port: number, headers = {}) {
+  const socket = new WebSocket(`ws://localhost:${port}/world`, { headers })
   const inbox: Record<string, any>[] = []
   socket.on('message', (raw) => inbox.push(JSON.parse(String(raw))))
   await new Promise((resolve) => socket.on('open', resolve))
@@ -764,6 +765,42 @@ test('Chi non legge o non risponde viene scollegato, e i collegamenti hanno un t
   assert.equal(one.socket.readyState, WebSocket.OPEN)
   still.socket.terminate()
   one.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Un naturalista nuovo per collegamento, e pochi all’ora dallo stesso indirizzo', async () => {
+  assert.equal(household('::ffff:192.168.1.20'), '192.168.1.20')
+  assert.equal(household('2001:db8:1:2:aaaa::1'), household('2001:db8:1:2:3:4:5:6'))
+  assert.notEqual(household('2001:db8:1:2::1'), household('2001:db8:1:3::1'))
+  assert.equal(household('2001:db8::1'), '2001:db8:0:0')
+  assert.equal(household('::1'), '0:0:0:0')
+  const births = new Births(2)
+  births.add('casa', 0)
+  births.add('casa', 1000)
+  assert.ok(births.full('casa', 3_599_999) && !births.full('altra', 3_599_999))
+  assert.ok(!births.full('casa', 3_600_000))
+  assert.deepEqual(limitsFrom({ CK_ACCOUNT_ORA: '50' }), { accounts: 50 })
+  for (const wrong of [undefined, '', '0', '-1', 'x', '1.5'])
+    assert.deepEqual(limitsFrom({ CK_ACCOUNT_ORA: wrong }), {})
+
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42, undefined, undefined, undefined, { accounts: 2 })
+  const refused = async (p: Awaited<ReturnType<typeof player>>, name: string, why: RegExp) =>
+    assert.match((await p.ask({ login: { name } }, (m) => m.notice)).notice, why)
+  const anna = await player(server.port)
+  const { token } = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
+  await refused(anna, 'Anna 2', /già creato/)
+  // Rientrare non conta, e un'intestazione inventata non cambia l'indirizzo.
+  assert.equal((await anna.ask({ login: { token } }, (m) => m.login)).login.name, 'Anna')
+  const bruno = await player(server.port)
+  assert.match((await bruno.ask({ login: { name: 'Anna' } }, result('login'))).result.reason, /già preso/)
+  assert.ok((await bruno.ask({ login: { name: 'Bruno' } }, (m) => m.login)).login.id)
+  const carla = await player(server.port, { 'x-forwarded-for': '203.0.113.9' })
+  await refused(carla, 'Carla', /Troppi/)
+  assert.equal((await carla.ask({ login: { token } }, (m) => m.login)).login.name, 'Anna')
+  assert.equal((server.players.db.prepare('select count(*) as n from players').get() as { n: number }).n, 2)
+  for (const p of [anna, bruno, carla]) p.socket.close()
   await server.stop()
   await rm(dir, { recursive: true })
 })

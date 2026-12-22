@@ -23,7 +23,7 @@ import { WorldHost, type Move } from './world.ts'
 import { adminFrom, allowed, local, shelve, type Admin } from './renew.ts'
 import { activity, clampView, frame, inside, overview, totals, type Rect } from './view.ts'
 import { Players, type Account } from './players.ts'
-import { limits, type Limits } from './limits.ts'
+import { Births, household, limits, limitsFrom, type Limits } from './limits.ts'
 import { Market } from './market.ts'
 import type { Deal } from '../src/market.ts'
 
@@ -55,6 +55,7 @@ export async function start(
   custom: Partial<Limits> = {},
 ) {
   const most = { ...limits, ...custom }
+  const births = new Births(most.accounts)
   const host = await WorldHost.open(file, seed)
   const players = new Players(database)
   const market = new Market(players)
@@ -69,6 +70,9 @@ export async function start(
     socket: WebSocket
     // Collegato dal computer del server: con --locale può far ripartire il mondo senza chiave.
     local: boolean
+    address: string
+    // Ha già creato un naturalista: uno solo per collegamento.
+    created?: boolean
     // Ha risposto all'ultimo controllo.
     alive: boolean
     view?: Rect
@@ -187,8 +191,21 @@ export async function start(
       send(c, { tree: { root: m.tree, nodes: family(find, m.tree, 3) } })
     }
     if (m.login) {
-      const result = players.login(String(m.login.name ?? ''), m.login.token)
+      const { name, token } = m.login
+      let limit = ''
+      const result = players.login(String(name ?? ''), token, () => {
+        if (c.created) limit = 'Hai già creato un naturalista: ricarica la pagina per crearne un altro.'
+        else if (births.full(c.address))
+          limit = 'Troppi naturalisti nuovi da questo indirizzo: riprova tra un’ora.'
+        return limit
+      })
+      // Un avviso e non un rifiuto: al rifiuto il gioco risponde riprovando subito con un altro nome.
+      if (limit) return send(c, { notice: limit })
       if ('error' in result) return reply(c, 'login', false, result.error)
+      if (result.token !== String(token)) {
+        c.created = true
+        births.add(c.address)
+      }
       c.player = result
       send(c, { login: result, encyclopedia: encyclopedia() })
       wallet(c)
@@ -374,6 +391,7 @@ export async function start(
         !request.headers['x-forwarded-for'] &&
         !request.headers.forwarded &&
         local(request.socket.remoteAddress, request.headers.origin),
+      address: household(request.socket.remoteAddress),
       alive: true,
       focus: 0,
       encoder: new Encoder(),
@@ -576,7 +594,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [port, file, seed] = args.filter((a) => !a.startsWith('--'))
   // Nuovo mondo: CK_ADMIN_TOKEN=chiave per chiunque la conosca, --locale (o CK_LOCALE=1) per lo sviluppo.
   const admin = adminFrom(process.env, args)
-  const server = await serve(Number(port ?? 8787), file ?? 'data/world.bin', Number(seed ?? 42), admin)
+  const server = await serve(Number(port ?? 8787), file ?? 'data/world.bin', Number(seed ?? 42), admin, limitsFrom(process.env))
   const { port: used, host } = server.current
   console.log(`Mondo condiviso su ws://localhost:${used}/world (tick ${host.sim.tick})`)
   const how = admin.token
