@@ -1,7 +1,9 @@
 import type { Storm, Zone } from '../engine/climate.ts'
 import { HZ } from '../engine/config.ts'
-import { H, W, wrap, type Point, type Terrain } from '../engine/terrain.ts'
+import { H, W, delta, wrap, type Point, type Terrain } from '../engine/terrain.ts'
 import type { Draw } from './cells.ts'
+import { skyTint } from './light.ts'
+import { calm } from './motion.ts'
 
 export type { Zone }
 export type Plant = Point & { stage: 'seed' | 'sprout' | 'bush' }
@@ -15,13 +17,45 @@ export function zoneAt(env: Environment, p: Point): Zone {
 
 type Camera = { screen(p: Point): Point; z: number; scale: number }
 
-// Nubi disposte in banchi attorno al centro della perturbazione, in frazioni
-// del suo raggio. Stessa posizione relativa anche se un altro temporale finisce.
-const bank = [
-  [-0.5, -0.5, 0.75], [0.26, -0.56, 1], [0.64, -0.24, 0.5],
-  [-0.71, 0.04, 0.52], [-0.12, -0.08, 1], [0.38, 0.15, 0.61],
-  [-0.39, 0.43, 0.81], [0.15, 0.62, 0.57], [0.6, 0.47, 0.4],
-]
+// Numero ripetibile fra 0 e 1 da due interi: niente stato, niente sfarfallio.
+function chance(a: number, b: number) {
+  let n = Math.imul(a ^ 0x5bd1e995, 0x9e3779b1) ^ Math.imul(b + 0x3c6ef372, 0x85ebca6b)
+  n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d)
+  n = Math.imul(n ^ (n >>> 12), 0x297a2d39)
+  return ((n ^ (n >>> 15)) >>> 0) / 4294967296
+}
+
+// Un banco per perturbazione: masse grandi al centro, sfilacci al bordo, in ordine da nord a sud.
+// Raggio e scadenza non cambiano mai, quindi fanno da impronta e il banco resta lo stesso.
+type Puff = Point & { shape: number; phase: number; tone: number }
+const banks = new Map<number, Puff[]>()
+function bank(storm: Storm) {
+  const key = storm.until * 1000 + Math.round(storm.radius)
+  let puffs = banks.get(key)
+  if (!puffs) {
+    if (banks.size > 32) banks.clear()
+    const count = Math.max(6, Math.round(storm.radius ** 2 / 15000))
+    const turn = chance(key, 0) * 6.28
+    puffs = Array.from({ length: count }, (_, i) => {
+      const reach = Math.sqrt((i + 0.4) / count)
+      const angle = turn + i * 2.39996 + chance(key, i + 9) * 0.5
+      const shape = (reach < 0.62 ? 0 : reach < 0.85 ? 2 : 4) + (chance(key, i + 99) < 0.5 ? 0 : 1)
+      return {
+        x: Math.cos(angle) * reach * storm.radius * 0.92,
+        y: Math.sin(angle) * reach * storm.radius * 0.82,
+        shape,
+        phase: chance(key, i + 199) * 6.28,
+        // Il cuore carico di pioggia e il lato in ombra sono più scuri dei bordi.
+        tone: Math.min(1, Math.round((0.72 + 0.28 * reach - 0.1 * reach * Math.cos(angle - 0.9)) * 8) / 8),
+      }
+    }).sort((a, b) => a.y - b.y)
+    banks.set(key, puffs)
+  }
+  return puffs
+}
+
+const shade = (color: number, k: number) =>
+  (((color >> 16) * k) << 16) | ((((color >> 8) & 255) * k) << 8) | ((color & 255) * (0.3 + 0.7 * k))
 
 function drawStorms(
   draw: Draw,
@@ -30,31 +64,163 @@ function drawStorms(
   seconds: number,
   width: number,
   height: number,
+  shadow: boolean,
 ) {
+  const { z, scale } = cam
+  // Da vicino le nubi si diradano: restano l'ombra e la pioggia, le creature sono sempre scoperte.
+  const alpha = shadow ? (z < 2 ? 0.27 : 0.15) : z < 1 ? 0.9 : z < 2 ? 0.84 : z < 3 ? 0.08 : 0
+  if (!alpha) return
+  const unit = z < 1 ? 2 : 1
+  const size = Math.max(1, Math.round(z * unit))
+  const tint = shadow ? 0xffffff : skyTint(seconds * HZ).clouds
+  const marginX = 115 * size
+  const marginY = 80 * size
   const pos = { x: 0, y: 0 }
   // Il motore avanza le perturbazioni una volta al secondo.
   const fraction = seconds % 1
-  const worldWidth = W * cam.scale
-  const worldHeight = H * cam.scale
+  const churn = calm() ? 0 : 14
+  const worldWidth = W * scale
+  const worldHeight = H * scale
   for (const storm of storms) {
     const fade = Math.min(1, (storm.until / HZ - seconds) / 4)
     if (fade <= 0) continue
-    for (const [dx, dy, factor] of bank) {
-      pos.x = storm.x + storm.vx * fraction + dx * storm.radius
-      pos.y = storm.y + storm.vy * fraction + dy * storm.radius
+    for (const puff of bank(storm)) {
+      pos.x = storm.x + storm.vx * fraction + puff.x + Math.sin(seconds * 0.09 + puff.phase) * churn
+      pos.y = storm.y + storm.vy * fraction + puff.y + Math.cos(seconds * 0.07 + puff.phase) * churn * 0.6
+      if (shadow) {
+        pos.x += 60
+        pos.y += 50
+      } else pos.y -= 70
       const center = cam.screen(pos)
-      const size = Math.max(1, Math.round((factor * storm.radius * cam.scale) / 130))
       // Ripeti solo le sagome che attraversano la cucitura a zoom panoramico.
-      const left = Math.ceil((-34 * size - center.x) / worldWidth)
-      const top = Math.ceil((-18 * size - center.y) / worldHeight)
-      for (let x = center.x + left * worldWidth; x < width + 30 * size; x += worldWidth) {
-        for (let y = center.y + top * worldHeight; y < height + 14 * size; y += worldHeight) {
-          draw('stormCloud', x + size * 3, y + size * 4, size, 0x182849, 0.32 * fade)
-          draw('stormCloud', x, y, size, 0xffffff, 0.88 * fade)
-        }
-      }
+      const left = Math.ceil((-marginX - center.x) / worldWidth)
+      const top = Math.ceil((-marginY - center.y) / worldHeight)
+      const key = (shadow ? 'shade' : 'cloud') + puff.shape + '_' + unit
+      for (let x = center.x + left * worldWidth; x < width + marginX; x += worldWidth)
+        for (let y = center.y + top * worldHeight; y < height + marginY; y += worldHeight)
+          draw(key, x, y, size, shadow ? tint : shade(tint, puff.tone), alpha * fade)
     }
   }
+}
+
+type Drop = { x: number; y: number; phase: number; pick: number; snow: boolean; slant: number }
+
+// Gocce e fiocchi delle zone inquadrate. Ogni ciclo cambia punto di caduta: niente file che si ripetono.
+// Da 0 a FALL cadono (drawSky), poi toccano terra (drawEnvironment).
+const FALL = 0.6
+function eachDrop(
+  env: Environment,
+  cam: Camera,
+  seconds: number,
+  width: number,
+  height: number,
+  storms: readonly Storm[],
+  visit: (drop: Drop) => void,
+) {
+  const { cols, rows, zones } = env
+  const origin = cam.screen({ x: 0, y: 0 })
+  const zoneW = (W * cam.scale) / cols
+  const zoneH = (H * cam.scale) / rows
+  const cell = zoneW * zoneH
+  const count = Math.max(
+    3,
+    Math.min(260, Math.round(cell / (cam.z < 1 ? 420 : cam.z < 2 ? 1100 : 1250 + 420 * cam.z))),
+  )
+  const time = calm() ? 0 : seconds
+  const drop: Drop = { x: 0, y: 0, phase: 0, pick: 0, snow: false, slant: 0 }
+  for (let j = Math.floor(-origin.y / zoneH) - 1; j * zoneH + origin.y < height + zoneH; j++)
+    for (let i = Math.floor(-origin.x / zoneW) - 1; i * zoneW + origin.x < width + zoneW; i++) {
+      const index = wrap(j, rows) * cols + wrap(i, cols)
+      const zone = zones[index]
+      if (zone.precipitation === 'none') continue
+      drop.snow = zone.precipitation === 'snow'
+      drop.slant = 0
+      let nearest = Infinity
+      for (const s of storms) {
+        const dx = delta(((index % cols) + 0.5) * (W / cols) - s.x, W)
+        const dy = delta((Math.floor(index / cols) + 0.5) * (H / rows) - s.y, H)
+        const d = Math.hypot(dx, dy) / s.radius
+        if (d >= nearest) continue
+        nearest = d
+        drop.slant = Math.round((s.vx / (Math.hypot(s.vx, s.vy) || 1)) * 2)
+      }
+      const rate = drop.snow ? 0.3 : 1.7
+      for (let k = 0; k < count; k++) {
+        const id = index * 311 + k
+        const clock = time * rate * (0.8 + 0.4 * chance(id, 1)) + chance(id, 2)
+        const cycle = Math.floor(clock)
+        drop.phase = clock - cycle
+        drop.pick = chance(id, 3)
+        // Un po' oltre la zona: il margine della pioggia sfuma invece di disegnare quadrati.
+        drop.x = origin.x + (i - 0.3 + 1.6 * chance(id, cycle * 2 + 11)) * zoneW
+        drop.y = origin.y + (j - 0.3 + 1.6 * chance(id, cycle * 2 + 12)) * zoneH
+        if (drop.x > -60 && drop.y > -20 && drop.x < width + 60 && drop.y < height + 120) visit(drop)
+      }
+    }
+}
+
+// Temperatura sfumata fra i centri delle zone vicine.
+function warmth(env: Environment, p: Point) {
+  const gx = (p.x * env.cols) / W - 0.5
+  const gy = (p.y * env.rows) / H - 0.5
+  const i = Math.floor(gx)
+  const j = Math.floor(gy)
+  const at = (x: number, y: number) => env.zones[wrap(y, env.rows) * env.cols + wrap(x, env.cols)].temperature
+  const u = gx - i
+  const v = gy - j
+  return (
+    (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+  )
+}
+
+// Brina dove si gela: chiazze ancorate al mondo che compaiono una alla volta con il freddo.
+function drawFrost(
+  draw: Draw,
+  env: Environment,
+  cam: Camera,
+  map: Terrain,
+  width: number,
+  height: number,
+  tint: number,
+) {
+  if (!env.zones.some((zone) => zone.temperature < 2)) return
+  const { z, scale } = cam
+  const step = z < 1 ? 200 : 100
+  const unit = Math.max(1, Math.round(z < 1 ? 2 * z : z))
+  const size = step * scale
+  const origin = cam.screen({ x: 0, y: 0 })
+  const p = { x: 0, y: 0 }
+  const patch = (name: string, half: number, id: number) => {
+    const cold = -warmth(env, p) + (chance(id, 5) - 0.5) * 3
+    if (cold <= 0) return true
+    const reach = (half * unit) / scale
+    if (map.at(p.x, p.y) < 2 || !onTile(map, p, reach * 0.62, reach * 0.5, false)) return false
+    const level = Math.min(2, Math.floor(cold / 2))
+    draw(
+      name + Math.floor(chance(id, 6) * 3) + level,
+      origin.x + p.x * scale,
+      origin.y + p.y * scale,
+      unit,
+      tint,
+      Math.min(0.82, 0.3 + cold * 0.35),
+    )
+    return true
+  }
+  for (let j = Math.floor(-origin.y / size) - 1; j * size + origin.y < height + size; j++)
+    for (let i = Math.floor(-origin.x / size) - 1; i * size + origin.x < width + size; i++) {
+      const id = wrap(j, H / step) * (W / step) + wrap(i, W / step)
+      const cx = (i + 0.15 + chance(id, 1) * 0.7) * step
+      const cy = (j + 0.15 + chance(id, 2) * 0.7) * step
+      p.x = cx
+      p.y = cy
+      if (patch('frost', 36, id)) continue
+      // Troppo vicino all'acqua per una chiazza grande: provane di piccole.
+      for (let k = 0; k < 3; k++) {
+        p.x = cx + (chance(id, 20 + k) - 0.5) * step * 1.1
+        p.y = cy + (chance(id, 30 + k) - 0.5) * step * 1.1
+        patch('rime', 12, id * 4 + k)
+      }
+    }
 }
 
 function onTile(map: Terrain, p: Point, rx: number, ry: number, ice: boolean) {
@@ -90,8 +256,7 @@ export function drawEnvironment(
   const endX = Math.ceil((width - origin.x) / size) + 1
   const endY = Math.ceil((height - origin.y) / size) + 1
   const point = { x: 0, y: 0 }
-  const small = Math.min(3, Math.max(1, Math.round(z * 0.48)))
-  const large = Math.min(3, Math.max(1, Math.round(z * 0.68)))
+  const tint = skyTint(seconds * HZ).surface
   for (let j = firstY; j < endY; j++) {
     for (let i = firstX; i < endX; i++) {
       const id = wrap(i, W / step) + wrap(j, H / step) * (W / step)
@@ -109,36 +274,32 @@ export function drawEnvironment(
         const unit = Math.max(1, Math.round((slab ? 0.8 : 0.65) * z))
         const rx = ((slab ? 6 : 4) * unit) / scale
         if (onTile(map, point, rx, rx * 0.6, true)) {
-          draw(slab ? 'floe' : 'iceShard', x, y, unit, 0xffffff, 0.93)
+          draw(slab ? 'floe' : 'iceShard', x, y, unit, tint, 0.93)
         }
       } else if (zone.fertility < 0.4 && u > 0.58 + zone.fertility && map.at(point.x, point.y) >= 2) {
         const unit = Math.max(1, Math.round((0.55 + 0.4 * v) * z))
         if (onTile(map, point, (9 * unit) / scale, (5 * unit) / scale, false)) {
-          draw('drySoil', x, y, unit, 0xffffff, 0.92 - zone.fertility)
+          draw('drySoil', x, y, unit, tint, 0.92 - zone.fertility)
         }
-      }
-      if (zone.precipitation === 'none') continue
-      const snow = zone.precipitation === 'snow'
-      const base = point.x
-      // Più gocce per cella, sfasate, così la pioggia si legge anche da vicino.
-      for (let k = 0; k < (snow ? 1 : 2); k++) {
-        const w = (((hash >>> (4 + k * 5)) & 255) / 256 + k * 0.31) % 1
-        const phase = (seconds * (snow ? 0.46 : 2.2) + v + w) % 1
-        const drift = snow ? Math.sin(seconds * 2 + hash + k) * 0.1 : (0.5 - phase) * 0.27
-        point.x = base + (w - 0.5) * step * 0.9 + drift * step
-        point.y = (j + phase) * step
-        if (zoneAt(env, point).precipitation !== zone.precipitation) continue
-        const px = origin.x + point.x * scale
-        const py = origin.y + point.y * scale
-        if (px < -10 || py < -10 || px > width + 10 || py > height + 10) continue
-        const key = snow
-          ? (v + w) % 1 < 0.14 ? 'snowStar' : 'snowDot'
-          : phase > 0.86 ? 'splash' : 'rainDrop'
-        const alpha = Math.min(1, phase * 7, (1 - phase) * 7) * (snow ? 0.95 : 0.8)
-        draw(key, px, py, k % 2 ? small : large, 0xffffff, alpha)
       }
     }
   }
+  drawFrost(draw, env, cam, map, width, height, tint)
+  drawStorms(draw, storms, cam, seconds, width, height, true)
+  // Impatti: cerchi che si allargano sull'acqua, schizzi e fiocchi che si posano a terra.
+  const mark = Math.max(1, Math.round(z))
+  eachDrop(env, cam, seconds, width, height, storms, (drop) => {
+    const u = (drop.phase - FALL) / (1 - FALL)
+    if (u < 0) return
+    point.x = (drop.x - origin.x) / scale
+    point.y = (drop.y - origin.y) / scale
+    const wet = map.at(point.x, point.y) < 2
+    if (drop.snow) {
+      if (!wet) draw('pixel', drop.x, drop.y, mark, 0xf2fbff, 0.8 * (1 - u))
+    } else if (wet && z >= 1)
+      draw('ring' + Math.floor(u * 3), drop.x, drop.y, mark, 0xffffff, 0.75 * (1 - u * 0.7))
+    else if (u < 0.35 && z >= 1) draw('splash', drop.x, drop.y, mark, 0xffffff, 0.6)
+  })
   for (const plant of env.plants) {
     if (z < 1 && plant.stage !== 'bush') continue
     const { x, y } = cam.screen(plant)
@@ -149,15 +310,46 @@ export function drawEnvironment(
   }
 }
 
-// Tutto ciò che sta sopra le creature: nubi e, in seguito, precipitazioni.
+// Tutto ciò che sta sopra le creature: nubi e precipitazioni.
 export function drawSky(
   draw: Draw,
-  _env: Environment,
+  env: Environment,
   cam: Camera,
   seconds: number,
   width: number,
   height: number,
   storms: readonly Storm[] = [],
 ) {
-  if (storms.length) drawStorms(draw, storms, cam, seconds, width, height)
+  drawStorms(draw, storms, cam, seconds, width, height, false)
+  const { z } = cam
+  // Un pixel per casella: con il buffer ridotto i tratti più fini si spezzerebbero.
+  const fine = Math.max(1, Math.round(z))
+  const fall = z < 1 ? 24 : z < 2 ? 50 : 90
+  const time = calm() ? 0 : seconds
+  eachDrop(env, cam, seconds, width, height, storms, ({ x, y, phase, pick, snow, slant }) => {
+    if (phase >= FALL) return
+    const left = 1 - phase / FALL
+    const alpha = Math.min(1, (1 - left) * 6)
+    if (snow) {
+      const sway = Math.sin(time * 1.6 + pick * 40) * 5
+      // Tre misure: polvere lontana e tenue, fiocchi e, ogni tanto, una crocetta vicina all'occhio.
+      const star = pick > 0.8 && z >= 1 && z < 6
+      draw(
+        star ? 'snowStar' : 'pixel',
+        x + (sway - slant * 16) * left,
+        y - fall * 0.7 * left,
+        fine,
+        0xffffff,
+        alpha * (pick < 0.4 ? 0.5 : 0.95),
+      )
+    } else
+      draw(
+        (z < 4 ? 'rainDrop' : 'rainNear') + slant,
+        x - (slant * left * fall) / 3.5,
+        y - left * fall,
+        fine,
+        0xffffff,
+        alpha * 0.75,
+      )
+  })
 }
