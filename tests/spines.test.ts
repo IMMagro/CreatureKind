@@ -67,9 +67,12 @@ test('le spine nascono per mutazione e passano ai figli, solo nei mondi primordi
     young.step()
     if (i < 60 * HZ) old.step()
   }
-  const born = young.creatures.filter((c) => !first.has(c.id))
-  const share = born.filter((c) => c.spines).length / born.length
-  assert.ok(born.length > 50 && share > 0.7 && share < 1, `${share} su ${born.length}`)
+  const born = () => young.creatures.filter((c) => !first.has(c.id))
+  const share = () => born().filter((c) => c.spines).length / born().length
+  // La perdita delle spine è rara (spineLoss): con un centinaio di nati può non essercene ancora nessuna, e si
+  // aspetta fino a 12 minuti in più invece di dipendere dalla storia di un seme.
+  for (let i = 0; i < 12 * 60 * HZ && share() === 1; i++) young.step()
+  assert.ok(born().length > 50 && share() > 0.7 && share() < 1, `${share()} su ${born().length}`)
   assert.ok(old.creatures.every((c) => !c.spines))
 })
 

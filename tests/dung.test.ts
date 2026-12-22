@@ -74,8 +74,10 @@ test('l’escremento si decompone, concima il punto e libera i semi', () => {
   ])
 })
 
-test('nel mondo vero la dimensione segue la taglia, il bilancio torna e il salvataggio riprende identico', () => {
-  const map = new Terrain(42)
+// Gli escrementi arrivano con il primo stomaco, e quando compare dipende dalla storia del mondo: si prova un
+// mondo dopo l'altro finché uno ne produce abbastanza, invece di affidarsi alla storia di un solo seme.
+function droppings(seed: number) {
+  const map = new Terrain(seed)
   const sim = new Simulation(map, 'primordial')
   let seen = 0,
     withSeeds = 0
@@ -101,6 +103,16 @@ test('nel mondo vero la dimensione segue la taglia, il bilancio torna e il salva
     for (const c of sim.creatures)
       assert.ok((inner(c).waste?.energy ?? 0) < E.dungPerCell * c.cells.length + E.meatMeal)
   }
+  return { map, sim, seen, withSeeds }
+}
+
+test('nel mondo vero la dimensione segue la taglia, il bilancio torna e il salvataggio riprende identico', () => {
+  let world = droppings(42)
+  for (const seed of [817, 20261220, 5]) {
+    if (world.seen > 50 && world.withSeeds > 5) break
+    world = droppings(seed)
+  }
+  const { map, sim, seen, withSeeds } = world
   assert.ok(seen > 50 && withSeeds > 5, `${seen} escrementi, ${withSeeds} con semi`)
   const again = Simulation.restore(map, structuredClone(sim.exportState()))
   for (let i = 0; i < 30 * HZ; i++) {

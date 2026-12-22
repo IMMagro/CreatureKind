@@ -303,12 +303,8 @@ export const ecology = {
   biteReach: 64,
   biteDuration: 0.45,
   biteEnergy: 18,
-  mixedPlantEfficiency: 0.46,
-  mixedMeatEfficiency: 0.3,
-  mixedBiteEfficiency: 0.1,
   huntBelow: 68,
   biteCost: 1,
-  huntMetabolism: 0.17,
   meatMeal: 29,
   meatRange: 34,
   reserveCapacity: 22,
@@ -413,8 +409,6 @@ const slowKeys = [
 ] as const
 // La conferma di una specie (speciesConfirmSeconds) resta in tempo reale: è già
 // una frazione di vita, e rallentarla lascerebbe poche specie sovraffollate.
-// La fatica della caccia (huntMetabolism) resta in tempo reale come il movimento:
-// se rallentasse, i predatori vivrebbero di rendita e dilagherebbero.
 const rateKeys = [
   'algaePerSecond',
   'basalCost',

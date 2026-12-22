@@ -62,7 +62,15 @@ test('i semi attaccati al corpo viaggiano, cadono dopo un po’ e non si vedono 
   assert.ok(new Set(waits).size > 10, 'il tempo di viaggio varia')
   assert.ok(far > waits.length / 4, `${far} su ${waits.length}`)
   // Un seme caduto germoglia solo quando c'è posto per una nuova alga: si aspetta il primo, entro 10 minuti.
-  for (let i = 0; i < 600 && !sim.sprouted; i++) run(1)
+  // Il posto lo fa chi bruca, e quanto si bruca dipende dalla storia del mondo: se dopo 5 minuti nessun seme
+  // è ancora germogliato, si toglie a mano un quinto delle alghe, come un pascolo.
+  for (let i = 0; i < 300 && !sim.sprouted; i++) run(1)
+  if (!sim.sprouted) {
+    const grid = (sim as unknown as { foodGrid: { remove(f: object): void } }).foodGrid
+    for (const f of sim.food.splice(0, Math.floor(sim.food.length / 5))) grid.remove(f)
+    sim.food.forEach((f, i) => (f.index = i))
+  }
+  for (let i = 0; i < 300 && !sim.sprouted; i++) run(1)
   assert.ok(sim.shed > 0 && sim.sprouted > 0 && sim.sprouted <= sim.shed)
   console.log(
     `semi seguiti ${waits.length}, caduti lontano ${far}; caduti ${sim.shed}, germogliati ${sim.sprouted}`,

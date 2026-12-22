@@ -181,6 +181,12 @@ export function vigor(fraction: number) {
 export function stage(fraction: number) {
   return fraction < E.youthUntil ? 'Giovane' : fraction <= E.elderFrom ? 'Adulta' : 'Anziana'
 }
+// Quota del pasto che si digerisce: lo stomaco scompone i vegetali, la carne le proteine, e un intestino misto
+// ha per ciascun cibo solo la parte di tessuto adatta. Il resto passa negli escrementi (absorb).
+function digests(s: { guts: number; counts: Partial<Record<string, number>> }, plant: boolean) {
+  const meat = s.counts.meat ?? 0
+  return s.guts + meat ? (plant ? s.guts : meat) / (s.guts + meat) : 1
+}
 function traits(cells: Cell[], aquatic: number) {
   const counts: State['counts'] = {}
   for (const { type } of cells) counts[type] = (counts[type] ?? 0) + 1
@@ -821,7 +827,7 @@ export class Simulation {
           last.index = f.index
           this.food[f.index] = last
         }
-        this.absorb(c, E.algaeEnergy, c[state].counts.meat ? E.mixedPlantEfficiency : 1, true)
+        this.absorb(c, E.algaeEnergy, digests(c[state], true), true)
         c[state].digestUntil = this.tick + (E.digestionSeconds * HZ) / c[state].guts
         this.soil.change(f.x, f.y, -E.grazeDepletion)
         if (this.ripe(f) && this.random() < E.seedSurvival) {
@@ -910,7 +916,7 @@ export class Simulation {
           this.remains.push(r)
           this.remainsGrid.add(r)
         }
-        this.absorb(c, amount, c[state].guts ? E.mixedMeatEfficiency : 1)
+        this.absorb(c, amount, digests(c[state], false))
         this.suffer(c, young, amount)
         c[state].digestUntil = this.tick + E.digestionSeconds * HZ
         return
@@ -923,7 +929,7 @@ export class Simulation {
         // Riduci anche la massa di riferimento per evitare che ricompaia al tick successivo.
         r.initial *= 1 - amount / r.energy
         r.energy -= amount
-        this.absorb(c, amount, c[state].guts ? E.mixedMeatEfficiency : 1)
+        this.absorb(c, amount, digests(c[state], false))
         if (r.color !== undefined) this.suffer(c, { toxin: r.toxin, color: r.color }, amount)
         c[state].digestUntil = this.tick + E.digestionSeconds * HZ
         return
@@ -954,7 +960,7 @@ export class Simulation {
         prey.energy -= meal
         c.energy -= E.biteCost
         this.ledger.wasted.bite += E.biteCost
-        this.absorb(c, meal, s.guts ? E.mixedBiteEfficiency : 1)
+        this.absorb(c, meal, digests(s, false))
         this.bites++
         s.biteAt = this.tick + E.biteInterval * HZ
         c.biting = true
@@ -1321,7 +1327,6 @@ export class Simulation {
       ((E.coldCost * chill) / insulation +
         s.cost +
         s.upkeep +
-        (s.counts.meat && !s.guts ? E.huntMetabolism : 0) +
         (E.movementCost * moved.work * HZ) / E.workUnit) /
       HZ
     c.energy -= burned
