@@ -175,6 +175,91 @@ type State = {
 const state = Symbol('metabolism')
 type Animal = Creature & { [state]: State }
 
+// Tutte le creature hanno gli stessi campi nello stesso ordine, anche quelli facoltativi (undefined) e anche dopo
+// un caricamento: V8 le tratta così come una sola forma e ogni lettura resta veloce. Per lo stesso motivo un campo
+// facoltativo si toglie assegnando undefined, mai con delete. Un campo nuovo dimenticato qui è un errore di tipo.
+type Uniform<T> = { [K in keyof Required<T>]: T[K] }
+function uniform(c: Creature, s: State): Animal {
+  const internal: Uniform<State> = {
+    motion: s.motion,
+    experience: s.experience,
+    escaping: s.escaping,
+    drinking: s.drinking,
+    sleeping: s.sleeping,
+    hybrid: s.hybrid,
+    counts: s.counts,
+    biteAt: s.biteAt,
+    signalAt: s.signalAt,
+    impactX: s.impactX,
+    impactY: s.impactY,
+    vx: s.vx,
+    vy: s.vy,
+    omega: s.omega,
+    flee: s.flee,
+    hull: s.hull,
+    biome: s.biome,
+    brain: s.brain,
+    lineage: s.lineage,
+    life: s.life,
+    upkeep: s.upkeep,
+    surface: s.surface,
+    cost: s.cost,
+    sight: s.sight,
+    eyes: s.eyes,
+    guts: s.guts,
+    matureAt: s.matureAt,
+    digestUntil: s.digestUntil,
+    fleeUntil: s.fleeUntil,
+    seeds: s.seeds,
+    waste: s.waste,
+    under: s.under,
+    condition: s.condition,
+  }
+  const body: Uniform<Creature> & { [state]: State } = {
+    x: c.x,
+    y: c.y,
+    power: c.power,
+    armed: c.armed,
+    id: c.id,
+    species: c.species,
+    color: c.color,
+    cells: c.cells,
+    genome: c.genome,
+    growth: c.growth,
+    father: c.father,
+    health: c.health,
+    fatigue: c.fatigue,
+    pain: c.pain,
+    fear: c.fear,
+    reserve: c.reserve,
+    biting: c.biting,
+    origin: c.origin,
+    parent: c.parent,
+    generation: c.generation,
+    energy: c.energy,
+    hydration: c.hydration,
+    angle: c.angle,
+    age: c.age,
+    longevity: c.longevity,
+    hybrid: c.hybrid,
+    aquatic: c.aquatic,
+    stage: c.stage,
+    vigor: c.vigor,
+    maxAge: c.maxAge,
+    mood: c.mood,
+    spines: c.spines,
+    toxin: c.toxin,
+    venom: c.venom,
+    mutability: c.mutability,
+    fitness: c.fitness,
+    toxicity: c.toxicity,
+    wounds: c.wounds,
+    choking: c.choking,
+    [state]: internal,
+  }
+  return body
+}
+
 export type Egg = Point & {
   id: number
   born: number
@@ -585,7 +670,7 @@ export class Simulation {
     const angle = this.random() * 2 * Math.PI
     const pose: Cell[] = []
     const motion = growBody(pose, cells, visible.length, angle)
-    const animal: Animal = {
+    const born: Animal = {
       ...position,
       power: 0,
       armed: false,
@@ -663,6 +748,7 @@ export class Simulation {
         condition: healthy(),
       },
     }
+    const animal = uniform(born, born[state])
     animal.maxAge = animal[state].life
     if (parent && mutability !== undefined) {
       const fidelity = E.fidelityCost * (1 - mutability)
@@ -1447,7 +1533,7 @@ export class Simulation {
         s.cost +
         s.upkeep +
         (E.movementCost * moved.work * HZ) / E.workUnit) /
-      HZ
+        HZ
     c.energy -= burned
     this.ledger.metabolized += burned
     if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
@@ -1836,8 +1922,7 @@ export class Simulation {
       if (old.seedAt) internal.seeds = [old.seedAt]
       delete old.seedAt
       delete (animal as { carryingSeed?: boolean }).carryingSeed
-      animal[state] = internal
-      return animal
+      return uniform(animal, internal)
     }
     sim.creatures = creatures.map(unpack)
     // La forza è salvata con la creatura: ricalcolarla ora la cambierebbe rispetto al
@@ -1924,24 +2009,24 @@ export class Simulation {
       body.energy + body.reserve + (internal.waste?.energy ?? 0) + E.cellEnergy * body.genome.length
     if (this.creatures.length + this.eggs.length >= E.safetyLimit || this.capacity(energy) < this.food.length)
       return false
-    const animal = structuredClone(body) as Animal
-    const taken = this.creatures.some((c) => c.id === animal.id) || this.young.has(animal.id)
-    if (taken || animal.id >= this.nextId) animal.id = taken ? this.nextId++ : animal.id
-    this.nextId = Math.max(this.nextId, animal.id + 1)
-    Simulation.restoreBody(animal, internal)
-    animal.x = wrap(x, W)
-    animal.y = wrap(y, H)
+    const copy: Creature = structuredClone(body)
+    const taken = this.creatures.some((c) => c.id === copy.id) || this.young.has(copy.id)
+    if (taken || copy.id >= this.nextId) copy.id = taken ? this.nextId++ : copy.id
+    this.nextId = Math.max(this.nextId, copy.id + 1)
+    Simulation.restoreBody(copy, internal)
+    copy.x = wrap(x, W)
+    copy.y = wrap(y, H)
     Brain.restore(internal.brain)
     Object.setPrototypeOf(internal.experience, Experience.prototype)
     // Posata dal retino: parte da ferma.
     internal.vx = internal.vy = internal.omega = 0
     // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce.
     const lineage =
-      this.families.find((f) => f.species === animal.species && !f.pending) ??
-      this.families.find((f) => f.species === animal.species)
+      this.families.find((f) => f.species === copy.species && !f.pending) ??
+      this.families.find((f) => f.species === copy.species)
     if (lineage) internal.lineage = lineage
     else this.families.push(internal.lineage)
-    animal[state] = internal
+    const animal = uniform(copy, internal)
     if (captive.kind === 'egg' || captive.egg) {
       // L'attesa già fatta prima della raccolta resta valida: mancano solo i tick rimasti.
       const total = captive.egg ? captive.egg.hatch - captive.egg.born : 0

@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { HZ } from '../src/engine/config.ts'
-import { discover } from '../src/catalog.ts'
+import { discover, News } from '../src/catalog.ts'
 import { Encoder } from '../src/delta.ts'
 import { family } from '../src/lineage.ts'
 import { freed, refusal as denied, type Supply } from '../src/habitat.ts'
@@ -72,6 +72,7 @@ export async function start(
     // Ciò che questo giocatore ha già ricevuto.
     encoder: Encoder
     species: Encoder
+    news: News
     shown: { creatures: Set<number>; eggs: Set<number> }
     // Secchio dei messaggi: si riempie di RATE gettoni al secondo, fino a BURST.
     bucket: { tokens: number; at: number }
@@ -137,7 +138,7 @@ export async function start(
     })
   }
   const catalog = (c: Client) =>
-    send(c, { catalog: c.species.encode({ species: [...chronicle.catalog.species.values()] }) })
+    send(c, { catalog: c.species.encode({ species: c.news.pick(chronicle.catalog) }, true) })
   // Gli scopritori sono nel database: il catalogo del mondo potrebbe essere più vecchio dopo un arresto brusco.
   const credit = () => {
     for (const e of players.encyclopedia()) discover(chronicle.catalog, e.name, e.tick, e.discoverer)
@@ -340,6 +341,7 @@ export async function start(
       focus: 0,
       encoder: new Encoder(),
       species: new Encoder(),
+      news: new News(),
       shown: { creatures: new Set(), eggs: new Set() },
       bucket: { tokens: BURST, at: Date.now() },
     }

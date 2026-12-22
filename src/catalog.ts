@@ -78,6 +78,33 @@ export function updateCatalog(catalog: Catalog, creatures: readonly Specimen[], 
   }
 }
 
+/** Sceglie le specie da mandare a chi ha già ricevuto le altre. Il catalogo cresce per tutta la vita del mondo,
+ * ma una specie estinta non cambia più finché non ricompare: basta averla mandata una volta dopo la scomparsa. */
+export class News {
+  private settled = new Map<string, number | undefined>()
+
+  pick(catalog: Catalog) {
+    const fresh: Entry[] = []
+    for (const e of catalog.species.values()) {
+      const gone = !e.population
+      if (gone && this.settled.has(e.name) && this.settled.get(e.name) === e.extinct) continue
+      if (gone) this.settled.set(e.name, e.extinct)
+      fresh.push(e)
+    }
+    return fresh
+  }
+}
+
+/** Il catalogo intero, con le specie arrivate al posto di quelle vecchie e nello stesso ordine. */
+export function merge(
+  known: Catalog | undefined,
+  { species, tick }: { species: Entry[]; tick: number },
+): Catalog {
+  const all = new Map(known?.species)
+  for (const e of species) all.set(e.name, e)
+  return { species: all, tick }
+}
+
 export function discover(catalog: Catalog, species: string, tick: number, observer = 'Naturalista locale') {
   const e = catalog.species.get(species)
   if (!e || e.discoverer || !e.population) return false
