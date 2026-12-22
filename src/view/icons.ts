@@ -242,6 +242,23 @@ wbdddddgddddddbs
 wyyyyyygyyyyyyys
 suuuuuuuuuuuuuus
  ss          ss`,
+  market: `
+ kkkkkkkkkkkkkk
+krrwwrrwwrrwwrrk
+krrwwrrwwrrwwrrk
+rrrwwrrwwrrwwrrr
+rrrwwrrwwrrwwrrr
+hhhllhhllhhllhhh
+ hh ll hh ll hh
+ uo          ou
+ uo  gg  ww  ou
+ uo gmmg wwl ou
+ uo ggge wll ou
+yyyyyyyyyyyyyyyy
+oooooooooooooooo
+ uouuouuouuouuo
+ uouuouuouuouuo
+ uuuuuuuuuuuuuu`,
   coin: `
    ooooo
   oyyyyyo
