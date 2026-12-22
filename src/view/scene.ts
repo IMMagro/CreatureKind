@@ -419,8 +419,8 @@ export class Scene {
     if (this.env && this.map)
       drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms, live)
     this.traces.draw(this.draw, cam, tick, w, h)
-    drawDroppings(this.draw, this.current.droppings ?? [], cam, w, h)
-    drawRemains(this.draw, this.current.remains, cam, w, h)
+    drawDroppings(this.draw, this.current.droppings ?? [], cam, w, h, plantTint)
+    drawRemains(this.draw, this.current.remains, cam, w, h, plantTint)
     if (this.map) drawPlants(this.draw, food, cam, this.map, tick, w, h, plantTint)
     this.eggHits.length = 0
     this.marker.hidden = true

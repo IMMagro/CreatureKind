@@ -29,8 +29,8 @@ test('Le tinte cambiano senza scatti, anche a mezzanotte e fra gli anni', () => 
       const b = rgb(next[key])
       assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 9))
     }
-    // Le piante restano più chiare del suolo, e di notte il suolo è più scuro che di giorno.
-    assert.ok(rgb(now.plants).every((v, i) => v >= rgb(now.ground)[i]))
+    // Le piante non sono mai più luminose del suolo, e di notte il suolo è più scuro che di giorno.
+    assert.ok(rgb(now.plants).every((v, i) => v <= rgb(now.ground)[i]))
     if (light(tick) === 0) assert.ok(rgb(now.ground)[0] < 150)
   }
 })
