@@ -123,6 +123,12 @@ export function look(
 // Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
 // verso le uscite, poi 10 segnali visivi, 7 di memoria e 2 della pelle per compatibilità.
 const actions = ['turn', 'speed', 'eat', 'divide', 'bite', 'signal'] as const
+/** Le uscite che possono aver causato un evento: solo queste imparano da ciò che ne segue (reward). */
+export const causes = {
+  moving: [0, 1],
+  eating: [0, 1, 2],
+  biting: [0, 1, 2, 4],
+} as const
 const legacyStride = 24 + actions.length
 const SENSES = 42
 const stride = legacyStride + SENSES - 23
@@ -198,10 +204,10 @@ export class Brain {
       brain.appetite = true
     }
   }
-  reward(value: number) {
+  reward(value: number, cause: readonly number[]) {
     this.learned++
     for (let n = 0; n < this.memory.length; n++)
-      for (let k = 0; k < actions.length; k++) {
+      for (const k of cause) {
         const index = n * actions.length + k
         const change = C.learningRate * value * this.memory[n] * this.outputs[k]
         this.plastic[index] = Math.max(

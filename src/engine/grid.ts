@@ -24,6 +24,20 @@ export class Grid<T extends Point> {
     return adjacent
   })
 
+  /** I 16 settori attorno ai 9 adiacenti: con quelli si vede ogni punto entro 300 unità. */
+  beyond(p: Point) {
+    const i = sector(p),
+      far: T[][] = []
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) {
+        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) continue
+        const x = ((i % nx) + dx + nx) % nx
+        const y = (Math.floor(i / nx) + dy + ny) % ny
+        far.push(this.buckets[y * nx + x])
+      }
+    return far
+  }
+
   // L'ordine interno decide quale preda vicina viene incontrata per prima.
   ordered() {
     return this.buckets.flat()

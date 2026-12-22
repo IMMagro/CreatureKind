@@ -209,6 +209,24 @@ export function place(c: Point) {
 
 /** Unità del mondo per unità del corpo: una cellula di raggio 0,5 è larga 15 unità del mondo. */
 export const BODY_SCALE = 15
+type Pose = { cells: readonly Cell[]; angle: number; growth: number }
+/** Vero se le membrane di due corpi si toccano, con la stessa geometria di contactImpulse (soft.ts) ma senza
+ * effetti. (dx, dy) va dal nucleo di `b` a quello di `a`, in unità del mondo. */
+export function touching(a: Pose, b: Pose, dx: number, dy: number) {
+  const ca = Math.cos(a.angle) * a.growth,
+    sa = Math.sin(a.angle) * a.growth,
+    cb = Math.cos(b.angle) * b.growth,
+    sb = Math.sin(b.angle) * b.growth
+  for (const p of a.cells) {
+    const x = ca * p.x - sa * p.y + dx / BODY_SCALE,
+      y = sa * p.x + ca * p.y + dy / BODY_SCALE
+    for (const q of b.cells) {
+      const reach = (radius(p) * a.growth + radius(q) * b.growth) * 1.45
+      if ((x - cb * q.x + sb * q.y) ** 2 + (y - sb * q.x - cb * q.y) ** 2 < reach * reach) return true
+    }
+  }
+  return false
+}
 /** Massa di una cellula: proporzionale all'area del disco, la corazza è `armorDensity` volte più densa. */
 export const cellMass = (c: Cell) => (2 * radius(c)) ** 2 * (c.type === 'armor' ? E.armorDensity : 1)
 /**
