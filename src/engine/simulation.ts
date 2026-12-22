@@ -1931,8 +1931,12 @@ export class Simulation {
     animal.y = wrap(y, H)
     // Posata dal retino: parte da ferma.
     internal.vx = internal.vy = internal.omega = 0
-    // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce.
+    // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce. Una varietà in attesa ha
+    // il nome della specie madre: si riconosce dal corpo.
     const lineage =
+      this.families.find(
+        (f) => f.species === animal.species && distance(f.cells, internal.lineage.cells) === 0,
+      ) ??
       this.families.find((f) => f.species === animal.species && !f.pending) ??
       this.families.find((f) => f.species === animal.species)
     if (lineage) internal.lineage = lineage
