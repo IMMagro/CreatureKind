@@ -410,6 +410,8 @@ export function drawShadow(
   })
 }
 
+const multiply = (a: number, b: number) =>
+  [16, 8, 0].reduce((n, s) => (n << 8) + Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255), 0)
 const hash = (p: Point) => (Math.imul(Math.floor(p.x), 73856093) ^ Math.imul(Math.floor(p.y), 19349663)) >>> 0
 
 export function drawDroppings(
@@ -418,6 +420,7 @@ export function drawDroppings(
   cam: Camera,
   w: number,
   h: number,
+  sky = 0xffffff,
 ) {
   const { z } = cam
   // Da lontano sarebbero solo rumore.
@@ -429,12 +432,19 @@ export function drawDroppings(
     if (left <= 0) continue
     const size = d.initial < 8 ? 0 : d.initial < 20 ? 1 : 2
     const alpha = 0.9 * Math.min(1, 3 * left)
-    draw((d.plant >= 0.5 ? 'dungPlant' : 'dungMeat') + size + (left < 0.5 ? 1 : 0), x, y, z, 0xffffff, alpha)
-    if (d.seeds > 0) draw('seeds' + size + (d.seeds > 1 ? 1 : 0), x, y, z, 0xffffff, alpha)
+    draw((d.plant >= 0.5 ? 'dungPlant' : 'dungMeat') + size + (left < 0.5 ? 1 : 0), x, y, z, sky, alpha)
+    if (d.seeds > 0) draw('seeds' + size + (d.seeds > 1 ? 1 : 0), x, y, z, sky, alpha)
   }
 }
 
-export function drawRemains(draw: Draw, remains: Snapshot['remains'], cam: Camera, w: number, h: number) {
+export function drawRemains(
+  draw: Draw,
+  remains: Snapshot['remains'],
+  cam: Camera,
+  w: number,
+  h: number,
+  sky = 0xffffff,
+) {
   const { z } = cam
   for (const r of remains) {
     const { x, y } = cam.screen(r)
@@ -444,13 +454,13 @@ export function drawRemains(draw: Draw, remains: Snapshot['remains'], cam: Camer
     const fade = Math.min(1, r.energy / r.initial)
     const color = r.color ?? 0xc98d7a
     if (z < 1.6) {
-      draw('pixel', x, y, z < 0.8 ? 1 : 2, blend(color, 0x2b2730, 0.45), 0.35 + 0.5 * fade)
+      draw('pixel', x, y, z < 0.8 ? 1 : 2, multiply(blend(color, 0x2b2730, 0.45), sky), 0.35 + 0.5 * fade)
       continue
     }
     const size = r.initial < 25 ? 0 : r.initial < 60 ? 1 : 2
     const stage = Math.min(decay - 1, Math.floor((1 - fade) * decay))
     // Il colore smorza a gradini con lo stadio: poche tinte per specie.
-    const tint = blend(color, 0x8a8078, 0.12 + 0.16 * stage)
+    const tint = multiply(blend(color, 0x8a8078, 0.12 + 0.16 * stage), sky)
     // Nell'ultimo stadio svanisce del tutto prima di sparire.
     const alpha = stage < decay - 1 ? 1 - 0.06 * stage : 0.25 + 2.2 * fade
     draw(`carcass${size}${hash(r) % 2}${stage}`, x, y, z / 2.5, tint, alpha)

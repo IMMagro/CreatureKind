@@ -48,7 +48,9 @@ export function skyTint(tick: number) {
   const veil = meadow.map((v, i) => (alpha ? (v * (ground[i] / 255 - 1 + alpha)) / alpha : 0))
   return {
     ground: pack(ground),
-    plants: pack(blend(white, ground, 0.45)),
+    // Le piante hanno colori più accesi del prato: al buio si scuriscono quanto lui, e un filo di più nel verde,
+    // altrimenti sembrano accese.
+    plants: pack(ground.map((v, i) => v * (1 - [0.3, 0.22, 0.16][i] * alpha))),
     // A gradini: il ripiego canvas conserva una copia di ogni sprite per ogni tinta.
     surface: pack(blend(white, ground, 0.72).map((v) => Math.min(255, Math.round(v / 17) * 17))),
     clouds: pack(blend(white, ground, 0.8).map((v) => Math.min(255, Math.round(v / 17) * 17))),

@@ -1,3 +1,5 @@
+import { blend } from './gel.ts'
+import { bites, plantArt, variants, type Flora } from './flora.ts'
 import { paint } from './icons.ts'
 import { HZ, ecology } from '../engine/config.ts'
 import type { Point, Terrain } from '../engine/terrain.ts'
@@ -66,13 +68,14 @@ type Camera = { screen(p: Point): Point; z: number }
 // Le piante crescono: seme, germoglio, cespuglio. Da lontano restano puntini.
 export function drawPlants(
   draw: Draw,
-  food: readonly (Point & { born?: number })[],
+  food: readonly (Point & { born?: number; lineage?: number; grazed?: number })[],
   cam: Camera,
   map: Terrain,
   tick: number,
   w: number,
   h: number,
   tint: number,
+  flora?: ReadonlyMap<number, Flora>,
 ) {
   const { z } = cam
   const sprout = ecology.sproutSeconds * HZ,
@@ -85,11 +88,21 @@ export function drawPlants(
     const biome = Math.max(0, map.at(a.x, a.y) - 1)
     // Dimensione e varietà dipendono dal punto, così la pianta non lampeggia.
     const hash = (Math.imul(Math.floor(a.x), 73856093) ^ Math.imul(Math.floor(a.y), 19349663)) >>> 0
+    // Con la tabella delle stirpi l'aspetto nasce dai loro tratti; senza, restano i disegni per bioma.
+    const traits = a.lineage === undefined ? undefined : flora?.get(a.lineage)
     if (!near) {
-      draw('pixel', x, y, z < 0.4 ? 1 : 2, dots[biome][hash & 1], 0.92)
+      const dot = traits ? dim(blend(traits.color, 0xf6ff9a, 0.25), tint) : dots[biome][hash & 1]
+      draw('pixel', x, y, z < 0.4 ? 1 : 2, dot, 0.92)
       continue
     }
-    const age = a.born === undefined ? bush : tick - a.born
+    const age = (a.born === undefined ? bush : tick - a.born) * (traits?.grow ?? 1)
+    if (traits && age >= sprout) {
+      const unit = Math.max(1, Math.round(z * 0.62))
+      const bite = Math.min(bites - 1, Math.floor((a.grazed ?? 0) * bites))
+      const picture = plantArt(traits, age < bush ? 1 : 2, hash % variants, bite)
+      draw('flora', x, y - 7 * unit, unit, tint, 1, 0, picture)
+      continue
+    }
     const stage = age < sprout ? 0 : age < bush ? 1 : 2 + (hash % 3)
     const size = Math.max(1, Math.round(z * (hash % 4 === 0 ? 0.88 : 0.58)))
     draw(vegetation[biome][stage], x, y - size, size, tint)
