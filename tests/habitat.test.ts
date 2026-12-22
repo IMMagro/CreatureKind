@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/engine/simulation.ts'
 import { Terrain } from '../src/engine/terrain.ts'
-import { captive, createPlayer, keep, rules, type Captive } from '../src/player.ts'
+import { captive, createPlayer, keep, rules, wait, type Captive } from '../src/player.ts'
 import { forecast, freed, hours, live, refill, visit } from '../src/habitat.ts'
 import { Players } from '../server/players.ts'
 
@@ -97,6 +97,33 @@ test('premio di visita una volta al giorno, non al primo ingresso', () => {
   assert.equal(visit(p, NOON + 24 * HOUR), true)
   assert.equal(visit(p, NOON + 25 * HOUR), false)
   assert.equal(p.credits, rules.start + rules.visit)
+})
+
+test('un orologio che torna indietro e poi si corregge non fa passare giorni in serra', () => {
+  const { p, creature } = owner()
+  live(p, NOON + HOUR)
+  assert.equal(live(p, NOON - 3650 * 24 * HOUR), undefined)
+  // Un’ora vissuta con la data sbagliata conta, il salto di dieci anni no.
+  live(p, NOON - 3650 * 24 * HOUR + HOUR)
+  assert.equal(live(p, NOON + 3 * HOUR), undefined)
+  assert.ok(Math.abs(p.habitat!.water - (1 - 3 / hours.bowl)) < 1e-3, String(p.habitat!.water))
+  // Le assenze vere, dopo, contano per intero.
+  assert.equal(live(p, NOON + 80 * HOUR), undefined)
+  assert.equal(p.habitat!.water, 0)
+  assert.ok(creature.hydration < 100)
+  // Se era avanti e viene corretto, la serra continua a vivere e non resta ferma.
+  const ahead = owner()
+  live(ahead.p, NOON + 48 * HOUR)
+  live(ahead.p, NOON)
+  live(ahead.p, NOON + 24 * HOUR)
+  assert.equal(ahead.p.habitat!.water, 0)
+})
+
+test('una cattura con l’orologio avanti non blocca il retino quando si corregge', () => {
+  const { p } = owner()
+  assert.ok(wait(p, NOON + 1000) > 0)
+  p.last = NOON + 365 * 24 * HOUR
+  assert.equal(wait(p, NOON), 0)
 })
 
 test('un uovo resta sospeso, un vecchio salvataggio riparte con le ciotole piene', () => {

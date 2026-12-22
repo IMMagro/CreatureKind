@@ -34,7 +34,7 @@ function bowl(water: boolean) {
 }
 
 // Una sola texture a risoluzione nativa. Il seme decorativo non influisce sul mondo.
-export function paintGreenhouse() {
+export function paintGreenhouse(bowls: { water?: number; food: number }) {
   const forest = document.createElement('canvas')
   forest.width = 324
   forest.height = 128
@@ -190,10 +190,86 @@ export function paintGreenhouse() {
     fern(x, 18 + l, 8, 0)
     for (let i = 0; i < 10; i++) tile(x + 4 + (i % 2), 19 + l + i, 2, 1, i % 2 ? '#568f46' : '#abd156')
   }
-  for (const x of [105, 205]) {
+  // Lanterne spente: la loro luce arriva con la sera.
+  for (const { x, y } of lamps) {
+    const top = y + 8
+    tile(x, 19, 1, top - 22, '#172f3a')
+    tile(x - 1, top - 4, 3, 1, '#172f3a')
+    tile(x - 3, top - 3, 7, 1, '#2b4650')
+    tile(x - 2, top - 2, 5, 5, '#c9a35e')
+    tile(x - 2, top - 2, 1, 5, '#2b4650')
+    tile(x + 2, top - 2, 1, 5, '#2b4650')
+    tile(x - 3, top + 3, 7, 1, '#2b4650')
+  }
+  for (const [x, water] of [[bowls.water, true], [bowls.food, false]] as const) {
+    if (x === undefined) continue
     tile(x - 13, 98, 26, 3, '#3c262954')
     tile(x - 9, 101, 18, 1, '#3c262938')
-    g.drawImage(bowl(x === 105), x - 16, 83, 32, 17)
+    g.drawImage(bowl(water), x - 16, 83, 32, 17)
   }
   return forest
+}
+
+/** Centro delle lanterne sulla tela della serra, che parte 8 pixel più in basso del fondale. */
+export const lamps = [{ x: 81, y: 27 }, { x: 162, y: 23 }, { x: 243, y: 27 }]
+
+/** La vasca delle specie d'acqua: il livello dell'acqua è la scorta stessa. */
+export const pool = { x: 130, y: 81, rx: 64, ry: 12 }
+/** Semiassi dello specchio d'acqua a un certo livello, da 0 a 1. */
+export function surface(level: number) {
+  const k = level <= 0 ? 0 : 0.35 + 0.65 * level
+  return { rx: Math.round((pool.rx - 4) * k), ry: Math.max(0, Math.round((pool.ry - 2) * k)), y: pool.y + 1 }
+}
+export function paintPool(level: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 324
+  canvas.height = 108
+  const g = canvas.getContext('2d')!
+  // Il bordo ondeggia un poco, così non sembra un'ellisse perfetta.
+  const blob = (y: number, rx: number, ry: number, color: string, from = -ry, to = ry) => {
+    g.fillStyle = color
+    for (let dy = from; dy <= to; dy++) {
+      const dx = rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / ((ry + 0.5) * (ry + 0.5))))
+      const a = Math.round(dx + 1.5 * Math.sin(dy * 0.9)),
+        b = Math.round(dx + 1.5 * Math.sin(dy * 0.7 + 2))
+      g.fillRect(pool.x - a, y + dy, a + b + 1, 1)
+    }
+  }
+  blob(pool.y, pool.rx + 2, pool.ry + 1, '#a78155')
+  blob(pool.y, pool.rx, pool.ry, '#7a4e41')
+  blob(pool.y + 1, pool.rx - 2, pool.ry - 1, '#94644a')
+  // Fango crepato, visibile quando l'acqua cala.
+  g.fillStyle = '#6b4239'
+  for (const [x, y] of [[-46, 2], [-31, -4], [-22, 5], [-8, -1], [6, 6], [14, -5], [27, 2], [41, -2], [49, 3]])
+    for (let i = 0; i < 7; i++) g.fillRect(pool.x + x + i, pool.y + y + [0, 0, 1, 1, 0, -1, -1][i], 1, 1)
+  const { rx, ry, y } = surface(level)
+  if (level > 0) {
+    blob(y, rx + 1, ry, '#1b5f9c')
+    blob(y, rx, ry, '#2f9ed6', -ry + 1)
+    blob(y, rx - 4, ry - 2, '#49b8ee')
+    g.fillStyle = '#8fe4fb'
+    for (const [u, v, w] of [[-0.6, -0.3, 9], [-0.2, -0.65, 13], [0.35, -0.4, 8], [0.62, 0.1, 6], [-0.42, 0.4, 7], [0.1, 0.55, 11]])
+      g.fillRect(Math.round(pool.x + u * rx), Math.round(y + v * ry), Math.max(2, Math.round(w * (rx / pool.rx))), 1)
+  }
+  // Sassi e canne sul bordo.
+  for (const [x, y, r] of [[-63, 4, 4], [-55, 9, 3], [58, 8, 4], [63, 1, 3], [-30, 12, 3]]) {
+    const u = pool.x + x, v = pool.y + y
+    g.fillStyle = '#354658'
+    g.fillRect(u - r, v - 1, r * 2 + 1, 3)
+    g.fillStyle = '#567282'
+    g.fillRect(u - r + 1, v - 2, r * 2 - 1, 3)
+    g.fillStyle = '#8ba69d'
+    g.fillRect(u - r + 1, v - 2, r, 1)
+  }
+  for (const [x, h] of [[-58, 17], [-55, 23], [-51, 14], [-48, 19]]) {
+    g.fillStyle = '#32945e'
+    g.fillRect(pool.x + x, pool.y - 6 - h, 1, h + 3)
+    g.fillStyle = '#71c467'
+    g.fillRect(pool.x + x + 1, pool.y - 2 - h / 2, 1, 5)
+    if (h > 16) {
+      g.fillStyle = '#7a4e41'
+      g.fillRect(pool.x + x - 1, pool.y - 6 - h, 3, 6)
+    }
+  }
+  return canvas
 }

@@ -120,7 +120,12 @@ export class WorldHost {
         node.died = sim.tick
       }
       done = true
-    } else done = sim.release(move.put, move.x, move.y)
+    } else {
+      done = sim.release(move.put, move.x, move.y)
+      // Da subito: se muore prima del prossimo censimento deve risultare morta, non ancora nel retino.
+      const node = done && chronicle.lineage.get(move.put.creature.id)
+      if (node) delete node.caught
+    }
     if (done) chronicle.note(move.text)
     return done
   }

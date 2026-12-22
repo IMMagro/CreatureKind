@@ -205,6 +205,10 @@ header > * {
     inset 0 -3px #39b28d,
     inset 0 2px #bcffe2;
 }
+.time button.active:hover,
+.action:hover {
+  background: #8ff5cd;
+}
 .time #pause.active {
   background: #37665e;
 }
@@ -1073,6 +1077,11 @@ output {
 #tank.full b {
   color: #142e33;
   background: var(--mint);
+}
+/* Una ciotola è vuota: il segno resta finché non si provvede. */
+#tank.needy b {
+  color: #2b1016;
+  background: #ff9c94;
 }
 /* Albero genealogico nella scheda creatura. */
 #tree {
