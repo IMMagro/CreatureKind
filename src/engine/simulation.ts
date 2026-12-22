@@ -1,4 +1,4 @@
-import { Brain, gaussian, look, strength } from './brain.ts'
+import { Brain, causes, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
@@ -880,7 +880,13 @@ export class Simulation {
   }
 
   // Il corpo trattiene ciò che digerisce; dalle leggi 3 il resto si accumula nell'intestino invece di sparire.
-  private absorb(c: Animal, meal: number, efficiency: number, plant = false) {
+  private absorb(
+    c: Animal,
+    meal: number,
+    efficiency: number,
+    plant = false,
+    cause: readonly number[] = causes.eating,
+  ) {
     const undigested = this.laws < 3 ? 0 : plant ? E.undigestedPlant : E.undigestedMeat
     const amount = meal * efficiency * (1 - undigested)
     if (this.laws >= 3) {
@@ -889,7 +895,7 @@ export class Simulation {
       if (plant) waste.plant += meal - amount
     } else this.ledger.wasted.digestion += meal - amount
     c[state].experience.remember('food', c)
-    c[state].brain.reward(C.foodReward)
+    c[state].brain.reward(C.foodReward, cause)
     const available = c.energy + amount
     const stored = c.reserve + Math.max(0, available - 100)
     c.reserve = Math.min((c[state].counts.reserve ?? 0) * E.reserveCapacity, stored)
@@ -956,7 +962,7 @@ export class Simulation {
           this.remains.push(r)
           this.remainsGrid.add(r)
         }
-        this.absorb(c, amount, digests(c[state], false))
+        this.absorb(c, amount, digests(c[state], false), false, causes.biting)
         this.suffer(c, young, amount)
         c[state].digestUntil = this.tick + E.digestionSeconds * HZ
         return
@@ -1015,7 +1021,7 @@ export class Simulation {
         prey.pain = Math.min(100, prey.pain + damage)
         prey[state].experience.remember('attacker', c, c.id)
         prey[state].experience.remember('danger', prey)
-        prey[state].brain.reward(C.painReward)
+        prey[state].brain.reward(C.painReward, causes.moving)
         if (this.canEscape(prey, c)) {
           prey[state].fleeUntil = this.tick + E.fearSeconds * HZ
           // Direzione opposta a chi morde: la preda vi sterza coi propri motori (advance).
@@ -1025,7 +1031,7 @@ export class Simulation {
         prey.energy -= meal
         c.energy -= E.biteCost
         this.ledger.wasted.bite += E.biteCost
-        this.absorb(c, meal, digests(s, false))
+        this.absorb(c, meal, digests(s, false), false, causes.biting)
         this.bites++
         s.biteAt = this.tick + E.biteInterval * HZ
         c.biting = true
@@ -1035,7 +1041,7 @@ export class Simulation {
           wound = E.spineWound / (1 + E.armorShield * (s.counts.armor ?? 0))
           c.health = Math.max(0, c.health - this.wound(c, wound, prey))
           c.pain = Math.min(100, c.pain + wound)
-          s.brain.reward(C.painReward)
+          s.brain.reward(C.painReward, causes.biting)
           this.pricks++
         }
         this.suffer(c, prey, meal, wound)
@@ -1370,7 +1376,7 @@ export class Simulation {
     const drink = biome === 1 && !soak && c.hydration < E.drinkBelow && !fear
     if (drink && !s.drinking) {
       s.experience.remember('water', c)
-      s.brain.reward(C.drinkReward)
+      s.brain.reward(C.drinkReward, causes.moving)
     }
     s.drinking = drink
     const breathless = biome !== 0 ? 0 : choking(aquatic, free)
