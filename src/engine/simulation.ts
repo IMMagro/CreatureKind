@@ -638,8 +638,13 @@ export class Simulation {
       },
     }
     animal.maxAge = animal[state].life
+    // Dalle leggi 3 dimezzare gli errori costa ogni volta di più: la precisione perfetta non è alla portata di nessuno.
     if (parent && mutability !== undefined) {
-      const fidelity = E.fidelityCost * (1 - mutability)
+      const cost = this.laws < 3 ? E.fidelityCost * (1 - mutability) : E.proofCost * (1 / mutability - 1)
+      // Chi nasce paga al massimo l'energia che ha: un costo più alto lo fa nascere esausto, non in debito.
+      // Da un uovo si pagano prima le cellule: quel costo arriva subito dopo.
+      const body = mate ? E.cellEnergy * cells.length : 0
+      const fidelity = Math.min(cost, Math.max(0, animal.energy - body))
       animal.energy -= fidelity
       this.ledger.wasted.fidelity += fidelity
     }

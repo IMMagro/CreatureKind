@@ -298,6 +298,9 @@ export const ecology = {
   mutabilityMin: 0.02,
   mutabilityMax: 1,
   fidelityCost: 1,
+  // Dalle leggi 3 il costo cresce con la precisione: proofCost × (1 / tasso − 1). Con il costo lineare il tasso
+  // scendeva in tutti i mondi fino a 0,1–0,2 e le specie si dimezzavano dopo la terza ora.
+  proofCost: 3,
   spineGain: 0.004,
   spineLoss: 0.02,
   spineCost: 0.135,

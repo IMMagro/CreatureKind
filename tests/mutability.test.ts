@@ -8,6 +8,16 @@ const map = new Terrain(42)
 
 // Quota di figli con il corpo diverso dalla madre, in un mondo dove tutti partono con lo stesso tasso.
 function changed(rate: number) {
+  // Qui si misura solo quanto spesso un figlio cambia: il costo della precisione ucciderebbe i figli dei tassi bassi.
+  const cost = E.proofCost
+  ;(E as { proofCost: number }).proofCost = 0
+  try {
+    return count(rate)
+  } finally {
+    ;(E as { proofCost: number }).proofCost = cost
+  }
+}
+function count(rate: number) {
   const sim = new Simulation(map, 'primordial')
   const bodies = new Map(sim.creatures.map((c) => [c.id, c.genome]))
   for (const c of sim.creatures) c.mutability = rate
@@ -66,4 +76,52 @@ test('all’inizio ci si riproduce solo per divisione: il sesso richiede una cel
     if (!first) assert.equal(sim.eggs.length + sim.hatches, 0)
   }
   assert.ok(sim.births > 20)
+})
+
+test('dalle leggi 3 copiare con precisione costa sempre di più', () => {
+  // Energia di un figlio nato con il tasso dato, a parità di tutto il resto.
+  const child = (rate: number, laws = 3) => {
+    const sim = new Simulation(map, 'primordial')
+    sim.laws = laws
+    const world = sim as unknown as {
+      mutability(): number
+      spawn(p: { x: number; y: number }, energy: number, parent: unknown): void
+    }
+    world.mutability = () => rate
+    const mother = sim.creatures[0]
+    world.spawn({ x: mother.x, y: mother.y }, 50, mother)
+    return sim.creatures.at(-1)!.energy
+  }
+  const cost = (rate: number) => child(1) - child(rate)
+  assert.ok(Math.abs(cost(0.4) - E.proofCost * 1.5) < 1e-9, String(cost(0.4)))
+  // Dimezzare gli errori costa ogni volta più del passo precedente.
+  assert.ok(cost(0.1) - cost(0.2) > cost(0.2) - cost(0.4))
+  // Le leggi 2 tengono il costo lineare di prima.
+  assert.ok(Math.abs(child(1, 2) - child(0.4, 2) - E.fidelityCost * 0.6) < 1e-9)
+})
+
+test('un figlio non paga la precisione più dell’energia che ha', () => {
+  const sim = new Simulation(map, 'primordial')
+  const world = sim as unknown as {
+    mutability(): number
+    spawn(p: { x: number; y: number }, energy: number, parent: unknown): void
+  }
+  world.mutability = () => E.mutabilityMin
+  const mother = sim.creatures[0]
+  world.spawn({ x: mother.x, y: mother.y }, 5, mother)
+  assert.equal(sim.creatures.at(-1)!.energy, 0)
+})
+
+test('da un uovo la precisione si paga con quel che resta dopo le cellule', () => {
+  const sim = new Simulation(map, 'primordial')
+  const world = sim as unknown as {
+    mutability(): number
+    spawn(p: { x: number; y: number }, energy: number, parent: unknown, mate: unknown): void
+    young: Map<number, { energy: number; genome: unknown[] }>
+  }
+  world.mutability = () => E.mutabilityMin
+  const [mother, father] = sim.creatures
+  world.spawn({ x: mother.x, y: mother.y }, 6, mother, father)
+  const egg = [...world.young.values()].at(-1)!
+  assert.ok(egg.energy >= 0, String(egg.energy))
 })
