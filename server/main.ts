@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import type { Socket } from 'node:net'
 import { randomInt } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
@@ -36,6 +37,8 @@ const renewRefusals = {
 // il gioco ne manda pochi (la vista ogni 150 ms, i clic). Quelli in più si scartano senza risposta.
 const RATE = 20,
   BURST = 40
+// Allo spegnimento, quanto si aspetta (ms) chi non chiude il collegamento da solo.
+const GRACE = 1000
 
 /** Server del mondo condiviso. Uso:
  *   node --experimental-strip-types server/main.ts [porta] [file] [seme]
@@ -88,6 +91,12 @@ export async function start(
         players: clients.size,
       }),
     )
+  })
+  // Anche chi non ha mai parlato, o ha mandato mezza richiesta: allo spegnimento vanno chiusi tutti.
+  const sockets = new Set<Socket>()
+  http.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
   })
   const send = (c: Client, data: unknown) => c.socket.readyState === 1 && c.socket.send(JSON.stringify(data))
   const population = (species: string) => sim.creatures.reduce((n, c) => n + Number(c.species === species), 0)
@@ -427,21 +436,36 @@ export async function start(
     setInterval(() => void persist().catch((e) => console.error('Salvataggio non riuscito:', e)), 30_000),
   ]
   await new Promise<void>((resolve) => http.listen(port, resolve))
+  // Il mondo si ferma subito, prima di ogni attesa; poi si salutano i collegamenti.
   const close = async () => {
     closing = true
     for (const t of timers) clearInterval(t)
     for (const c of clients) c.socket.close()
     wss.close()
-    await new Promise((resolve) => http.close(resolve))
+    const closed = new Promise((resolve) => http.close(resolve))
+    const late = setTimeout(() => {
+      for (const socket of sockets) socket.destroy()
+    }, GRACE)
+    await closed
+    clearTimeout(late)
   }
-  const stop = async () => {
-    await close()
-    await persist()
-    archive.store(chronicle.lineage)
-    players.db.close()
+  // Si chiude una volta sola: dopo un `crash` il mondo non va salvato nemmeno se arriva uno `stop`.
+  let ending: Promise<void> | undefined
+  const stop = () => (ending ??= finish())
+  const crash = () => (ending ??= abandon())
+  async function finish() {
+    // Il salvataggio non aspetta la rete.
+    const closed = close()
+    try {
+      await persist()
+      archive.store(chronicle.lineage)
+    } finally {
+      await closed
+      players.db.close()
+    }
   }
   // Chiusura senza salvare: vedi `settle`.
-  const crash = async () => {
+  async function abandon() {
     await close()
     players.db.close()
     if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exit(1)
@@ -517,5 +541,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       : 'spento'
   console.log('Nuovo mondo: ' + how)
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
-    process.on(signal, () => void server.stop().then(() => process.exit(0)))
+    process.on(
+      signal,
+      () =>
+        void server.stop().then(
+          () => process.exit(0),
+          (error) => {
+            console.error('Chiusura non riuscita:', error)
+            process.exit(1)
+          },
+        ),
+    )
 }

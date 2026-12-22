@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -552,5 +553,37 @@ test('Nel database i token dei giocatori sono solo impronte, anche quelli dei da
   const again = new Players(file)
   assert.equal((again.login('', 'vecchio-token') as { name: string }).name, 'Bruno')
   again.db.close()
+  await rm(dir, { recursive: true })
+})
+
+test('Chi tiene aperto un collegamento non blocca lo spegnimento né il salvataggio', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.bin')
+  for (const end of ['stop', 'crash'] as const) {
+    const server = await start(0, file, 42)
+    const idle = connect(server.port, '127.0.0.1')
+    const half = connect(server.port, '127.0.0.1')
+    for (const s of [idle, half]) s.on('error', () => {})
+    half.write('GET / HTTP/1.1\r\nHost: x\r\n')
+    const deaf = await player(server.port)
+    deaf.socket.on('error', () => {})
+    deaf.socket.pause()
+    await new Promise((r) => setTimeout(r, 300))
+    const began = Date.now()
+    const over = server[end]()
+    const { tick } = server.host.sim
+    const done = await Promise.race([over.then(() => true), new Promise((r) => setTimeout(r, 6000))])
+    for (const s of [idle, half]) s.destroy()
+    deaf.socket.terminate()
+    assert.ok(done, end + ' non finisce')
+    assert.ok(Date.now() - began < 4000)
+    assert.equal(server.host.sim.tick, tick)
+    const saved = (await WorldHost.open(file, 1)).sim.tick
+    if (end === 'stop') assert.equal(saved, tick)
+    else assert.ok(saved < tick)
+    // Chiudere di nuovo non fa nulla: dopo un arresto brusco non si salva.
+    await server.stop()
+    assert.equal((await WorldHost.open(file, 1)).sim.tick, saved)
+  }
   await rm(dir, { recursive: true })
 })
