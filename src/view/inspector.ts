@@ -1,6 +1,7 @@
 import type { Creature } from '../engine/simulation.ts'
 import type { Snapshot } from '../protocol.ts'
 import { art, cellNames, drawPortrait } from './cells.ts'
+import { Signs } from './condition.ts'
 import { HZ, ecology } from '../engine/config.ts'
 
 const get = (id: string) => document.getElementById(id)!
@@ -47,12 +48,12 @@ function tags(c: Creature) {
       : ['mutable', 'Mutevole', 'I suoi figli mutano spesso'])
   if (c.venom)
     list.push(['venom', 'Velenosa', 'Chi ne mangia la carne si ammala e, se ha un cervello, impara a evitarla'])
-  if (c.toxicity)
-    list.push(['sick', 'Avvelenata', 'Sta male per qualcosa che ha mangiato'])
   const key = list.map((t) => t[0]).join()
   if (key === lastTags) return
   lastTags = key
-  const box = get('tags')
+  fill(get('tags'), list)
+}
+function fill(box: HTMLElement, list: readonly (readonly [string, string, string])[]) {
   box.hidden = !list.length
   box.replaceChildren(
     ...list.map(([kind, text, title]) => {
@@ -63,6 +64,16 @@ function tags(c: Creature) {
       return el
     }),
   )
+}
+// Stati di salute: compaiono solo quando contano, sotto i pulsanti: così non li spostano mentre si preme.
+const signs = new Signs()
+let lastSigns = ''
+function states(c: Creature, seconds: number) {
+  const list = signs.read(c, seconds)
+  const key = list.map((s) => s.kind).join()
+  if (key === lastSigns) return
+  lastSigns = key
+  fill(get('states'), list.map((s) => [s.kind, s.text, s.title] as const))
 }
 const actionLabels = ['Sterzo', 'Moto', 'Pasto', 'Divisione', 'Morso', 'Segnale']
 const rows = [
@@ -205,6 +216,8 @@ export function inspect(c: Creature, s: Snapshot, known: boolean, following: boo
     lifeTrack.setAttribute('aria-label', description)
   }
   tags(c)
+  states(c, s.tick / HZ)
+  write('strength', percent(c.fitness * 100))
   write('mood', c.mood)
   for (const [id, value] of [
     ['energy', c.energy],

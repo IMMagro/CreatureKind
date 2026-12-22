@@ -42,10 +42,18 @@ test('la carne velenosa fa ammalare a poco a poco chi la mangia', () => {
   assert.equal(safe.sim.bites, 1)
   assert.equal(toxic.sim.bites, 1)
   assert.equal(safe.hunter.health, 100)
-  assert.ok(toxic.hunter.toxicity! > 0)
-  const early = toxic.hunter.health
-  run(toxic.sim, 3 * HZ)
-  assert.ok(toxic.hunter.health < early - 5)
+  const early = toxic.hunter.toxicity!
+  assert.ok(early > 0)
+  // Appena mangiata è quasi innocua: il veleno è ancora nell'intestino.
+  run(toxic.sim, 2 * HZ)
+  assert.ok(toxic.hunter.health > 98)
+  // Poi passa nel sangue: il danno e la debolezza arrivano dopo.
+  for (const { sim } of [safe, toxic]) run(sim, 20 * HZ)
+  assert.ok(toxic.hunter.toxicity! > early)
+  assert.ok(toxic.hunter.health < 90)
+  assert.ok(toxic.hunter.fitness < 0.8)
+  assert.equal(safe.hunter.health, 100)
+  assert.equal(safe.hunter.toxicity, undefined)
 })
 
 test('chi si è avvelenato impara a evitare quella preda, se ha un cervello', () => {

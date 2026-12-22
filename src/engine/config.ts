@@ -315,7 +315,7 @@ export const ecology = {
   toxinClear: 0.12,
   toxinTolerance: 3,
   toxinHarm: 13,
-  // Smaltire costa energia; il veleno toglie forza e appetito in proporzione alla concentrazione.
+  // Smaltire costa energia; il veleno toglie forza e allunga la digestione (nausea) in proporzione alla concentrazione.
   toxinClearCost: 0.05,
   toxinWeakness: 1.2,
   toxinNausea: 4,
@@ -347,9 +347,10 @@ export const ecology = {
   healRate: 1.1,
   // Guarire ricostruisce tessuto: 100 punti di salute costano l'energia di tutte le cellule × healOverhead.
   healOverhead: 1.5,
-  // Ferite: quota del danno di un morso che arriva subito; il resto si perde sanguinando, se nulla coagula prima.
+  // Ferite: quota del danno di un morso che arriva subito; il resto si perde sanguinando
+  // (bleedRate / 2 clotRate), di più in chi è disidratato e coagula piano.
   biteShock: 0.7,
-  bleedRate: 0.06,
+  bleedRate: 0.042,
   clotRate: 0.07,
   // Acqua persa per ogni punto di salute perso sanguinando.
   bleedThirst: 0.5,

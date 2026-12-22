@@ -50,8 +50,9 @@ export function injure(k: Condition, cell: number, size: number) {
   if (size <= 0) return
   const same = k.wounds.find((w) => w.cell === cell)
   if (same) {
+    // Il tessuto già coagulato non riprende a sanguinare: conta solo quello nuovo.
+    same.open = (same.size * same.open + size) / (same.size + size)
     same.size += size
-    same.open = 1
   } else k.wounds.push({ cell, size, open: 1 })
 }
 
@@ -101,10 +102,17 @@ function limp(k: Condition, cells: readonly Cell[]) {
   return 1 - lost / motors
 }
 
-/** Salute che si può ricostruire in un passo: servono cibo, acqua e un sangue pulito. */
+/** Salute che si può ricostruire in un passo: servono cibo, acqua, un sangue pulito e ferite che non sanguinano. */
 export function healing(k: Condition, cells: number, energy: number, hydration: number) {
+  let open = 0,
+    size = 0
+  for (const w of k.wounds) {
+    open += w.size * w.open
+    size += w.size
+  }
+  const closed = size ? 1 - open / size : 1
   return (
-    ((E.healRate / HZ) * supply(energy, E.hungerWeak) * supply(hydration, E.thirstWeak)) /
+    ((E.healRate / HZ) * closed * supply(energy, E.hungerWeak) * supply(hydration, E.thirstWeak)) /
     (1 + E.toxinWeakness * toxicity(k, cells))
   )
 }

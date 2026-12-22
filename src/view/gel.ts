@@ -30,7 +30,9 @@ function merge(a: number, b: number, k: number) {
 
 // Campo di distanza dalla superficie. I raccordi si disegnano solo fra
 // celle adiacenti, prima di calcolare il bordo e la luce della forma intera.
-export function raster(input: readonly Cell[], color: number, young: boolean, age: number) {
+// `thin` (fame) assottiglia la membrana attorno agli organi e strozza i raccordi; `dry` (sete) la ritira e la
+// raggrinza a smerli, come una cellula che perde acqua. Entrambi da 0 a 2.
+export function raster(input: readonly Cell[], color: number, young: boolean, age: number, thin = 0, dry = 0) {
   const cells = cartesian(input)
   const anatomy = anatomyView(cells)
   const nodes = cells.map((c) => ({
@@ -58,7 +60,7 @@ export function raster(input: readonly Cell[], color: number, young: boolean, ag
     pixels[i + 2] = c & 255
     pixels[i + 3] = 255
   }
-  function capsule(a: Point, b: Point, r: number) {
+  function capsule(a: Point, b: Point, r: number, crimp = 0) {
     const dx = b.x - a.x,
       dy = b.y - a.y,
       len = dx * dx + dy * dy || 1
@@ -68,11 +70,14 @@ export function raster(input: readonly Cell[], color: number, young: boolean, ag
           v = y - a.y,
           t = Math.max(0, Math.min(1, (u * dx + v * dy) / len))
         const i = x + y * w
-        field[i] = merge(field[i], Math.sqrt((u - t * dx) ** 2 + (v - t * dy) ** 2) - r, 6)
+        const edge = crimp ? crimp * (0.5 + 0.5 * Math.cos(6 * Math.atan2(v, u) + a.x)) : 0
+        field[i] = merge(field[i], Math.sqrt((u - t * dx) ** 2 + (v - t * dy) ** 2) - r + edge, 6)
       }
   }
-  for (const n of nodes) capsule(n, n, (n.type === 'motor' ? 10 : 12) + 5 * (n.size - 1))
-  for (const [a, b] of anatomy.contacts) capsule(nodes[a], nodes[b], 9)
+  const lean = 1.5 * thin + 0.9 * dry
+  for (const n of nodes)
+    capsule(n, n, Math.max(7.5, (n.type === 'motor' ? 10 : 12) - lean) + 5 * (n.size - 1), 1.2 * dry)
+  for (const [a, b] of anatomy.contacts) capsule(nodes[a], nodes[b], 9 - 2 * thin - dry)
   const base = blend(color, 0x0b263e, 0.38)
   const shades = [
     blend(base, ink, 0.45),
@@ -92,7 +97,7 @@ export function raster(input: readonly Cell[], color: number, young: boolean, ag
       const light = (field[i - w - 1] - field[i + w + 1]) * 0.35
       const band =
         d < 1.6 ? 4 + 3 * light : d < 3 ? 3 + 3 * light : d < 5 ? 2 + 2 * light : 2.6 - y / h + 0.45 * light
-      const shine = d > 1 && d < (young ? 3.6 : 2.6) && light > 0.84
+      const shine = d > 1 && d < (young ? 3.6 : 2.6) && light > 0.84 && thin + dry < 2
       let tint = d < 0 ? ink : shine ? 0xf1ffff : shades[Math.max(0, Math.min(7, Math.round(band)))]
       if (d > 3 && d < 7 && (x * 43 + y * 17) % 137 === 1) tint = shades[5]
       if (age && d > 1 && d < 4 && (x * 11 + y * 7) % 27 < age) tint = 0xb4bcc5

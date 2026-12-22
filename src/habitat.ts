@@ -30,6 +30,7 @@ export const hours = {
   eat: 12, // tornare sazia
   faint: 48, // salute, quando idratazione o energia sono a zero
   heal: 48,
+  detox: 6, // il veleno scende a circa un terzo
 }
 // Un secondo di vita nel mondo dura così tanti secondi in serra.
 const SLOW = TERRARIUM_PACE / WORLD_PACE
@@ -46,7 +47,7 @@ function recovered(guest: Captive) {
   delete creature.toxicity
   delete creature.choking
   creature.fitness = 1
-  if (internal) internal.condition = healthy()
+  if (internal?.condition) internal.condition = healthy()
 }
 
 /** Un minuto di serra. Restituisce la causa se l'ospite muore. */
@@ -68,8 +69,18 @@ function minute(h: Habitat, guest: Captive): Cause | undefined {
   c.health = starving
     ? c.health - 100 * share(hours.faint)
     : Math.min(100, Math.max(0, c.health) + 100 * share(hours.heal))
-  // Al riparo e nutrita smaltisce il veleno in fretta; le ferite si chiudono quando torna in salute.
-  if (!starving && c.health >= 100 && (c.wounds || c.toxicity || c.fitness < 1)) recovered(guest)
+  // Al riparo e nutrita smaltisce il veleno in qualche ora; le ferite si chiudono quando torna in salute.
+  const k = (guest.source as { internal?: { condition?: Condition } }).internal?.condition
+  delete c.choking
+  if (!starving) {
+    const left = 1 - share(hours.detox)
+    if (k) {
+      k.gut *= left
+      k.blood *= left
+    }
+    if (c.toxicity) c.toxicity = c.toxicity * left > 0.02 ? c.toxicity * left : undefined
+    if (c.health >= 100) recovered(guest)
+  }
   c.age += MINUTE / 1000 / SLOW
   if (c.health <= 0) return c.hydration <= 0 ? 'sete' : 'fame'
   if (c.age >= c.maxAge) return 'vecchiaia'

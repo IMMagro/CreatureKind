@@ -620,6 +620,9 @@ export class Simulation {
       stage: 'Giovane',
       vigor: E.youthVigor,
       fitness: 1,
+      toxicity: undefined,
+      wounds: undefined,
+      choking: undefined,
       maxAge: 0,
       mood: 'Calma',
       [state]: {
@@ -1180,8 +1183,9 @@ export class Simulation {
         E.dangerThreshold + personality.boldness * C.approachRisk
     if (s.escaping) brain.speed = Math.min(1, brain.speed + C.caution * (1 - personality.boldness))
 
-    // La nausea spegne l'appetito a tratti: più veleno c'è nel sangue, più di rado si mangia.
-    const appetite = !c.toxicity || this.random() < 1 / (1 + E.toxinNausea * c.toxicity)
+    // Nausea: più veleno c'è nel sangue, più a lungo lo stomaco rifiuta altro cibo dopo un pasto.
+    const nausea = E.toxinNausea * (c.toxicity ?? 0) * E.digestionSeconds * HZ
+    const appetite = this.tick >= s.digestUntil + nausea
     if (s.counts.meat && appetite && brain.eat && this.tick >= s.digestUntil) {
       // Se attaccare lo decide il cervello (l'uscita «morso», con l'istinto della fame dei fondatori), non una
       // soglia di energia: restano solo i limiti fisici, la forza (bite) e l'energia per pagare il morso. Uno
@@ -1307,20 +1311,16 @@ export class Simulation {
       c.health = Math.max(0, c.health - damage)
       c.pain = Math.min(100, c.pain + damage)
       spent = energy
-      const level = Math.round(toxicity(k, c.cells.length) * 20) / 20
-      if (level > 0) c.toxicity = level
-      else delete c.toxicity
-    } else delete c.toxicity
+      c.toxicity = Math.round(toxicity(k, c.cells.length) * 20) / 20 || undefined
+    } else c.toxicity = undefined
     if (k.wounds.length) {
       const lost = bleed(k, c.hydration)
       c.health = Math.max(0, c.health - lost)
       c.hydration -= lost * E.bleedThirst
     }
-    if (k.wounds.length || c.wounds) {
-      const seen = visibleWounds(k)
-      if (seen) c.wounds = seen
-      else delete c.wounds
-    }
+    // Ciò che si vede si aggiorna qualche volta al secondo, e subito quando una ferita compare o si chiude.
+    if (k.wounds.length !== (c.wounds?.length ?? 0) || (c.wounds && (this.tick + c.id) % E.thinkEvery === 0))
+      c.wounds = visibleWounds(k)
     c.fitness = fitness(k, c.cells, c.energy, c.hydration)
     return spent
   }
@@ -1374,8 +1374,8 @@ export class Simulation {
       c.health = Math.max(0, c.health - damage)
       c.pain = Math.min(100, c.pain + damage)
     }
-    if (breathless > 0) c.choking = Math.round(breathless * 10) / 10
-    else delete c.choking
+    // Si assegna undefined invece di togliere il campo: `delete` rallenterebbe ogni creatura per sempre.
+    c.choking = breathless > 0 ? Math.round(breathless * 10) / 10 || undefined : undefined
     const ailing = this.laws >= 2 ? this.ail(c) : 0
     c.age += 1 / HZ
     if (s.seeds) this.shedSeeds(c)
@@ -1740,6 +1740,12 @@ export class Simulation {
     }
   }
   private static restoreBody(c: Creature, s: State) {
+    // Salvataggi e ospiti del terrario di prima degli stati graduali: il veleno in corso torna nell'intestino.
+    const old = s as State & { poison?: number }
+    s.condition ??= { ...healthy(), gut: old.poison ?? 0 }
+    delete old.poison
+    delete (c as { sick?: boolean }).sick
+    c.fitness ??= 1
     if (s.motion) return
     c.genome = [...cartesian(c.genome)]
     s.lineage.cells = [...cartesian(s.lineage.cells)]
@@ -1802,8 +1808,6 @@ export class Simulation {
       animal.hybrid ??= !!internal.hybrid
       animal.vigor ??= 1
       animal.stage ??= 'Adulta'
-      animal.fitness ??= 1
-      internal.condition ??= healthy()
       animal.maxAge ??= internal.life
       internal.upkeep ??= 0
       // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.
