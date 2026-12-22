@@ -721,3 +721,49 @@ test('Dalla copia precedente del mondo le mosse riportano allo stesso stato, mer
   players.db.close()
   await rm(dir, { recursive: true })
 })
+
+test('Chi non legge o non risponde viene scollegato, e i collegamenti hanno un tetto', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const open = (custom: object) =>
+    start(0, join(dir, 'w.bin'), 42, undefined, undefined, undefined, custom)
+  const players = async (port: number) => (await (await fetch(`http://localhost:${port}/`)).json()).players
+  const until = async (port: number, n: number) => {
+    const limit = Date.now() + 8000
+    while ((await players(port)) !== n && Date.now() < limit) await new Promise((r) => setTimeout(r, 50))
+    assert.equal(await players(port), n)
+  }
+  // Coda piccola e nessun controllo periodico: a chiudere è la coda.
+  let server = await open({ queue: 200_000, heartbeat: 600_000 })
+  const reader = await player(server.port)
+  const deaf = await player(server.port)
+  deaf.socket.on('error', () => {})
+  const { token } = (await deaf.ask({ login: { name: 'Sorda' } }, (m) => m.login)).login
+  // Un diario smisurato rende grosso ogni invio: bastano pochi messaggi per riempire la coda.
+  server.host.chronicle.note('x'.repeat(2_000_000))
+  deaf.socket.pause()
+  const spam = setInterval(() => deaf.socket.send(JSON.stringify({ login: { token } })), 50)
+  const noise = setInterval(() => server.host.chronicle.note('x'.repeat(2_000_000)), 400)
+  await until(server.port, 1)
+  clearInterval(spam)
+  clearInterval(noise)
+  assert.equal(reader.socket.readyState, WebSocket.OPEN)
+  deaf.socket.terminate()
+  reader.socket.close()
+  await server.stop()
+  // Tetto di due: il terzo è respinto. Chi non risponde ai controlli libera il posto.
+  server = await open({ clients: 2, heartbeat: 300 })
+  const one = await player(server.port)
+  const still = await player(server.port)
+  still.socket.on('error', () => {})
+  const third = new WebSocket(`ws://localhost:${server.port}/world`)
+  const refused = await new Promise<Error>((resolve) => third.on('error', resolve))
+  assert.match(refused.message, /503/)
+  still.socket.pause()
+  await until(server.port, 1)
+  await new Promise((r) => setTimeout(r, 700))
+  assert.equal(one.socket.readyState, WebSocket.OPEN)
+  still.socket.terminate()
+  one.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})

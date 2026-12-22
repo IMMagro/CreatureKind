@@ -23,6 +23,7 @@ import { WorldHost, type Move } from './world.ts'
 import { adminFrom, allowed, local, shelve, type Admin } from './renew.ts'
 import { activity, clampView, frame, inside, overview, totals, type Rect } from './view.ts'
 import { Players, type Account } from './players.ts'
+import { limits, type Limits } from './limits.ts'
 import { Market } from './market.ts'
 import type { Deal } from '../src/market.ts'
 
@@ -51,7 +52,9 @@ export async function start(
   renew?: () => void,
   // Chi può far ripartire il mondo: vedi `Admin` in renew.ts. Di base nessuno.
   admin: Admin = {},
+  custom: Partial<Limits> = {},
 ) {
+  const most = { ...limits, ...custom }
   const host = await WorldHost.open(file, seed)
   const players = new Players(database)
   const market = new Market(players)
@@ -66,6 +69,8 @@ export async function start(
     socket: WebSocket
     // Collegato dal computer del server: con --locale può far ripartire il mondo senza chiave.
     local: boolean
+    // Ha risposto all'ultimo controllo.
+    alive: boolean
     view?: Rect
     focus: number
     player?: Account
@@ -98,7 +103,12 @@ export async function start(
     sockets.add(socket)
     socket.on('close', () => sockets.delete(socket))
   })
-  const send = (c: Client, data: unknown) => c.socket.readyState === 1 && c.socket.send(JSON.stringify(data))
+  const send = (c: Client, data: unknown) => {
+    if (c.socket.readyState !== 1) return
+    // Chi non legge non deve riempire la memoria del server.
+    if (c.socket.bufferedAmount > most.queue) return c.socket.terminate()
+    c.socket.send(JSON.stringify(data))
+  }
   const population = (species: string) => sim.creatures.reduce((n, c) => n + Number(c.species === species), 0)
   const encyclopedia = () => {
     const kept = players.captive()
@@ -350,7 +360,12 @@ export async function start(
     }
   }
 
-  const wss = new WebSocketServer({ server: http, path: '/world', maxPayload: 4096 })
+  const wss = new WebSocketServer({
+    server: http,
+    path: '/world',
+    maxPayload: 4096,
+    verifyClient: (_, done) => done(clients.size < most.clients, 503, 'Troppi collegamenti'),
+  })
   wss.on('connection', (socket, request) => {
     const client: Client = {
       socket,
@@ -359,6 +374,7 @@ export async function start(
         !request.headers['x-forwarded-for'] &&
         !request.headers.forwarded &&
         local(request.socket.remoteAddress, request.headers.origin),
+      alive: true,
       focus: 0,
       encoder: new Encoder(),
       species: new Encoder(),
@@ -392,6 +408,7 @@ export async function start(
         console.error('Richiesta non riuscita:', error)
       }
     })
+    socket.on('pong', () => (client.alive = true))
     socket.on('close', () => clients.delete(client))
   })
 
@@ -438,6 +455,12 @@ export async function start(
       chronicle.logged = false
       for (const c of clients) send(c, { journal: chronicle.journal })
     }, 500),
+    // Chi non ha risposto al controllo precedente non c'è più.
+    everyone(most.heartbeat, (c) => {
+      if (!c.alive) return c.socket.terminate()
+      c.alive = false
+      c.socket.ping()
+    }),
     everyone(60_000, (c) => safely('Aggiornamento del giocatore', () => wallet(c))),
     setInterval(
       () =>
@@ -506,10 +529,10 @@ export async function start(
 
 /** Il server che sa anche ricominciare: spegne il mondo, lo archivia e ne fa nascere uno con un altro seme.
  * I giocatori collegati si ricollegano da soli. */
-export async function serve(port = 8787, file = 'data/world.bin', seed = 42, admin: Admin = {}) {
+export async function serve(port = 8787, file = 'data/world.bin', seed = 42, admin: Admin = {}, custom: Partial<Limits> = {}) {
   let current: Awaited<ReturnType<typeof start>>
   let changing: Promise<void> | undefined
-  const open = (chosen: number) => start(port, file, chosen, undefined, renew, admin)
+  const open = (chosen: number) => start(port, file, chosen, undefined, renew, admin, custom)
   const replace = async () => {
     const old = current.host.seed
     await current.stop()
