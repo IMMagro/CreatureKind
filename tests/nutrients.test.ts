@@ -83,7 +83,9 @@ test('in un mondo chiuso il bilancio dell’energia si chiude con le sole fonti 
   sim.remains.push(r)
   sim.remainsGrid.add(r)
   const total = () => sim.storedEnergy() + sim.food.length * E.algaeEnergy
-  const start = total()
+  // Il registro del mondo (sources/sinks) conta anche i nutrienti versati a mano (`dissolve`).
+  const balance = () => total() - sim.sources() + sim.sinks()
+  const start = balance()
   for (let t = 0; t < 120 * HZ; t++) {
     sim.step()
     if (t === 20 * HZ) assert.equal(sim.dissolve(r.x, r.y, 5), 5)
@@ -91,10 +93,8 @@ test('in un mondo chiuso il bilancio dell’energia si chiude con le sole fonti 
   assert.equal(sim.deaths, 0)
   const f = sim.nutrients.flows
   assert.ok(f.absorbed > 0 && f.dissolved > 0 && f.exuded > 0 && f.leached > 0 && sim.ledger.grown > 0)
-  const sources = sim.ledger.grown + f.exuded + f.excreted
-  const sinks = sim.ledger.metabolized + sim.ledger.rotted + f.leached
-  const error = total() - start - (sources - sinks)
-  assert.ok(Math.abs(error) < 1e-6 * start, `scarto ${error}`)
+  const error = balance() - start
+  assert.ok(Math.abs(error) < 1e-6 * total(), `scarto ${error}`)
   // La decomposizione non crea energia: nell'acqua finisce solo una parte di ciò che la carcassa perde.
   assert.ok(Math.abs(f.dissolved - 60 * E.decayDissolve) < 1e-6)
   assert.ok(sim.storedEnergy() + sim.food.length * E.algaeEnergy <= E.energyBudget)

@@ -119,7 +119,8 @@ test('il veleno passa ai figli con piccole variazioni', () => {
     assert.equal(c.toxin, undefined)
     c.toxin = 0.5
   }
-  run(sim, 10 * 60 * HZ)
+  // Quattordici minuti: da quando girare costa energia i fondatori si dividono più tardi.
+  run(sim, 14 * 60 * HZ)
   const born = sim.creatures.filter((c) => !first.has(c.id))
   assert.ok(born.length > 20)
   assert.ok(born.filter((c) => (c.toxin ?? 0) > 0).length > born.length * 0.7)

@@ -80,12 +80,16 @@ test('nel mondo vero la dimensione segue la taglia, il bilancio torna e il salva
   let seen = 0,
     withSeeds = 0
   const known = new Set<number>()
+  // Il bilancio torna: l'energia del mondo cambia esattamente di entrate − uscite del registro.
+  const balance = () => total(sim) - sim.sources() + sim.sinks()
+  const start = balance()
   // Con le leggi 3 i fondatori assorbono dall'acqua e non hanno stomaco: gli escrementi arrivano con chi
   // mangia, quindi dopo le prime mutazioni dello stomaco.
   for (let i = 1; i <= 1500 * HZ && !(seen > 50 && withSeeds > 5); i++) {
     sim.step()
     if (i % HZ) continue
     assert.ok(total(sim) <= E.energyBudget)
+    assert.ok(Math.abs(balance() - start) < 1e-6 * total(sim), `scarto ${balance() - start}`)
     for (const d of sim.droppings) {
       if (known.has(d.id)) continue
       known.add(d.id)

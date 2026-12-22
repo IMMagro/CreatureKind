@@ -1,4 +1,4 @@
-import { adjacent, radius, sq, type Cell } from './body.ts'
+import { adjacent, BODY_SCALE, cellMass, radius, sq, type Cell } from './body.ts'
 
 // Coordinate locali nel sistema del nucleo. Il passo è quello fisso del mondo.
 // Le velocità e i legami rimangono nello stato privato, anche nel terrario.
@@ -23,7 +23,8 @@ export function growBody(
       g = genome[i]
     const cell = { ...g, bonds: 0 }
     m.reach = Math.max(m.reach, Math.hypot(g.x, g.y) + 0.8 + 1.45 * radius(g))
-    const mass = (2 * radius(g)) ** 2 * (g.type === 'armor' ? 1.8 : 1)
+    // Stessa massa della cellula usata da hull e anatomy (body.ts cellMass).
+    const mass = cellMass(g)
     m.nodes.push({
       vx: 0,
       vy: 0,
@@ -129,7 +130,7 @@ let scratch = new Float64Array(96)
 
 // Il contatto tra due membrane deforma le particelle interessate. Restituisce la direzione media del
 // contatto (x, y, dall'altro corpo verso questo, limitata) e la compenetrazione massima `depth` fra due
-// membrane, in unità del corpo (1 = 15 unità del mondo): zero se le membrane non si toccano.
+// membrane, in unità del corpo (1 = BODY_SCALE unità del mondo): zero se le membrane non si toccano.
 export function contactImpulse(
   cells: Cell[],
   motion: Motion,
@@ -141,8 +142,8 @@ export function contactImpulse(
 ) {
   const co = Math.cos(angle),
     si = Math.sin(angle)
-  const u = (dx * co + dy * si) / 15,
-    v = (dy * co - dx * si) / 15
+  const u = (dx * co + dy * si) / BODY_SCALE,
+    v = (dy * co - dx * si) / BODY_SCALE
   const c = Math.cos(other.angle - angle) * other.growth,
     s = Math.sin(other.angle - angle) * other.growth
   // Le cellule dell'altro, portate una volta sola nel riferimento di questo corpo.

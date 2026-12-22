@@ -1,7 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { type Cell } from '../src/engine/body.ts'
-import { collide, effort, hull, locomote, terminal, type Hull } from '../src/engine/locomotion.ts'
+import { anatomy, primordial, type Cell } from '../src/engine/body.ts'
+import {
+  collide,
+  effort,
+  hull,
+  locomote,
+  spinRate,
+  terminal,
+  type Hull,
+  type Spin,
+} from '../src/engine/locomotion.ts'
 import { ecology as E, HZ } from '../src/engine/config.ts'
 
 const core: Cell = { type: 'core', x: 0, y: 0 }
@@ -106,34 +115,48 @@ test('camminare costa più energia per unità di strada che nuotare', () => {
   assert.ok(Math.abs(terminal(founder, DEEP) - 23) < 2, String(terminal(founder, DEEP)))
 })
 
-test('la velocità si salva con la creatura; i salvataggi senza velocità ripartono da fermi', async () => {
+test('velocità e rotazione si salvano con la creatura; i salvataggi senza ripartono da fermi', async () => {
   const { Simulation } = await import('../src/engine/simulation.ts')
   const { Terrain } = await import('../src/engine/terrain.ts')
   const map = new Terrain(9)
   const sim = new Simulation(map, 'primordial')
   for (let i = 0; i < 3 * HZ; i++) sim.step()
   const data = structuredClone(sim.exportState())
-  const speeds = data.creatures.map((c) => [(c.internal as any).vx, (c.internal as any).vy])
+  const speeds = data.creatures.map((c) => [
+    (c.internal as any).vx,
+    (c.internal as any).vy,
+    (c.internal as any).omega,
+  ])
   assert.ok(
     speeds.some(([x, y]) => Math.hypot(x, y) > 1),
     'qualcuno si muove',
   )
   const copy = Simulation.restore(map, structuredClone(data))
+  assert.ok(
+    speeds.some(([, , w]) => Math.abs(w) > 0.05),
+    'qualcuno gira',
+  )
   assert.deepEqual(
     structuredClone(copy.exportState()).creatures.map((c) => [
       (c.internal as any).vx,
       (c.internal as any).vy,
+      (c.internal as any).omega,
     ]),
     speeds,
   )
   for (const c of data.creatures) {
     delete (c.internal as any).vx
     delete (c.internal as any).vy
+    delete (c.internal as any).omega
     delete (c.internal as any).hull
   }
   const old = Simulation.restore(map, data)
   const again = structuredClone(old.exportState()).creatures
-  assert.ok(again.every((c) => (c.internal as any).vx === 0 && (c.internal as any).vy === 0))
+  assert.ok(
+    again.every(
+      (c) => (c.internal as any).vx === 0 && (c.internal as any).vy === 0 && (c.internal as any).omega === 0,
+    ),
+  )
   old.step()
 })
 
@@ -366,4 +389,129 @@ test('nella folla i contatti non spostano le creature più della loro stessa vel
   for (let t = 0; t < 20 * HZ; t++) sim.step()
   assert.ok(over / steps < 0.03, `${((100 * over) / steps).toFixed(2)}% dei passi`)
   assert.ok(peak <= 2 * E.contactMaxCorrection * HZ * 4, `picco ${peak} unità/s`)
+})
+
+// Fa girare un corpo con la velocità angolare chiesta `target` (undefined: muscoli fermi) e il comando di
+// velocità dato, per `seconds` secondi: rotazione finale, angolo percorso, lavoro muscolare e velocità.
+function twist(
+  h: Hull,
+  biome: number,
+  command: number,
+  target: number | undefined,
+  seconds: number,
+  omega = 0,
+) {
+  const v = { vx: 0, vy: 0 },
+    spin: Spin = { omega, target }
+  let angle = 0,
+    work = 0,
+    distance = 0
+  for (let t = 0; t < seconds * HZ; t++) {
+    const r = locomote(h, v, angle, command, biome, (2 * Math.PI * E.gaitHz * t) / HZ, 1 / HZ, spin)
+    angle += r.turn
+    work += r.work
+    distance += r.forward
+  }
+  return { omega: spin.omega, angle, work, distance, speed: Math.hypot(v.vx, v.vy) }
+}
+const founderBody = primordial(0, 1, true) as Cell[]
+
+test('girare richiede motori, ha inerzia e costa energia', () => {
+  // Senza motori la richiesta del cervello non fa girare niente.
+  const inert = hull([core, { type: 'gut', x: 1, y: 0 }], 0.8)
+  assert.equal(twist(inert, DEEP, 0, E.turnSpeed, 2).angle, 0)
+  // Il fondatore primordiale in acqua raggiunge la rotazione chiesta, non all'istante: il corpo ha inerzia.
+  const h = hull(founderBody, 0.8)
+  const early = twist(h, DEEP, 0, E.turnSpeed, 0.1).omega,
+    steady = twist(h, DEEP, 0, E.turnSpeed, 3)
+  assert.ok(early > 0 && early < 0.9 * E.turnSpeed, String(early))
+  assert.ok(Math.abs(steady.omega - E.turnSpeed) < 0.05, String(steady.omega))
+  // Girare sul posto costa, e girare più in fretta costa di più per radiante.
+  const slow = twist(h, DEEP, 0, E.turnSpeed / 4, 4),
+    still = twist(h, DEEP, 0, 0, 4)
+  assert.ok(still.work === 0 && slow.work > 0)
+  assert.ok(steady.work / steady.angle > slow.work / slow.angle)
+  // Lo stesso motore su un corpo più grande e pesante gira più piano.
+  const heavy = hull([...founderBody, ...[2, 3].map((x) => ({ type: 'armor', x, y: 0 }) as Cell)], 0.8)
+  assert.ok(heavy.inertia > 2 * h.inertia)
+  assert.ok(spinRate(heavy, DEEP) < spinRate(h, DEEP))
+  assert.ok(twist(heavy, DEEP, 0, E.turnSpeed, 0.5).angle < twist(h, DEEP, 0, E.turnSpeed, 0.5).angle)
+})
+
+test('pinne in acqua e zampe a terra: ognuno gira meglio nel proprio mezzo', () => {
+  const fins = hull(founderBody, 0.9),
+    legs = hull(founderBody, 0.1)
+  assert.ok(spinRate(fins, DEEP) > 2 * spinRate(fins, GRASS))
+  assert.ok(spinRate(legs, GRASS) > spinRate(fins, GRASS))
+  // Più motori, più momento: un secondo motore di lato aumenta la rotazione possibile.
+  const two = hull(primordial(5, 1, true) as Cell[], 0.9)
+  assert.ok(spinRate(two, DEEP) > spinRate(fins, DEEP))
+})
+
+test('in acqua la rotazione prosegue per inerzia, a terra si ferma per attrito', () => {
+  const water = hull(founderBody, 0.9),
+    land = hull(founderBody, 0.1)
+  // Muscoli fermi (sonno) dopo una virata a 2 rad/s: in acqua la rotazione dura, a terra l'attrito la spegne.
+  const glide = twist(water, DEEP, 0, undefined, 2, 2),
+    stop = twist(land, GRASS, 0, undefined, 2, 2)
+  assert.ok(glide.omega > 1, JSON.stringify(glide))
+  assert.ok(stop.omega < 0.7 * glide.omega, JSON.stringify(stop))
+  assert.equal(twist(land, GRASS, 0, undefined, 8, 2).omega, 0)
+  // Con i muscoli attivi che chiedono di stare dritti, la rotazione si ferma in fretta in entrambi i mezzi.
+  assert.ok(twist(water, DEEP, 0, 0, 1, 2).omega < 0.1 && twist(land, GRASS, 0, 0, 1, 2).omega < 0.1)
+  // Chi avanza in acqua tiene la rotta: alla stessa richiesta gira meno che da fermo.
+  assert.ok(spinRate(water, DEEP, 1, terminal(water, DEEP)) < spinRate(water, DEEP))
+})
+
+test('le spinte fuori asse fanno girare il corpo; per andare dritto deve sterzare contro e pagare', () => {
+  // Motore in basso a sinistra: spingendo in avanti gira verso +v, come dice anatomy().spin.
+  const lopsided: Cell[] = [core, motor(0, -1), { type: 'gut', x: 1, y: 0 }]
+  assert.ok(anatomy(lopsided).spin > 0)
+  const h = hull(lopsided, 0.9)
+  const free = twist(h, DEEP, 1, undefined, 3)
+  assert.ok(free.omega > 0.2 && free.angle > 0.5, JSON.stringify(free))
+  // Chiedendo di andare dritto il corpo resta in rotta, ma i muscoli che sterzano contro costano: spende più
+  // dello stesso corpo tenuto dritto da fuori (locomote senza rotazione), che non paga la sterzata. A passo di
+  // crociera, così che entrambi vadano alla stessa velocità (a tutta forza la sterzata toglie spinta).
+  const straight = twist(h, DEEP, 0.6, 0, 3)
+  assert.ok(Math.abs(straight.omega) < 0.05, String(straight.omega))
+  const v = { vx: 0, vy: 0 }
+  let held = 0,
+    distance = 0
+  for (let t = 0; t < 3 * HZ; t++) {
+    const r = locomote(h, v, 0, 0.6, DEEP, 0, 1 / HZ)
+    held += r.work
+    distance += r.forward
+  }
+  assert.ok(Math.abs(straight.distance - distance) < 0.02 * distance)
+  assert.ok(straight.work > 1.05 * held, `${straight.work} ${held}`)
+})
+
+test('i carnivori puri non hanno muscoli in più: la stessa forma spinge uguale', () => {
+  const body = (organ: 'gut' | 'meat'): Cell[] => [core, motor(-1, 0), { type: organ, x: 0, y: 1 }]
+  for (const aquatic of [0.1, 0.9]) {
+    const hunter = hull(body('meat'), aquatic),
+      grazer = hull(body('gut'), aquatic)
+    assert.equal(hunter.swim, grazer.swim)
+    assert.equal(hunter.walk, grazer.walk)
+    assert.equal(terminal(hunter, DEEP), terminal(grazer, DEEP))
+  }
+})
+
+test('la deformazione disperde forza: a crociera stessa andatura e più lavoro, a tutta forza meno velocità', () => {
+  const h = hull(founderBody, 0.8)
+  const run = (efficiency: number, command: number) => {
+    const v = { vx: 0, vy: 0 }
+    let work = 0
+    for (let t = 0; t < 4 * HZ; t++)
+      work += locomote(h, v, 0, command, DEEP, 0, 1 / HZ, undefined, efficiency).work
+    return { work, speed: v.vx }
+  }
+  // A crociera i muscoli danno di più per la stessa spinta: oltre a dividere per l'efficienza, reclutano di più.
+  const rigid = run(1, 0.5),
+    soft = run(0.8, 0.5)
+  assert.ok(Math.abs(soft.speed - rigid.speed) < 1e-6 * rigid.speed)
+  assert.ok(soft.work > rigid.work / 0.8, `${soft.work} ${rigid.work}`)
+  // A tutta forza la spinta dispersa manca: il corpo deformato va più piano.
+  assert.ok(run(0.8, 1).speed < 0.95 * run(1, 1).speed)
 })

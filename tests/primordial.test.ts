@@ -38,8 +38,10 @@ test('la vita semplice sopravvive di ciò che assorbe e acquista cellule e vista
     sim.creatures.filter((c) => c.genome.some((x) => x.type === 'eye')).length / sim.creatures.length
   const before = { size: size(), eyes: eyes() }
   for (let i = 0; i < 14 * minute; i++) sim.step()
-  // Senza stomaco la crescita è limitata da ciò che l'acqua porta: meno rapida che con le alghe.
-  assert.ok(sim.creatures.length > 3 * E.primordialFounders, String(sim.creatures.length))
+  // Senza stomaco la crescita è limitata da ciò che l'acqua porta: meno rapida che con le alghe. Da quando
+  // girare costa energia e chi nuota dritto può arenarsi, nei primi minuti la popolazione cresce poco (su sei
+  // semi, a 14 minuti, da 19 a 44 creature; poi esplode fra i 30 e i 45): qui si controlla che sopravviva e cresca.
+  assert.ok(sim.creatures.length > E.primordialFounders, String(sim.creatures.length))
   assert.ok(sim.nutrients.flows.absorbed > 50 * sim.creatures.length)
   assert.ok(size() > before.size + 0.3)
   // Con la locomozione per forze la quota di occhi a 14 minuti, su sei semi, va da 0,51 a 0,82 (prima da 0,57

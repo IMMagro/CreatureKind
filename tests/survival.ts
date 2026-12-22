@@ -52,6 +52,9 @@ function run(seed: number) {
   const sim = new Simulation(new Terrain(seed))
   const rows = [sample(seed, sim)]
   let min = sim.creatures.length
+  // Bilancio chiuso: l'energia del mondo cambia esattamente di entrate − uscite del registro.
+  const balance = () => sim.totalEnergy() - sim.sources() + sim.sinks()
+  const start = balance()
   // Conserviamo la prima anomalia di ciascun tipo, senza interrompere i semi successivi.
   const issues = new Map<string, number>()
   function check(ok: boolean, message: string) {
@@ -68,6 +71,7 @@ function run(seed: number) {
     if (sim.tick % HZ === 0) {
       const energy = sim.storedEnergy() + sim.food.length * E.algaeEnergy
       check(energy <= E.energyBudget, 'Bilancio energetico superato')
+      check(Math.abs(balance() - start) < 1e-6 * energy, 'Bilancio energetico non chiuso')
       check(sim.food.length <= E.maxAlgae, 'Limite di alghe superato')
     }
     if (sim.tick % (5 * minute) === 0) rows.push(sample(seed, sim))

@@ -67,18 +67,28 @@ for (const seed of seeds) {
   let absorbed = 0
   const rows = [row()]
   let min = sim.creatures.length
+  // Bilancio chiuso: l'energia del mondo cambia esattamente di entrate − uscite del registro.
+  const balance = () => sim.storedEnergy() + sim.food.length * E.algaeEnergy - sim.sources() + sim.sinks()
+  const start = balance()
+  let residual = 0
   for (let t = 1; t <= minutes * minute; t++) {
     sim.step()
     min = Math.min(min, sim.creatures.length)
     assert.ok(sim.creatures.length > 0, `Seme ${seed}: estinzione al minuto ${t / minute}`)
     if (t % HZ === 0) assert.ok(sim.storedEnergy() + sim.food.length * E.algaeEnergy <= E.energyBudget)
+    if (t % HZ === 0) {
+      residual = Math.max(residual, Math.abs(balance() - start) / sim.totalEnergy())
+      assert.ok(residual < 1e-6, `Seme ${seed}: bilancio non chiuso al minuto ${t / minute} (${residual})`)
+    }
     if (t % HZ === 0) emerge()
     if (t % (15 * minute) === 0) {
       rows.push(row())
       absorbed = sim.nutrients.flows.absorbed
     }
   }
-  console.log(`Seme ${seed}, popolazione minima ${min}, massima ${sim.peakPopulation}`)
+  console.log(
+    `Seme ${seed}, popolazione minima ${min}, massima ${sim.peakPopulation}, scarto del bilancio ${residual.toExponential(1)}`,
+  )
   console.table(rows)
   const f = sim.nutrients.flows
   console.log('Prima comparsa (minuto):', appeared, ' oltre il 10% della popolazione:', spread)

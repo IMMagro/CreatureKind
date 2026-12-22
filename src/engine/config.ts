@@ -32,11 +32,6 @@ export const ecology = {
   maxExtras: 3,
   // Spinta di una cellula motoria davanti al baricentro: il corpo frena il proprio flusso.
   offAxis: 0.78,
-  // Resistenza alla rotazione di ogni cellula attorno al proprio centro (in celle²).
-  cellInertia: 0.25,
-  // Rad/s di rotazione per unità di momento su inerzia alla velocità di regime nel mezzo più congeniale
-  // (simulation.ts advance): il fondatore acquatico gira per unità di strada come prima della locomozione per forze.
-  torqueTurn: 7.2,
   // Mezza apertura del campo visivo di ogni occhio.
   eyeField: Math.PI / 2,
   addUntil: 0.36,
@@ -189,7 +184,20 @@ export const ecology = {
   drinkBelow: 93,
   digestionSeconds: 2,
   biteRadius: 19,
+  // Velocità angolare (rad/s) chiesta dal cervello con l'uscita di sterzo al massimo: è un comando, non una
+  // velocità garantita. La danno i motori col loro momento (locomotion.ts), se ce la fanno nel mezzo in cui sono.
   turnSpeed: 2.45,
+  // Correzione del momento di sterzata verso la velocità angolare chiesta (1/s).
+  turnGain: 6,
+  // Nella fuga lo sterzo è proporzionale allo scarto dalla direzione di fuga (per radiante), fino al massimo.
+  fleeSteer: 2,
+  // Resistenza del mezzo alla rotazione rispetto a quella di ogni cellula che lo spazzasse (o vi strisciasse)
+  // avanzando: le cellule vicine si fanno scia e il corpo vira piegandosi, non come un disco rigido. L'attrito
+  // radente resta intero. Vale anche per la scia laterale di chi vira avanzando (`spinYaw`). Tarata sui fondatori
+  // veri nel loro mezzo, a passo di crociera (comando 0,6): i primordiali e i maturi con due motori girano a
+  // turnSpeed come prima; i maturi con un motore solo, più grandi e con le stesse fibre per avanzare e
+  // sterzare, a circa 1,6 rad/s in acqua e 1,4 a terra (con 0,1 erano 1,2).
+  turnDrag: 0.03,
   // Locomozione per forze (src/engine/locomotion.ts). Biomi: 0 acqua profonda, 1 acqua bassa, 2 sabbia, 3 prato.
   // Spinta di una cellula motoria a pieno comando nuotando e camminando (unità · massa / s²). Le zampe
   // spingono contro il terreno, quindi molto più forte: a terra però anche la resistenza è molto più alta.
@@ -366,7 +374,6 @@ export const ecology = {
   hybridFertility: 0.4,
   sleepAt: 95,
   wakeAt: 12,
-  huntingSpeed: 1.28,
   signalCost: 0.15,
   hungryAt: 42,
   thirstyAt: 46,

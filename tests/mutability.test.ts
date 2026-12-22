@@ -13,7 +13,8 @@ function changed(rate: number) {
   for (const c of sim.creatures) c.mutability = rate
   let births = 0,
     different = 0
-  for (let i = 0; i < 9 * 60 * HZ; i++) {
+  // Dodici minuti: da quando girare costa energia i fondatori si dividono più tardi.
+  for (let i = 0; i < 12 * 60 * HZ; i++) {
     sim.step()
     if (i % HZ) continue
     for (const c of sim.creatures) {

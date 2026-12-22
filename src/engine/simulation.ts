@@ -8,8 +8,9 @@ import { Climate, epoch, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growBody, deform, contactImpulse, type Motion } from './soft.ts'
-import { collide, hull, locomote, terminal, type Hull } from './locomotion.ts'
+import { collide, hull, locomote, terminal, type Hull, type Spin } from './locomotion.ts'
 import {
+  BODY_SCALE,
   cartesian,
   exposure,
   homologous,
@@ -116,6 +117,10 @@ type State = {
   // Velocità del corpo nel mondo (unità/s): persiste fra un passo e l'altro. Assente nei salvataggi più vecchi.
   vx: number
   vy: number
+  // Velocità angolare (rad/s, positiva verso +v): anche la rotazione ha inerzia. Assente nei salvataggi più vecchi.
+  omega: number
+  // Direzione di fuga: chi scappa vi sterza coi propri motori, non vi si gira all'istante.
+  flee?: number
   // Forma idrodinamica e muscoli del corpo a riposo espresso (locomotion.ts), ricalcolata alla crescita.
   hull?: Hull
   // Bioma in cui si trova (0 acqua profonda … 3 prato, 2 anche sul ghiaccio): decide quanto può correre.
@@ -129,9 +134,8 @@ type State = {
   surface?: number
   cost: number
   sight: number
-  // Direzione di ogni occhio rispetto al muso e rotazione dovuta alle spinte fuori asse.
+  // Direzione di ogni occhio rispetto al muso.
   eyes: number[]
-  spin: number
   guts: number
   matureAt: number
   digestUntil: number
@@ -180,12 +184,11 @@ export function stage(fraction: number) {
 function traits(cells: Cell[], aquatic: number) {
   const counts: State['counts'] = {}
   for (const { type } of cells) counts[type] = (counts[type] ?? 0) + 1
-  const { range, eyes, spin } = anatomy(cells)
+  const { range, eyes } = anatomy(cells)
   return {
     counts,
     sight: range,
     eyes,
-    spin,
     guts: counts.gut ?? 0,
     surface: exposure(cells),
     hull: hull(cells, aquatic),
@@ -271,9 +274,24 @@ export class Simulation {
   soil: Soil
   /** Nutrienti disciolti nell'acqua: vivi solo dalle leggi 3, altrimenti restano a zero. */
   nutrients: Nutrients
-  /** Contatori diagnostici del bilancio (non salvati): energia entrata con le alghe nuove, spesa dal
-   * metabolismo e persa come calore dalle carcasse che si decompongono senza sciogliersi nell'acqua. */
-  ledger = { grown: 0, metabolized: 0, rotted: 0 }
+  /** Registro dell'energia (diagnostico, non salvato), cumulativo dalla nascita o dal caricamento del mondo.
+   * Entrate: alghe nuove (`grown`), essudati nel campo disciolto (nutrients.flows.exuded) e gesti del giocatore che
+   * aggiungono energia (`added`: semina, rilascio dal terrario, `dissolve`). Uscite: metabolismo e movimento
+   * (`metabolized`), calore delle carcasse e degli escrementi che non si sciolgono (`rotted`), degradazione del
+   * disciolto (nutrients.flows.leached), creature e uova prese col retino (`removed`) e gli sprechi di `wasted`:
+   * - birth: costo della divisione oltre alle cellule del figlio; mating: involucro di ogni uovo (eggOverhead);
+   * - fidelity: costo della copia precisa del genoma; signal e bite: segnali emessi e morsi dati;
+   * - digestion: ciò che non si digerisce e non diventa escremento (leggi 1 e 2);
+   * - overflow: il pasto che non sta né nel corpo né nelle riserve.
+   * Ogni variazione di energia del mondo passa da qui: totalEnergy() cambia esattamente di sources() − sinks(). */
+  ledger = {
+    grown: 0,
+    metabolized: 0,
+    rotted: 0,
+    added: 0,
+    removed: 0,
+    wasted: { birth: 0, mating: 0, fidelity: 0, signal: 0, bite: 0, digestion: 0, overflow: 0 },
+  }
   // Clima per zone (diverso dallo strumento "Clima" del giocatore, che è climate).
   weather: Climate
   // Semi trasportati dagli erbivori: germogliano dove vengono lasciati.
@@ -507,7 +525,8 @@ export class Simulation {
   private spawn(position: Point, energy: number, parent?: Animal, mate?: Animal, founder?: Lineage) {
     let lineage = parent
       ? parent[state].lineage
-      : (founder ?? this.families[Math.floor(this.random() * E.lineages)])
+      : // Nei mondi primordiali le stirpi fondatrici sono meno di E.lineages: si sceglie fra quelle che ci sono.
+        (founder ?? this.families[Math.floor(this.random() * Math.min(E.lineages, this.families.length))])
     const mutability = this.mutability(parent, mate)
     const cells = growthOrder(parent ? this.mutate(parent, mate, mutability) : [...lineage.cells])
     // Tra corpi di poche cellule basta meno per essere diversi: due organi nuovi su tre cellule cambiano tutto.
@@ -569,6 +588,7 @@ export class Simulation {
         impactY: 0,
         vx: 0,
         vy: 0,
+        omega: 0,
         brain: new Brain(
           count('brain'),
           this.random,
@@ -600,7 +620,11 @@ export class Simulation {
       },
     }
     animal.maxAge = animal[state].life
-    if (parent && mutability !== undefined) animal.energy -= E.fidelityCost * (1 - mutability)
+    if (parent && mutability !== undefined) {
+      const fidelity = E.fidelityCost * (1 - mutability)
+      animal.energy -= fidelity
+      this.ledger.wasted.fidelity += fidelity
+    }
     if (mate) {
       // Il costo di una covata copre le cellule effettive e l’involucro.
       animal.energy -= E.cellEnergy * cells.length
@@ -818,14 +842,13 @@ export class Simulation {
       const waste = (c[state].waste ??= { energy: 0, plant: 0, seeds: 0 })
       waste.energy += meal - amount
       if (plant) waste.plant += meal - amount
-    }
+    } else this.ledger.wasted.digestion += meal - amount
     c[state].experience.remember('food', c)
     c[state].brain.reward(C.foodReward)
     const available = c.energy + amount
-    c.reserve = Math.min(
-      (c[state].counts.reserve ?? 0) * E.reserveCapacity,
-      c.reserve + Math.max(0, available - 100),
-    )
+    const stored = c.reserve + Math.max(0, available - 100)
+    c.reserve = Math.min((c[state].counts.reserve ?? 0) * E.reserveCapacity, stored)
+    this.ledger.wasted.overflow += stored - c.reserve
     c.energy = Math.min(100, available)
   }
   // Osmotrofia (leggi 3): attraverso la superficie esposta passa, al secondo, nutrientUptake × superficie ×
@@ -869,7 +892,7 @@ export class Simulation {
         if (this.disgusted(c, egg.color)) continue
         // L'uovo vale ciò che il genitore ha investito: energia e cellule del nascituro.
         const young = this.young.get(egg.id)!
-        const energy = Math.max(0, young.energy) + E.cellEnergy * young.genome.length
+        const energy = young.energy + E.cellEnergy * young.genome.length
         const amount = Math.min(energy, E.meatMeal)
         this.eggGrid.remove(egg)
         this.eggs.splice(this.eggs.indexOf(egg), 1)
@@ -924,11 +947,13 @@ export class Simulation {
         prey[state].brain.reward(C.painReward)
         if (this.canEscape(prey, c)) {
           prey[state].fleeUntil = this.tick + E.fearSeconds * HZ
-          prey.angle = Math.atan2(delta(prey.y - c.y, H), delta(prey.x - c.x, W))
+          // Direzione opposta a chi morde: la preda vi sterza coi propri motori (advance).
+          prey[state].flee = Math.atan2(delta(prey.y - c.y, H), delta(prey.x - c.x, W))
         }
         const meal = Math.min(prey.energy, (damage * E.biteEnergy) / E.biteDamage)
         prey.energy -= meal
         c.energy -= E.biteCost
+        this.ledger.wasted.bite += E.biteCost
         this.absorb(c, meal, s.guts ? E.mixedBiteEfficiency : 1)
         this.bites++
         s.biteAt = this.tick + E.biteInterval * HZ
@@ -962,6 +987,7 @@ export class Simulation {
       this.signalGrid.add(wave)
       s.signalAt = this.tick + E.signalPeriod * HZ
       c.energy -= E.signalCost
+      this.ledger.wasted.signal += E.signalCost
     }
     return Math.tanh(heard)
   }
@@ -999,6 +1025,7 @@ export class Simulation {
         }
         this.spawn(this.scatter(c, E.divisionRadius), E.mateCost - E.eggOverhead, c, other)
         this.spawn(this.scatter(other, E.divisionRadius), E.mateCost - E.eggOverhead, other, c)
+        this.ledger.wasted.mating += 2 * E.eggOverhead
         return true
       }
     return false
@@ -1091,6 +1118,8 @@ export class Simulation {
       c.energy = (c.energy - E.birthCost) / 2
       s.matureAt = c.age + E.recovery * c.longevity ** E.longevityMaturity
       this.spawn(this.scatter(c, E.divisionRadius), c.energy, c)
+      // Il costo della divisione paga le cellule del figlio (contate a parte); il resto si disperde.
+      this.ledger.wasted.birth += E.birthCost - E.cellEnergy * this.creatures.at(-1)!.genome.length
       this.births++
     }
   }
@@ -1116,7 +1145,7 @@ export class Simulation {
           const x = delta(c.x - other.x, W),
             y = delta(c.y - other.y, H)
           // Il raggio di ricerca comprende anche cellule lontane dal nucleo.
-          const reach = 15 * (a.motion.reach * c.growth + b.motion.reach * other.growth)
+          const reach = BODY_SCALE * (a.motion.reach * c.growth + b.motion.reach * other.growth)
           if (x * x + y * y >= reach * reach) continue
           const hit = contactImpulse(c.cells, a.motion, c.angle, c.growth, other, x, y)
           if (!hit.depth) continue
@@ -1138,7 +1167,7 @@ export class Simulation {
           const length = Math.hypot(nx, ny)
           nx /= length
           ny /= length
-          const depth = 15 * hit.depth
+          const depth = BODY_SCALE * hit.depth
           const bias = Math.min(E.contactMaxSpeed, Math.max(0, depth - E.contactSlop) * E.contactStiffness)
           this.bump(c, other, nx, ny, bias)
           const correction = Math.min(
@@ -1269,10 +1298,19 @@ export class Simulation {
     s.hull ??= hull(c.genome.slice(0, c.cells.length), aquatic)
     const velocity = { vx: s.vx, vy: s.vy }
     const phase = c.id * 2.39996323 + (2 * Math.PI * E.gaitHz * this.tick) / HZ
-    // La deformazione del corpo (soft.ts) disperde parte della spinta.
-    const moved = locomote(s.hull, velocity, c.angle, command * s.motion.drag, biome, phase, 1 / HZ)
+    // Velocità angolare chiesta ai motori: quella del cervello (sterzo × turnSpeed); nella fuga verso la direzione
+    // opposta al pericolo; nessuna mentre dorme (gira solo per le spinte fuori asse e si ferma per attrito). Chi
+    // beve resta fermo ma può girarsi sul posto.
+    const spin: Spin = { omega: s.omega }
+    if (fear && s.flee !== undefined) {
+      const off = Math.atan2(Math.sin(s.flee - c.angle), Math.cos(s.flee - c.angle))
+      spin.target = Math.max(-1, Math.min(1, off * E.fleeSteer)) * E.turnSpeed * E.flightSpeed
+    } else if (!fear && !s.sleeping) spin.target = brain.turn * E.turnSpeed
+    // La deformazione del corpo (soft.ts) disperde parte della forza dei muscoli: costa, non fa risparmiare.
+    const moved = locomote(s.hull, velocity, c.angle, command, biome, phase, 1 / HZ, spin, s.motion.drag)
     s.vx = velocity.vx
     s.vy = velocity.vy
+    s.omega = spin.omega
     // Il freddo costa energia (meno a chi ha riserve di grasso e un corpo grande);
     // il caldo fa venire sete.
     const chill = Math.max(0, E.coldBelow - zone.temperature)
@@ -1316,19 +1354,20 @@ export class Simulation {
                           ? 'Riposa'
                           : 'Calma'
     const before = sector(c)
-    if (!fear && !s.sleeping) c.angle += (brain.turn * E.turnSpeed) / HZ
-    // Spostamento dovuto alla velocità (calcolato con la direzione prima della virata di questo passo).
-    const dx = velocity.vx / HZ,
-      dy = velocity.vy / HZ
+    // Spostamento dovuto alla velocità. Il corpo ruota attorno al baricentro, non al nucleo: girando, il nucleo
+    // (la posizione della creatura) descrive un piccolo arco attorno a esso.
+    const { cu, cv } = s.hull
+    const turned = c.angle + moved.turn
+    const dx =
+        velocity.vx / HZ +
+        (cv * Math.sin(turned) - cu * Math.cos(turned)) -
+        (cv * Math.sin(c.angle) - cu * Math.cos(c.angle)),
+      dy =
+        velocity.vy / HZ +
+        (-cu * Math.sin(turned) - cv * Math.cos(turned)) -
+        (-cu * Math.sin(c.angle) - cv * Math.cos(c.angle))
+    c.angle = turned
     const step = moved.forward
-    // Spinte sbilanciate: il corpo gira da sé in proporzione a quanto avanza. Il momento cresce con la spinta e
-    // lo smorzamento della rotazione con la velocità, quindi il raggio di virata dipende dalla forma e non
-    // dall'andatura né dal mezzo: alla velocità di regime nel mezzo che gli è più congeniale (acqua aperta o
-    // prato) il corpo gira di torqueTurn · spin rad/s.
-    if (step > 0 && s.spin) {
-      const best = Math.max(terminal(s.hull, 0), terminal(s.hull, 3))
-      if (best > 0) c.angle += (E.torqueTurn * s.spin * step) / best
-    }
     // L'urto del passo precedente deforma il corpo; poi si azzera e contacts() lo riaccumula.
     deform(c.cells, c.genome, s.motion, c.angle, step, this.tick, s.impactX, s.impactY)
     s.impactX = s.impactY = 0
@@ -1384,7 +1423,9 @@ export class Simulation {
       if (!this.advance(c)) {
         this.shedSeeds(c, true)
         this.defecate(c)
-        const energy = Math.max(0, c.energy) + c.reserve + E.cellEnergy * c.genome.length
+        // La carcassa vale esattamente ciò che restava: l'ultimo passo di metabolismo può aver portato l'energia
+        // sotto zero, e quel debito si paga con le riserve e le cellule invece di nascere dal nulla.
+        const energy = c.energy + c.reserve + E.cellEnergy * c.genome.length
         const r = { x: c.x, y: c.y, energy, initial: energy, born: this.tick, ...this.flesh(c) }
         this.remains.push(r)
         this.remainsGrid.add(r)
@@ -1420,6 +1461,24 @@ export class Simulation {
   // gradualmente spazio per la ricrescita senza creare nuova energia.
   get worldSeed() {
     return this.map.seed
+  }
+  /** Energia di una creatura (o di un uovo) come la conta storedEnergy(). */
+  private held(c: Animal, egg = false) {
+    const cells = E.cellEnergy * c.genome.length
+    return egg ? c.energy + cells : c.energy + c.reserve + (c[state].waste?.energy ?? 0) + cells
+  }
+  /** Tutta l'energia del mondo: corpi, uova, carcasse, escrementi, disciolto e alghe. */
+  totalEnergy() {
+    return this.storedEnergy() + this.food.length * E.algaeEnergy
+  }
+  /** Entrate e uscite cumulative del registro (vedi `ledger`). */
+  sources() {
+    return this.ledger.grown + this.nutrients.flows.exuded + this.ledger.added
+  }
+  sinks() {
+    const l = this.ledger
+    const wasted = Object.values(l.wasted).reduce((a, b) => a + b, 0)
+    return l.metabolized + l.rotted + this.nutrients.flows.leached + l.removed + wasted
   }
   storedEnergy() {
     return (
@@ -1458,6 +1517,7 @@ export class Simulation {
     if (this.laws < 3) return 0
     const added = this.nutrients.add(x, y, amount)
     this.nutrients.flows.excreted += added
+    this.ledger.added += added
     return added
   }
   private capacity(extra = 0) {
@@ -1628,6 +1688,10 @@ export class Simulation {
       // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.
       internal.vx ??= 0
       internal.vy ??= 0
+      // Mondi salvati prima della rotazione per momenti: riparte senza girare, e la forma si ricalcola.
+      internal.omega ??= 0
+      if (internal.hull && internal.hull.inertia === undefined) delete internal.hull
+      delete (internal as { spin?: number }).spin
       // Mondi salvati con la vecchia repulsione a distanza: lo spostamento salvato non serve più.
       const pushed = internal as { pushX?: number; pushY?: number }
       delete pushed.pushX
@@ -1635,10 +1699,7 @@ export class Simulation {
       internal.impactX ??= 0
       internal.impactY ??= 0
       // Mondi salvati prima della fisica del corpo: occhi orientati e rotazione si ricavano dal corpo.
-      if (!internal.eyes) {
-        const { eyes, spin } = anatomy(animal.cells)
-        Object.assign(internal, { eyes, spin })
-      }
+      if (!internal.eyes) internal.eyes = anatomy(animal.cells).eyes
       // I mondi salvati prima portavano un solo seme, segnato anche sulla creatura.
       const old = internal as { seedAt?: number }
       if (old.seedAt) internal.seeds = [old.seedAt]
@@ -1706,6 +1767,7 @@ export class Simulation {
     const last = this.creatures.pop()!
     if (last !== c) this.creatures[i] = last
     this.captures++
+    this.ledger.removed += this.held(c)
     return structuredClone({ creature: { ...c }, internal: c[state] })
   }
   // Retino su un uovo: l'uovo sparisce e il nascituro viene restituito con esso.
@@ -1717,6 +1779,7 @@ export class Simulation {
     this.eggGrid.remove(egg)
     this.young.delete(id)
     this.captures++
+    this.ledger.removed += this.held(c, true)
     // `at` è il tick della raccolta: al rilascio l'incubazione riprende da qui.
     return structuredClone({ egg, at: this.tick, creature: { ...c }, internal: c[state] })
   }
@@ -1727,10 +1790,7 @@ export class Simulation {
     const body = captive.creature
     const internal = structuredClone(captive.internal) as State
     const energy =
-      Math.max(0, body.energy) +
-      body.reserve +
-      (internal.waste?.energy ?? 0) +
-      E.cellEnergy * body.genome.length
+      body.energy + body.reserve + (internal.waste?.energy ?? 0) + E.cellEnergy * body.genome.length
     if (this.creatures.length + this.eggs.length >= E.safetyLimit || this.capacity(energy) < this.food.length)
       return false
     const animal = structuredClone(body) as Animal
@@ -1743,7 +1803,7 @@ export class Simulation {
     Brain.restore(internal.brain)
     Object.setPrototypeOf(internal.experience, Experience.prototype)
     // Posata dal retino: parte da ferma.
-    internal.vx = internal.vy = 0
+    internal.vx = internal.vy = internal.omega = 0
     // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce.
     const lineage =
       this.families.find((f) => f.species === animal.species && !f.pending) ??
@@ -1773,7 +1833,11 @@ export class Simulation {
       this.eggs.splice(at, 0, egg)
       this.eggGrid.add(egg)
       this.young.set(animal.id, animal)
-    } else this.enter(animal)
+      this.ledger.added += this.held(animal, true)
+    } else {
+      this.enter(animal)
+      this.ledger.added += this.held(animal)
+    }
     this.releases++
     return true
   }
@@ -1801,7 +1865,7 @@ export class Simulation {
       const dx = delta(c.x - x, W),
         dy = delta(c.y - y, H)
       if (dx * dx + dy * dy > E.touchRadius ** 2) continue
-      c.angle = Math.atan2(dy, dx)
+      c[state].flee = Math.atan2(dy, dx)
       c[state].fleeUntil = this.tick + E.fearSeconds * HZ
       c[state].brain.turn = 0
       c.mood = 'Spaventata'
@@ -1817,6 +1881,7 @@ export class Simulation {
     )
       return false
     this.spawn({ x: wrap(x, W), y: wrap(y, H) }, E.seedEnergy)
+    this.ledger.added += this.held(this.creatures.at(-1)!)
     return true
   }
 }

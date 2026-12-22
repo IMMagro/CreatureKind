@@ -72,7 +72,10 @@ test('Il ripristino durante la cova preserva embrioni, crescita, griglie, cervel
     while (world.tick < laid.at(-1)!.hatch) world.step()
     const born = laid.filter((e) => world.creatures.some((c) => c.id === e.id))
     hatched.push(born.map((e) => e.id))
-    const egg = born[0]
+    // Cresce solo chi ha energia oltre growthReserve: si guarda il primo nato che ne ha, se c'è.
+    const fed = (e: (typeof born)[number]) =>
+      world.creatures.find((c) => c.id === e.id)!.energy > E.growthReserve
+    const egg = born.find(fed) ?? born[0]
     assert.ok(egg)
     const child = world.creatures.find((c) => c.id === egg.id)!
     assert.equal(child.parent, egg.parent)
@@ -81,7 +84,7 @@ test('Il ripristino durante la cova preserva embrioni, crescita, griglie, cervel
     assert.ok(connected(child.cells))
     const initial = child.growth
     for (let i = 0; i < HZ; i++) world.step()
-    assert.ok(child.growth > initial || initial === 1)
+    assert.ok(child.growth > initial || initial === 1 || child.energy <= E.growthReserve)
     assert.ok(connected(child.cells))
     assert.ok(world.storedEnergy() + world.food.length * E.algaeEnergy <= E.energyBudget)
   }

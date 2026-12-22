@@ -206,31 +206,51 @@ export function exposure(body: readonly Cell[], samples = 48) {
 export function place(c: Point) {
   return { u: c.x, v: c.y }
 }
+
+/** Unità del mondo per unità del corpo: una cellula di raggio 0,5 è larga 15 unità del mondo. */
+export const BODY_SCALE = 15
+/** Massa di una cellula: proporzionale all'area del disco, la corazza è `armorDensity` volte più densa. */
+export const cellMass = (c: Cell) => (2 * radius(c)) ** 2 * (c.type === 'armor' ? E.armorDensity : 1)
 /**
- * Fisica del corpo. Ogni cellula motoria spinge lungo l'asse del corpo: libera
- * dietro, frenata dal proprio corpo davanti. La spinta agisce nel punto in cui
- * sta la cellula, quindi una spinta lontana dal baricentro fa ruotare il corpo.
- * `spin` è il momento delle spinte diviso per l'inerzia di rotazione del corpo
- * (positivo = verso +v): a piena andatura il corpo gira di `torqueTurn · spin` rad/s.
+ * Meccanica del corpo a riposo, unica fonte per anatomy, locomotion.ts (hull) e soft.ts: massa totale,
+ * baricentro pesato per massa (cu, cv) e momento d'inerzia attorno al baricentro, in unità del corpo.
+ * Ogni cellula è un disco: oltre alla distanza dal baricentro conta il suo stesso raggio (m·r²/2).
+ */
+export function mechanics(body: readonly Cell[]) {
+  const cells = cartesian(body)
+  let mass = 0,
+    cu = 0,
+    cv = 0
+  for (const c of cells) {
+    const m = cellMass(c)
+    mass += m
+    cu += m * c.x
+    cv += m * c.y
+  }
+  if (mass > 0) {
+    cu /= mass
+    cv /= mass
+  }
+  let inertia = 0
+  for (const c of cells) inertia += cellMass(c) * ((c.x - cu) ** 2 + (c.y - cv) ** 2 + radius(c) ** 2 / 2)
+  return { cells, mass, cu, cv, inertia }
+}
+
+/**
+ * Fisica del corpo. Ogni cellula motoria spinge lungo l'asse del corpo: libera dietro, frenata dal proprio
+ * corpo davanti (`offAxis`). La spinta agisce nel punto in cui sta la cellula, quindi una spinta lontana dal
+ * baricentro (pesato per massa, come in `mechanics`) fa ruotare il corpo. `spin` è il momento di queste
+ * spinte ideali diviso per l'inerzia (positivo = verso +v): misura lo sbilanciamento della forma, mentre la
+ * rotazione vera, che dipende da mezzo, arti e reclutamento, si integra in locomotion.ts.
  * Ogni occhio guarda nella direzione in cui sta rispetto al nucleo.
  */
 export function anatomy(body: readonly Cell[]) {
-  const cells = cartesian(body)
+  const { cells, cv, inertia } = mechanics(body)
   let thrust = 0,
-    cu = 0,
-    cv = 0
+    torque = 0
   const eyes: number[] = []
-  const at = cells.map(place)
-  for (const p of at) {
-    cu += p.u / cells.length
-    cv += p.v / cells.length
-  }
-  let torque = 0,
-    inertia = 0
-  cells.forEach((c, i) => {
-    const { u, v } = at[i]
-    // Ogni cellula è un disco: anche quella sul baricentro oppone resistenza alla rotazione.
-    inertia += (u - cu) ** 2 + (v - cv) ** 2 + E.cellInertia
+  for (const c of cells) {
+    const { u, v } = place(c)
     if (c.type === 'eye') eyes.push(Math.atan2(v, u))
     if (c.type === 'motor') {
       const force = u < 0 ? 1 : E.offAxis
@@ -238,9 +258,9 @@ export function anatomy(body: readonly Cell[]) {
       // Spinta lungo +u applicata a distanza (v - cv) dal baricentro: momento -(v - cv)·F.
       torque -= (v - cv) * force
     }
-  })
+  }
   const range = eyes.length ? Math.min(E.maxVision, E.vision + E.visionBonus * (eyes.length - 1)) : 0
-  return { range, thrust, eyes, spin: thrust ? torque / inertia : 0 }
+  return { range, thrust, eyes, spin: thrust && inertia ? torque / inertia : 0 }
 }
 
 /**
