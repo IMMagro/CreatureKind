@@ -57,7 +57,7 @@ export async function start(
   const market = new Market(players)
   const archive = new Archive(players.db, host.epoch)
   const { sim, chronicle } = host
-  chronicle.archive = () => archive.store(chronicle.lineage)
+  chronicle.archive = () => archive.keep(chronicle.lineage)
   host.pending = players.moves(host.epoch, host.applied)
   // Un mondo salvato subito ha la sua data di nascita: le mosse successive si possono sempre ripetere.
   await host.save()
@@ -124,11 +124,15 @@ export async function start(
   function tend(player: number, ask: { visit?: boolean; supply?: Supply } = {}) {
     if (host.behind()) return
     const done = players.tend(player, host.epoch, sim.tick, Date.now(), ask)
-    if (done.buried) {
-      host.perform(done.buried.move)
-      host.applied = done.buried.id
-      // Se era in vendita, l'annuncio si chiude.
-      market.sweep(Date.now())
+    const { buried } = done
+    if (buried) {
+      // La morte è già nel database: se il mondo non la registra si riparte.
+      settle(() => {
+        host.perform(buried.move)
+        return buried.id
+      })
+      // Se era in vendita, l'annuncio si chiude; se non riesce ci pensa il controllo periodico.
+      safely('Controllo del mercato', () => market.sweep(Date.now()))
     }
     return done
   }
@@ -228,7 +232,7 @@ export async function start(
   function capture(c: Client, player: Account, kind: Kind, id: number) {
     const action = kind === 'egg' ? 'captureEgg' : 'capture'
     const no = (code: string, reason: string) => reply(c, action, false, reason, { id, kind, code })
-    if (host.behind()) return no('busy', 'Il mondo si sta riallineando: riprova tra poco.')
+    if (host.behind() || !players.writable()) return no('busy', 'Il mondo si sta riallineando: riprova tra poco.')
     const list: (Creature | Egg)[] = kind === 'egg' ? sim.eggs : sim.creatures
     const target = list.find((x) => x.id === id)
     if (!visible(c, target)) return no('gone', 'È troppo lontana per il retino.')
@@ -264,7 +268,7 @@ export async function start(
 
   function release(c: Client, player: Account, id: number, x: number, y: number) {
     const no = (reason: string) => reply(c, 'release', false, reason, { id })
-    if (host.behind()) return no('Il mondo si sta riallineando: riprova tra poco.')
+    if (host.behind() || !players.writable()) return no('Il mondo si sta riallineando: riprova tra poco.')
     if (!Number.isFinite(x) || !Number.isFinite(y) || !visible(c, { x, y }))
       return no('Puoi liberarla solo dove stai guardando.')
     tend(player.id)
@@ -326,6 +330,15 @@ export async function start(
     publish()
   }
 
+  // Per i lavori periodici: ogni scrittura nel database riesce tutta o per niente, quindi se è occupato
+  // si riprova al giro dopo invece di fermare il server.
+  function safely(what: string, work: () => void) {
+    try {
+      work()
+    } catch (error) {
+      console.error(what + ': non riuscito.', error)
+    }
+  }
   // Un errore dopo aver toccato il mondo lo lascerebbe in disaccordo con il terrario: meglio ripartire
   // dall'ultimo salvataggio, che ripete solo le mosse registrate davvero.
   function settle(record: () => number) {
@@ -425,14 +438,22 @@ export async function start(
       chronicle.logged = false
       for (const c of clients) send(c, { journal: chronicle.journal })
     }, 500),
-    everyone(60_000, wallet),
-    setInterval(() => {
-      market.sweep(Date.now())
-      publish()
-    }, 10_000),
-    setInterval(() => {
-      for (const id of players.keepers()) tend(id)
-    }, 600_000),
+    everyone(60_000, (c) => safely('Aggiornamento del giocatore', () => wallet(c))),
+    setInterval(
+      () =>
+        safely('Controllo del mercato', () => {
+          market.sweep(Date.now())
+          publish()
+        }),
+      10_000,
+    ),
+    setInterval(
+      () =>
+        safely('Controllo delle serre', () => {
+          for (const id of players.keepers()) safely('Controllo della serra ' + id, () => tend(id))
+        }),
+      600_000,
+    ),
     setInterval(() => void persist().catch((e) => console.error('Salvataggio non riuscito:', e)), 30_000),
   ]
   await new Promise<void>((resolve) => http.listen(port, resolve))
@@ -458,7 +479,8 @@ export async function start(
     const closed = close()
     try {
       await persist()
-      archive.store(chronicle.lineage)
+      // Se non riesce, alla prossima apertura si riscrive ciò che è nel mondo salvato.
+      archive.keep(chronicle.lineage)
     } finally {
       await closed
       players.db.close()

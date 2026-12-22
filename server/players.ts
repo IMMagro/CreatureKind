@@ -20,6 +20,13 @@ export class Players {
   constructor(file: string) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
     this.db = new DatabaseSync(file)
+    // Con il registro WAL chi legge da un altro programma non blocca il server; se scrive, lo si aspetta un poco.
+    this.db.exec('pragma busy_timeout = 1000')
+    try {
+      this.db.exec('pragma journal_mode = wal')
+    } catch (error) {
+      console.warn('Il database è in uso da un altro programma, il registro WAL resta spento:', error)
+    }
     this.db.exec(`
       create table if not exists players (
         id integer primary key, name text unique not null, token text not null,
@@ -96,6 +103,15 @@ export class Players {
     } catch (error) {
       this.db.exec('rollback')
       throw error
+    }
+  }
+  /** Falso se un altro programma tiene bloccato il database: meglio saperlo prima di toccare il mondo. */
+  writable() {
+    try {
+      this.transaction(() => {})
+      return true
+    } catch {
+      return false
     }
   }
   private log(world: number, tick: number, move: Move) {

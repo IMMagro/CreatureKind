@@ -587,3 +587,60 @@ test('Chi tiene aperto un collegamento non blocca lo spegnimento né il salvatag
   }
   await rm(dir, { recursive: true })
 })
+
+test('Un altro programma che legge o blocca il database non ferma il server', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42)
+  const other = new DatabaseSync(join(dir, 'w.db'))
+  other.exec('begin')
+  other.prepare('select * from players').all()
+  // Chi legge non disturba: si può scrivere.
+  const anna = await player(server.port)
+  assert.ok((await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login.id)
+  other.exec('commit')
+  // Chi scrive blocca, ma la potatura del registro non perde antenati.
+  const { chronicle } = server.host
+  const old = { ...chronicle.lineage.values().next().value!, id: 900001, parent: 0, father: 0, died: 5 }
+  chronicle.lineage.set(old.id, old)
+  other.exec('begin immediate')
+  chronicle.archive!()
+  chronicle.lineage.delete(old.id)
+  // La cattura si rifiuta prima di toccare il mondo.
+  const c = server.host.sim.creatures[0]
+  anna.socket.send(JSON.stringify({ view: { x: c.x - 100, y: c.y - 100, w: 200, h: 200 } }))
+  assert.equal((await anna.ask({ capture: c.id }, result('capture'))).result.code, 'busy')
+  assert.ok(server.host.sim.creatures.includes(c))
+  assert.equal(server.archive.get(old.id)?.died, 5)
+  other.exec('commit')
+  chronicle.archive!()
+  const count = other.prepare('select count(*) as n from ancestors where id = ?')
+  assert.equal((count.get(old.id) as { n: number }).n, 1)
+  other.close()
+  anna.socket.close()
+  await server.stop()
+  assert.deepEqual((await readdir(dir)).filter((f) => /-(wal|shm)$/.test(f)), [])
+  await rm(dir, { recursive: true })
+})
+
+test('L’archivio porta con sé anche ciò che è rimasto nel registro WAL', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.db')
+  const players = new Players(file)
+  const reader = new DatabaseSync(file)
+  reader.exec('begin')
+  reader.prepare('select * from players').all()
+  players.login('Anna')
+  players.db.close()
+  assert.ok((await readdir(dir)).includes('w.db-wal'))
+  const folder = await shelve(join(dir, 'w.bin'), file)
+  assert.deepEqual(await readdir(dir), ['archivio'])
+  reader.close()
+  const kept = new Players(join(folder, 'w.db'))
+  assert.ok(kept.db.prepare('select 1 from players where name = ?').get('Anna'))
+  kept.db.close()
+  // Al suo posto nasce un database vuoto.
+  const fresh = new Players(file)
+  assert.equal(fresh.db.prepare('select 1 from players').get(), undefined)
+  fresh.db.close()
+  await rm(dir, { recursive: true })
+})

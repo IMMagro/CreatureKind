@@ -8,7 +8,7 @@ import { basename, dirname, join } from 'node:path'
 export async function shelve(file: string, database: string, now = new Date()) {
   const folder = join(dirname(file), 'archivio', now.toISOString().replace(/[:.]/g, '-'))
   await mkdir(folder, { recursive: true })
-  // I file -wal e -shm esistono solo se il database è stato chiuso male.
+  // I file -wal e -shm restano se il database è stato chiuso male o se un altro programma lo sta leggendo.
   const moved: [string, string][] = []
   for (const path of [file, database, database + '-wal', database + '-shm'])
     try {
