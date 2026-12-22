@@ -42,7 +42,7 @@ test('la carne velenosa fa ammalare a poco a poco chi la mangia', () => {
   assert.equal(safe.sim.bites, 1)
   assert.equal(toxic.sim.bites, 1)
   assert.equal(safe.hunter.health, 100)
-  assert.equal(toxic.hunter.sick, true)
+  assert.ok(toxic.hunter.toxicity! > 0)
   const early = toxic.hunter.health
   run(toxic.sim, 3 * HZ)
   assert.ok(toxic.hunter.health < early - 5)

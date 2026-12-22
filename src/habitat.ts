@@ -1,5 +1,6 @@
 import { TERRARIUM_PACE, WORLD_PACE } from './engine/config.ts'
-import { stage, vigor, type Captured, type Egg } from './engine/simulation.ts'
+import { healthy, type Condition } from './engine/condition.ts'
+import { stage, vigor, type Captured, type Creature, type Egg } from './engine/simulation.ts'
 import { rules, today, type Captive, type Player } from './player.ts'
 
 /** La serra vive con il tempo reale, separata dal mondo: niente simulazione, solo scorte che
@@ -39,6 +40,15 @@ export function createHabitat(now = 0): Habitat {
 }
 const body = (guest: Captive) => (guest.source as Captured).creature
 
+function recovered(guest: Captive) {
+  const { creature, internal } = guest.source as { creature: Creature; internal?: { condition?: Condition } }
+  delete creature.wounds
+  delete creature.toxicity
+  delete creature.choking
+  creature.fitness = 1
+  if (internal) internal.condition = healthy()
+}
+
 /** Un minuto di serra. Restituisce la causa se l'ospite muore. */
 function minute(h: Habitat, guest: Captive): Cause | undefined {
   const c = body(guest)
@@ -58,6 +68,8 @@ function minute(h: Habitat, guest: Captive): Cause | undefined {
   c.health = starving
     ? c.health - 100 * share(hours.faint)
     : Math.min(100, Math.max(0, c.health) + 100 * share(hours.heal))
+  // Al riparo e nutrita smaltisce il veleno in fretta; le ferite si chiudono quando torna in salute.
+  if (!starving && c.health >= 100 && (c.wounds || c.toxicity || c.fitness < 1)) recovered(guest)
   c.age += MINUTE / 1000 / SLOW
   if (c.health <= 0) return c.hydration <= 0 ? 'sete' : 'fame'
   if (c.age >= c.maxAge) return 'vecchiaia'

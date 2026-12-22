@@ -5,6 +5,20 @@ import { Grid, sector } from './grid.ts'
 import { Soil, SOIL, SOIL_COLS } from './soil.ts'
 import { Nutrients, NUTRIENT, NUTRIENT_COLS, type NutrientFlows } from './nutrients.ts'
 import { Climate, epoch, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
+import {
+  bleed,
+  fitness,
+  healCost,
+  healing,
+  healthy,
+  injure,
+  mend,
+  metabolize,
+  toxicity,
+  visibleWounds,
+  type Condition,
+  type Wound,
+} from './condition.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 
 import { growBody, deform, contactImpulse, type Motion } from './soft.ts'
@@ -18,6 +32,7 @@ import {
   anatomy,
   founder,
   mutate,
+  place,
   primordial,
   type Cell,
   type Kind,
@@ -65,8 +80,14 @@ export type Creature = Point & {
   venom?: boolean
   // Gene del tasso di mutazione: probabilità che il corpo di un figlio muti. Assente nei mondi già evoluti.
   mutability?: number
-  // Sta male per il veleno di ciò che ha mangiato.
-  sick?: boolean
+  // Quota della forza muscolare che le resta (0–1): fame, sete, veleno e motori feriti. L'età è in `vigor`.
+  fitness: number
+  // Concentrazione del veleno nel sangue: 1 è grave. Assente se il sangue è pulito.
+  toxicity?: number
+  // Ferite aperte o in via di guarigione, sulla cellula colpita. Assenti se è integra.
+  wounds?: Wound[]
+  // Quanto le manca l'ossigeno in acqua profonda (0–1). Assente se respira.
+  choking?: number
 }
 
 // Una forma nuova resta una varietà della specie madre (stesso nome e colore)
@@ -147,8 +168,8 @@ type State = {
   waste?: { energy: number; plant: number; seeds: number }
   // Nuotava quando l'acqua è gelata: resta sotto il ghiaccio finché non torna a terra.
   under?: boolean
-  // Danno del veleno ingerito che deve ancora fare effetto.
-  poison?: number
+  // Veleno e ferite (condition.ts).
+  condition: Condition
 }
 // I Symbol non entrano nello structured clone del messaggio dal worker.
 const state = Symbol('metabolism')
@@ -598,6 +619,7 @@ export class Simulation {
       hybrid: !!mate && !!parent && mate.species !== parent.species,
       stage: 'Giovane',
       vigor: E.youthVigor,
+      fitness: 1,
       maxAge: 0,
       mood: 'Calma',
       [state]: {
@@ -635,6 +657,7 @@ export class Simulation {
         fleeUntil: 0,
         // Chi nasce sotto il ghiaccio, anche da un uovo, è sotto come la madre.
         under: parent?.[state].under,
+        condition: healthy(),
       },
     }
     animal.maxAge = animal[state].life
@@ -883,13 +906,13 @@ export class Simulation {
     c.energy += into
     c.reserve += got - into
   }
-  // Il male di un pasto: il veleno agisce nei secondi dopo, ma chi ha un cervello collega subito il male alla preda.
+  // Il male di un pasto: il veleno entra nell'intestino e agisce nei secondi dopo, ma chi ha un cervello collega subito il male alla preda.
   private suffer(c: Animal, prey: { toxin?: number; color: number }, amount: number, wound = 0) {
     if (this.laws < 2) return
     const dose = ((E.toxinDamage * amount) / E.biteEnergy) * (prey.toxin ?? 0) * (1 - (c.toxin ?? 0))
     const s = c[state]
     if (dose > 0) {
-      s.poison = (s.poison ?? 0) + dose
+      s.condition.gut += dose
       this.poisonings++
     }
     s.experience.taste(prey.color, dose + wound, s.counts.brain ?? 0)
@@ -948,6 +971,30 @@ export class Simulation {
         return
       }
   }
+  /** Ferisce `c` sulla cellula più vicina a chi la colpisce. Restituisce il danno immediato; il resto dipende da
+   * quanto sanguinerà. Nei mondi nati prima delle leggi 2 il danno è tutto immediato. */
+  private wound(c: Animal, damage: number, from: Point) {
+    if (this.laws < 2) return damage
+    const x = delta(from.x - c.x, W),
+      y = delta(from.y - c.y, H)
+    // Direzione del colpo nel riferimento del corpo.
+    const u = x * Math.cos(c.angle) + y * Math.sin(c.angle),
+      v = y * Math.cos(c.angle) - x * Math.sin(c.angle)
+    const scale = BODY_SCALE * c.growth
+    let hit = 0,
+      nearest = Infinity
+    c.cells.forEach((cell, i) => {
+      const p = place(cell)
+      const d = (p.u * scale - u) ** 2 + (p.v * scale - v) ** 2
+      if (d < nearest) {
+        nearest = d
+        hit = i
+      }
+    })
+    injure(c[state].condition, hit, damage)
+    c.wounds = visibleWounds(c[state].condition)
+    return damage * E.biteShock
+  }
   private bite(c: Animal) {
     const s = c[state]
     for (const bucket of this.animalGrid.nearby[sector(c)])
@@ -956,10 +1003,11 @@ export class Simulation {
         if (c.power <= prey.power || prey.energy <= E.biteCost) continue
         if (this.disgusted(c, prey.color)) continue
         const damage =
-          ((E.biteDamage * c.vigor * (1 + E.frailty * (1 - prey.vigor))) /
+          ((E.biteDamage * c.vigor * c.fitness * (1 + E.frailty * (1 - prey.vigor))) /
             (1 + E.armorShield * (prey[state].counts.armor ?? 0))) *
           (prey.spines ? 1 - E.spineShield : 1)
-        prey.health = Math.max(0, prey.health - damage)
+        const shock = this.wound(prey, damage, c)
+        prey.health = Math.max(0, prey.health - shock)
         prey.pain = Math.min(100, prey.pain + damage)
         prey[state].experience.remember('attacker', c, c.id)
         prey[state].experience.remember('danger', prey)
@@ -981,7 +1029,7 @@ export class Simulation {
         if (prey.spines) {
           // La corazza di chi morde attenua anche le punture.
           wound = E.spineWound / (1 + E.armorShield * (s.counts.armor ?? 0))
-          c.health = Math.max(0, c.health - wound)
+          c.health = Math.max(0, c.health - this.wound(c, wound, prey))
           c.pain = Math.min(100, c.pain + wound)
           s.brain.reward(C.painReward)
           this.pricks++
@@ -1056,7 +1104,7 @@ export class Simulation {
   private reach(c: Animal, command: number) {
     const s = c[state]
     s.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic)
-    return terminal(s.hull, s.biome ?? this.map.at(c.x, c.y), command * c.vigor)
+    return terminal(s.hull, s.biome ?? this.map.at(c.x, c.y), command * c.vigor * c.fitness)
   }
   // Fuggire ha senso se a tutta forza si corre abbastanza rispetto all'inseguitore, ciascuno nel proprio mezzo:
   // un nuotatore che a terra si trascina non scappa, in acqua sì.
@@ -1132,7 +1180,9 @@ export class Simulation {
         E.dangerThreshold + personality.boldness * C.approachRisk
     if (s.escaping) brain.speed = Math.min(1, brain.speed + C.caution * (1 - personality.boldness))
 
-    if (s.counts.meat && brain.eat && this.tick >= s.digestUntil) {
+    // La nausea spegne l'appetito a tratti: più veleno c'è nel sangue, più di rado si mangia.
+    const appetite = !c.toxicity || this.random() < 1 / (1 + E.toxinNausea * c.toxicity)
+    if (s.counts.meat && appetite && brain.eat && this.tick >= s.digestUntil) {
       // Se attaccare lo decide il cervello (l'uscita «morso», con l'istinto della fame dei fondatori), non una
       // soglia di energia: restano solo i limiti fisici, la forza (bite) e l'energia per pagare il morso. Uno
       // stomaco pieno non trattiene il boccone: l'eccesso va perso (absorb).
@@ -1147,7 +1197,7 @@ export class Simulation {
       )
         this.bite(c)
     }
-    if (s.guts && brain.eat && this.tick >= s.digestUntil) this.eat(c)
+    if (s.guts && appetite && brain.eat && this.tick >= s.digestUntil) this.eat(c)
     // Un partner disponibile consente una covata prima della divisione autonoma.
     if (c.age >= s.matureAt && this.pair(c)) return
     if (
@@ -1248,6 +1298,46 @@ export class Simulation {
     collide(a, a.hull.mass, b, b.hull.mass, nx, ny, bias)
   }
 
+  /** Veleno e ferite per un passo: danno, dolore, acqua persa e forza che resta. Restituisce l'energia spesa. */
+  private ail(c: Animal) {
+    const k = c[state].condition
+    let spent = 0
+    if (k.gut || k.blood) {
+      const { damage, energy } = metabolize(k, c.cells.length, c.toxin ?? 0)
+      c.health = Math.max(0, c.health - damage)
+      c.pain = Math.min(100, c.pain + damage)
+      spent = energy
+      const level = Math.round(toxicity(k, c.cells.length) * 20) / 20
+      if (level > 0) c.toxicity = level
+      else delete c.toxicity
+    } else delete c.toxicity
+    if (k.wounds.length) {
+      const lost = bleed(k, c.hydration)
+      c.health = Math.max(0, c.health - lost)
+      c.hydration -= lost * E.bleedThirst
+    }
+    if (k.wounds.length || c.wounds) {
+      const seen = visibleWounds(k)
+      if (seen) c.wounds = seen
+      else delete c.wounds
+    }
+    c.fitness = fitness(k, c.cells, c.energy, c.hydration)
+    return spent
+  }
+  /** Guarigione per un passo: ricostruisce salute e chiude le ferite. Restituisce l'energia spesa. */
+  private recover(c: Animal) {
+    if (this.laws < 2) {
+      c.health = Math.min(100, c.health + E.healRate / HZ)
+      return 0
+    }
+    if (c.health >= 100 && !c[state].condition.wounds.length) return 0
+    const k = c[state].condition
+    const amount = healing(k, c.cells.length, c.energy, c.hydration)
+    c.health = Math.min(100, c.health + amount)
+    mend(k, amount)
+    return healCost(amount, c.cells.length)
+  }
+
   private advance(c: Animal) {
     const s = c[state],
       brain = s.brain
@@ -1284,17 +1374,9 @@ export class Simulation {
       c.health = Math.max(0, c.health - damage)
       c.pain = Math.min(100, c.pain + damage)
     }
-    if (s.poison) {
-      const damage = Math.min(s.poison, E.toxinPerSecond / HZ)
-      s.poison -= damage
-      c.health = Math.max(0, c.health - damage)
-      c.pain = Math.min(100, c.pain + damage)
-      if (s.poison > 0) c.sick = true
-      else {
-        delete s.poison
-        delete c.sick
-      }
-    }
+    if (breathless > 0) c.choking = Math.round(breathless * 10) / 10
+    else delete c.choking
+    const ailing = this.laws >= 2 ? this.ail(c) : 0
     c.age += 1 / HZ
     if (s.seeds) this.shedSeeds(c)
     if (s.waste && s.waste.energy >= E.dungPerCell * c.cells.length) this.defecate(c)
@@ -1316,8 +1398,7 @@ export class Simulation {
     }
     c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
     c.pain = Math.max(0, c.pain - E.painRecovery / HZ)
-    if (c.health > 0 && !fear && !s.poison && (free || !breathless))
-      c.health = Math.min(100, c.health + E.healRate / HZ)
+    const mended = c.health > 0 && !fear && (free || !breathless) ? this.recover(c) : 0
     c.biting = s.biteAt - this.tick > (E.biteInterval - E.biteDuration) * HZ
     c.fatigue = Math.max(
       0,
@@ -1331,7 +1412,7 @@ export class Simulation {
       c.energy += amount
     }
     // Velocità desiderata, come frazione della velocità di regime nel mezzo: diventa una spinta in locomote().
-    const command = drink || s.sleeping ? 0 : c.vigor * (fear ? E.flightSpeed : brain.speed)
+    const command = drink || s.sleeping ? 0 : c.vigor * c.fitness * (fear ? E.flightSpeed : brain.speed)
     s.hull ??= hull(c.genome.slice(0, c.cells.length), aquatic)
     const velocity = { vx: s.vx, vy: s.vy }
     const phase = c.id * 2.39996323 + (2 * Math.PI * E.gaitHz * this.tick) / HZ
@@ -1355,6 +1436,8 @@ export class Simulation {
     const heat = Math.max(0, zone.temperature - E.heatAbove)
     c.hydration -= (E.heatThirst * heat) / HZ
     const burned =
+      ailing +
+      mended +
       ((E.coldCost * chill) / insulation +
         s.cost +
         s.upkeep +
@@ -1719,6 +1802,8 @@ export class Simulation {
       animal.hybrid ??= !!internal.hybrid
       animal.vigor ??= 1
       animal.stage ??= 'Adulta'
+      animal.fitness ??= 1
+      internal.condition ??= healthy()
       animal.maxAge ??= internal.life
       internal.upkeep ??= 0
       // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.

@@ -47,7 +47,7 @@ function tags(c: Creature) {
       : ['mutable', 'Mutevole', 'I suoi figli mutano spesso'])
   if (c.venom)
     list.push(['venom', 'Velenosa', 'Chi ne mangia la carne si ammala e, se ha un cervello, impara a evitarla'])
-  if (c.sick)
+  if (c.toxicity)
     list.push(['sick', 'Avvelenata', 'Sta male per qualcosa che ha mangiato'])
   const key = list.map((t) => t[0]).join()
   if (key === lastTags) return
