@@ -46,6 +46,21 @@ body {
   width: 72px;
   height: 72px;
 }
+#loadingText {
+  padding: 0 20px;
+  text-align: center;
+}
+#rescue {
+  display: grid;
+  gap: 10px;
+}
+#rescue button {
+  padding: 12px 22px;
+}
+#rescue button:not(.action) {
+  background: #2b4152;
+  color: #f7f6e5;
+}
 button,
 input {
   color: inherit;
@@ -495,6 +510,30 @@ output {
   padding: 10px 16px;
   text-align: center;
   pointer-events: none;
+  /* Valori del browser per i popover, che lo metterebbero al centro. */
+  top: auto;
+  right: auto;
+  margin: 0;
+  color: inherit;
+  overflow: visible;
+}
+#unsaved {
+  position: fixed;
+  top: calc(var(--pad) + 74px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 15px 10px;
+  white-space: nowrap;
+  color: #ffe3e0;
+  background: #4b2530;
+  border: 2px solid #ff7d7d;
+}
+/* Sotto i 16 pixel iOS ingrandisce la pagina a ogni campo toccato. */
+@media (pointer: coarse) {
+  #settings :is(#observer, #seed, #recent),
+  .codex .cx-filters :is(input, select) {
+    font-size: 16px;
+  }
 }
 @media (max-width: 1080px) {
   :root {
@@ -644,6 +683,9 @@ output {
     margin-top: -10px;
     margin-bottom: -30px;
     top: -10px;
+  }
+  #unsaved {
+    top: 104px;
   }
   output {
     bottom: 165px;

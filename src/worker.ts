@@ -231,7 +231,7 @@ function release(id: number, x: number, y: number) {
 self.onmessage = ({ data }: MessageEvent<Command>) => {
   if ('start' in data) {
     void start(data.start, data.fresh).catch((err) => {
-      postMessage({ loading: 'Impossibile recuperare il mondo. Il salvataggio è rimasto intatto.' })
+      postMessage({ loading: 'Impossibile recuperare il mondo. Il salvataggio è rimasto intatto.', failed: true })
       console.error(err)
     })
   } else if (!sim) return
