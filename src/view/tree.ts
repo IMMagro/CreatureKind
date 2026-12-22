@@ -13,7 +13,8 @@ const ROW = 84,
   DEPTH = 2
 const day = (tick: number) => 'giorno ' + (1 + Math.floor(tick / (HZ * DAY)))
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0')
-let key = ''
+let key = '',
+  story = ''
 const handlers = { pick: (_: number) => {}, open: (_: number) => {} }
 
 type Placed = { node?: Ancestor; id: number; x: number; level: number; child?: Placed; more: boolean }
@@ -78,6 +79,7 @@ export function drawTree(root: number, nodes: Ancestor[], selected: number, tick
     button.className = 'node'
     button.style.left = p.x + '%'
     button.style.top = y + 'px'
+    button.dataset.id = String(p.id)
     const label = document.createElement('small')
     label.textContent = '#' + p.id
     if (p.id >= 100000) label.className = 'long-id'
@@ -120,12 +122,28 @@ export function drawTree(root: number, nodes: Ancestor[], selected: number, tick
     buttons.push(button)
   }
   box.style.height = height + 'px'
+  // Chi usa la tastiera resta sullo stesso antenato; se è sparito, sulla radice.
+  const held = document.activeElement
+  const inside = box.contains(held) || card.contains(held)
+  const id = held instanceof HTMLElement ? held.dataset.id : undefined
   box.replaceChildren(svg, ...buttons)
+  const focus = () => {
+    if (!inside || (held?.isConnected && !card.hidden)) return
+    const next = buttons.find((b) => b.dataset.id === id) ?? buttons.find((b) => b.dataset.id === String(root))
+    next?.focus({ preventScroll: true })
+  }
 
   // Scheda storica della radice quando non è la creatura selezionata.
   const a = byId.get(root)
   card.hidden = !a || root === selected
-  if (!a || root === selected) return
+  if (!a || root === selected) {
+    story = ''
+    return focus()
+  }
+  // La scheda è annunciata dai lettori di schermo: si riscrive solo se cambia lei, non il resto dell'albero.
+  const tale = JSON.stringify([root, selected, a.species, a.died, a.caught])
+  if (tale === story) return focus()
+  story = tale
   const gone = a.died !== undefined
   const status = a.caught
     ? 'Ora è nel tuo terrario'
@@ -142,6 +160,8 @@ export function drawTree(root: number, nodes: Ancestor[], selected: number, tick
   info.textContent = `Nata il ${day(a.born)} · generazione ${a.generation} · ${a.cells.length} cellule`
   const fate = document.createElement('span')
   fate.className = 'fate'
+  // L'età scorre di continuo: non va riletta ogni volta.
+  fate.ariaLive = 'off'
   fate.textContent = status
   const actions = document.createElement('div')
   const back = document.createElement('button')
@@ -157,9 +177,10 @@ export function drawTree(root: number, nodes: Ancestor[], selected: number, tick
     actions.append(open)
   }
   card.append(title, latin, info, fate, actions)
+  focus()
 }
 export function clearTree() {
-  key = ''
+  key = story = ''
   box.replaceChildren()
   box.style.height = ''
   card.hidden = true

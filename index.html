@@ -2,7 +2,7 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#131f2c" />
     <title>CreatureKind</title>
   </head>
@@ -282,8 +282,15 @@
         </div>
       </section>
     </aside>
-    <output hidden></output>
-    <div id="loading"><i data-icon="logo"></i>Generazione del mondo…</div>
+    <button id="unsaved" hidden>Il mondo non si salva</button>
+    <output popover="manual" hidden></output>
+    <div id="loading">
+      <i data-icon="logo"></i><span id="loadingText" role="status">Generazione del mondo…</span>
+      <div id="rescue" hidden>
+        <button class="action" data-new>Nuovo mondo casuale</button>
+        <button data-reset>Ricomincia questo mondo</button>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

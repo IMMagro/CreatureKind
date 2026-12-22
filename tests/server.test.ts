@@ -578,6 +578,8 @@ test('Il corpo preparato una volta per tick è uguale per tutti i giocatori e si
     // Il viaggio in JSON trasforma −0 in 0.
     for (const p of a) assert.deepEqual(p.pose, JSON.parse(JSON.stringify(pack(now.get(p.id)!).pose)))
   }
+})
+
 test('Chi tiene aperto un collegamento non blocca lo spegnimento né il salvataggio', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
   const file = join(dir, 'w.bin')

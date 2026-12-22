@@ -105,10 +105,14 @@ $('#world').style.setProperty('--net', cursor('net'))
 function toast(text: string) {
   // La finestra del terrario copre gli avvisi: li mostra lei.
   if (terrarium.visible) return terrarium.message(text)
+  const output = $('output')
   write('output', text)
-  $('output').hidden = false
+  output.hidden = false
+  // Riaprirlo lo riporta in cima, anche sopra una finestra aperta nel frattempo.
+  output.hidePopover?.()
+  output.showPopover?.()
   clearTimeout(messageTimer)
-  messageTimer = window.setTimeout(() => ($('output').hidden = true), 2000)
+  messageTimer = window.setTimeout(() => (output.hidden = true), 2000)
 }
 function show(next = '') {
   panel = next
@@ -116,7 +120,10 @@ function show(next = '') {
   $('aside').scrollTop = 0
   all('aside section').forEach((el) => (el.hidden = el.id !== next))
   if (next === 'settings') void listWorlds()
-  if (next !== 'eggCard') scene.egg = 0
+  if (next !== 'eggCard' && scene.egg) {
+    scene.egg = 0
+    send({ focus: 0 })
+  }
   if (next !== 'inspect') {
     treeRoot = 0
     clearTree()
@@ -232,8 +239,10 @@ function hunger({ habitat: h, terrarium: guests }: Player) {
   if (now === worry) return
   worry = now
   if (h.lost && !guest) {
-    if (localStorage.getItem('ck.lutto') === now) return
-    localStorage.setItem('ck.lutto', now)
+    try {
+      if (localStorage.getItem('ck.lutto') === now) return
+      localStorage.setItem('ck.lutto', now)
+    } catch {}
     return `La tua ${h.lost.species} è morta di ${h.lost.cause}.`
   }
   // Se il terrario è aperto lo dice già il pannello.
@@ -308,6 +317,8 @@ function update(s: Snapshot) {
       cam.limit()
     }
     setSpeed(s.resume.speed, false)
+    // Senza i controlli del tempo un mondo salvato in pausa resterebbe fermo per sempre.
+    if (!dev && speed !== 1) setSpeed(1)
     $('#loading').hidden = true
     if (remote) toast('Sei nel mondo condiviso')
     else if (s.resume.loaded)
@@ -521,9 +532,14 @@ async function listWorlds() {
 function restart(next: number, fresh = false) {
   const url = new URL(location.href)
   url.searchParams.set('seed', String(next))
-  if (fresh) sessionStorage.setItem('ck.fresh', String(next))
+  if (fresh)
+    try {
+      sessionStorage.setItem('ck.fresh', String(next))
+    } catch {}
   destination = url
-  save(true)
+  // Se il mondo non si è aperto non c'è nulla da salvare, e nessuna risposta da aspettare.
+  if (frame && $('#loading').hidden) save(true)
+  else location.assign(url)
 }
 $('#recent').onchange = () => restart(Number($<HTMLSelectElement>('#recent').value))
 $('#save').onclick = () => save(true)
@@ -532,8 +548,8 @@ $('form').onsubmit = (e) => {
   if (number('#seed') === seed) toast('Questo mondo è già aperto')
   else restart(number('#seed'))
 }
-$('#new').onclick = () => restart(randomSeed())
-$('#reset').onclick = () => {
+all('#new, [data-new]').forEach((el) => (el.onclick = () => restart(randomSeed())))
+const reset = () => {
   if (
     confirm(
       'Ricominciare dal seme ' + seed + '? Verranno sostituiti mondo, diario e scoperte di questa partita.',
@@ -541,10 +557,12 @@ $('#reset').onclick = () => {
   )
     restart(seed, true)
 }
+all('#reset, [data-reset]').forEach((el) => (el.onclick = reset))
+$('#unsaved').onclick = () => show('settings')
 window.onkeydown = (e) => {
   if (!frame) return
   if (codex.visible) {
-    if (e.key.toLowerCase() === 'e' && !(e.target instanceof HTMLInputElement)) codex.close()
+    if (e.key.toLowerCase() === 'e' && !e.repeat && !(e.target instanceof HTMLInputElement)) codex.close()
     return
   }
   if (terrarium.visible) {
@@ -558,19 +576,19 @@ window.onkeydown = (e) => {
   }
   if (e.target instanceof HTMLInputElement || e.ctrlKey || e.altKey || e.metaKey) return
   const key = e.key.toLowerCase()
-  if (dev && !remote && key === ' ') {
-    e.preventDefault()
-    if (!e.repeat) $('#pause').click()
-  }
+  if (dev && !remote && key === ' ') e.preventDefault()
+  if (key === '+' || key === '-') cam.zoom(key === '+' ? 1 : -1)
+  // Un tasto tenuto premuto non deve aprire e chiudere i pannelli a raffica.
+  if (e.repeat) return
+  if (dev && !remote && key === ' ') $('#pause').click()
   if (dev && !remote && ['1', '2', '3'].includes(key)) setSpeed(([1, 2, 10] as const)[Number(key) - 1])
   if (key === 'f') follow()
   if (key === 'r') selectTool(tool === 'net' ? 'observe' : 'net')
-  if (key === 't' && !e.repeat) openTank()
+  if (key === 't') openTank()
   if (key === 'm') openMarket()
   if (key === 'e') openBook()
   if (key === 'd') $('[data-panel=journal]').click()
   if (key === '?') $('[data-panel=help]').click()
-  if (key === '+' || key === '-') cam.zoom(key === '+' ? 1 : -1)
 }
 
 // Etichetta accanto al bersaglio del retino: prezzo, oppure perché non si può.
@@ -630,11 +648,14 @@ function loop(now: number) {
   }
   requestAnimationFrame(loop)
 }
-function error() {
-  write('#loading', 'Impossibile avviare il mondo. Ricarica la pagina.')
+// `rescue` offre un altro mondo quando è questo a non aprirsi: il salvataggio non si tocca da solo.
+function cover(text: string, rescue = false) {
+  write('#loadingText', text)
+  $('#rescue').hidden = !rescue || !!remote
   $('#loading').hidden = false
 }
-worker.onerror = error
+const error = (rescue = false) => cover('Impossibile avviare il mondo. Ricarica la pagina.', rescue)
+worker.onerror = () => error(true)
 selectTool('observe')
 navigation(scene, click, home)
 
@@ -654,14 +675,15 @@ async function start() {
   map = new Terrain(seed)
   await scene.init(map)
   const bodies = new Unpacker()
-  worker.onmessage = ({ data }: { data: Reply | Parcel }) => {
+  worker.onmessage = ({ data }: { data: (Reply & { failed?: boolean }) | Parcel }) => {
     if ('loading' in data) {
-      write('#loading', data.loading)
-      $('#loading').hidden = false
+      cover(data.loading, data.failed)
       return
     }
     if ('saved' in data) {
       write('#status', data.error ?? 'Salvato alle ' + new Date(data.saved).toLocaleTimeString('it-IT'))
+      $('#unsaved').hidden = !data.error
+      $('#unsaved').title = data.error ?? ''
       if (data.error) {
         if (lastWarning !== data.error || data.manual) toast(data.error)
         lastWarning = data.error
@@ -672,9 +694,12 @@ async function start() {
             sessionStorage.removeItem('ck.fresh')
           } catch {}
         }
-      } else if (data.manual) {
-        if (destination) location.assign(destination)
-        else toast('Mondo salvato')
+      } else {
+        lastWarning = ''
+        if (data.manual) {
+          if (destination) location.assign(destination)
+          else toast('Mondo salvato')
+        }
       }
       return
     }

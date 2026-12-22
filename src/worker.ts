@@ -152,7 +152,8 @@ async function start(id: number, fresh: boolean) {
     journal: loaded?.journal,
     lineage: new Map((loaded?.lineage ?? []).map((a) => [a.id, a])),
   })
-  chronicle.keep = () => player.terrarium.map((c) => c.id)
+  // Un uovo in serra non è nel registro: i suoi genitori si proteggono a parte.
+  chronicle.keep = () => player.terrarium.flatMap((c) => [c.id, c.parent, c.father])
   // Un mondo appena creato, o salvato prima del clima, ha zone senza fertilità finché non
   // passa il primo secondo: in pausa si vedrebbe tutto arido. La calcoliamo subito dal terreno.
   const fertility = (sim as unknown as { zoneFertility?: (i: number) => number }).zoneFertility
@@ -245,7 +246,7 @@ function release(id: number, x: number, y: number) {
 self.onmessage = ({ data }: MessageEvent<Command>) => {
   if ('start' in data) {
     void start(data.start, data.fresh).catch((err) => {
-      postMessage({ loading: 'Impossibile recuperare il mondo. Il salvataggio è rimasto intatto.' })
+      postMessage({ loading: 'Impossibile recuperare il mondo. Il salvataggio è rimasto intatto.', failed: true })
       console.error(err)
     })
   } else if (!sim) return

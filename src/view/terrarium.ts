@@ -1,7 +1,7 @@
 import './terrarium.css'
 import { DAY, HZ } from '../engine/config.ts'
 import type { Captured, Egg } from '../engine/simulation.ts'
-import { forecast, hours, lifeLeft, type Cause, type Supply } from '../habitat.ts'
+import { forecast, hours, lifeLeft, refusal, type Cause, type Supply } from '../habitat.ts'
 import { rules, type Captive, type Player } from '../player.ts'
 import { art, canvasDraw, drawCreature } from './cells.ts'
 import { cartesian } from '../engine/body.ts'
@@ -110,8 +110,11 @@ const supplies = (['water', 'food'] as const).map((supply) => {
     <button>Riempi · ${rules[supply] ? rules[supply] + ' crediti' : 'gratis'}</button>`
   el('bowls').append(card)
   const button = card.querySelector('button')!
-  // Resta raggiungibile da tastiera anche a ciotola piena.
-  button.onclick = () => button.ariaDisabled !== 'true' && handlers.refill(supply)
+  // Spento resta raggiungibile da tastiera, e senza crediti spiega perché.
+  button.onclick = () => {
+    if (button.ariaDisabled !== 'true') handlers.refill(supply)
+    else if (button.title) terrarium.message(button.title)
+  }
   return {
     supply,
     card,
@@ -470,7 +473,9 @@ function stock(player: Player) {
     s.card.classList.toggle('low', level > 0 && level < 0.3)
     s.card.classList.toggle('dry', level <= 0)
     s.button.classList.toggle('action', level < 0.3)
-    s.button.ariaDisabled = String(level > 0.95)
+    const poor = level <= 0.95 && player.credits < rules[s.supply]
+    s.button.ariaDisabled = String(level > 0.95 || poor)
+    s.button.title = poor ? refusal.credits : ''
     const what = s.supply === 'food' ? 'il cibo' : swims(guest) ? 'la vasca' : 'l’acqua'
     s.button.ariaLabel = `Riempi ${what}: ${rules[s.supply] ? rules[s.supply] + ' crediti' : 'gratis'}`
     s.score.textContent = Math.ceil(level * 100) + '%'
