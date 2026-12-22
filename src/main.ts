@@ -119,7 +119,10 @@ function show(next = '') {
   $('aside').scrollTop = 0
   all('aside section').forEach((el) => (el.hidden = el.id !== next))
   if (next === 'settings') void listWorlds()
-  if (next !== 'eggCard') scene.egg = 0
+  if (next !== 'eggCard' && scene.egg) {
+    scene.egg = 0
+    send({ focus: 0 })
+  }
   if (next !== 'inspect') {
     treeRoot = 0
     clearTree()
@@ -558,7 +561,7 @@ $('#unsaved').onclick = () => show('settings')
 window.onkeydown = (e) => {
   if (!frame) return
   if (codex.visible) {
-    if (e.key.toLowerCase() === 'e' && !(e.target instanceof HTMLInputElement)) codex.close()
+    if (e.key.toLowerCase() === 'e' && !e.repeat && !(e.target instanceof HTMLInputElement)) codex.close()
     return
   }
   if (terrarium.visible) {
@@ -572,19 +575,19 @@ window.onkeydown = (e) => {
   }
   if (e.target instanceof HTMLInputElement || e.ctrlKey || e.altKey || e.metaKey) return
   const key = e.key.toLowerCase()
-  if (dev && !remote && key === ' ') {
-    e.preventDefault()
-    if (!e.repeat) $('#pause').click()
-  }
+  if (dev && !remote && key === ' ') e.preventDefault()
+  if (key === '+' || key === '-') cam.zoom(key === '+' ? 1 : -1)
+  // Un tasto tenuto premuto non deve aprire e chiudere i pannelli a raffica.
+  if (e.repeat) return
+  if (dev && !remote && key === ' ') $('#pause').click()
   if (dev && !remote && ['1', '2', '3'].includes(key)) setSpeed(([1, 2, 10] as const)[Number(key) - 1])
   if (key === 'f') follow()
   if (key === 'r') selectTool(tool === 'net' ? 'observe' : 'net')
-  if (key === 't' && !e.repeat) openTank()
+  if (key === 't') openTank()
   if (key === 'm') openMarket()
   if (key === 'e') openBook()
   if (key === 'd') $('[data-panel=journal]').click()
   if (key === '?') $('[data-panel=help]').click()
-  if (key === '+' || key === '-') cam.zoom(key === '+' ? 1 : -1)
 }
 
 // Etichetta accanto al bersaglio del retino: prezzo, oppure perché non si può.
