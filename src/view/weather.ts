@@ -78,9 +78,10 @@ export function drawEnvironment(
   width: number,
   height: number,
   storms: readonly Storm[] = [],
+  // Vero quando lo shader dell'acqua disegna già il ghiaccio.
+  live = false,
 ) {
   const { z, scale } = cam
-  if (storms.length) drawStorms(draw, storms, cam, seconds, width, height)
   const origin = cam.screen({ x: 0, y: 0 })
   const step = z >= 4 ? 25 : z >= 2 ? 50 : z >= 1 ? 100 : z >= 0.5 ? 200 : 400
   const size = step * scale
@@ -103,7 +104,7 @@ export function drawEnvironment(
       const zone = zoneAt(env, point)
       const x = origin.x + point.x * scale
       const y = origin.y + point.y * scale
-      if (zone.ice && map.at(point.x, point.y) === 1) {
+      if (!live && zone.ice && map.at(point.x, point.y) === 1) {
         const slab = v > 0.5
         const unit = Math.max(1, Math.round((slab ? 0.8 : 0.65) * z))
         const rx = ((slab ? 6 : 4) * unit) / scale
@@ -146,4 +147,17 @@ export function drawEnvironment(
     const offset = plant.stage === 'seed' ? 1 : plant.stage === 'sprout' ? 3 : 5
     draw('plant_' + plant.stage, x, y - offset * z, z)
   }
+}
+
+// Tutto ciò che sta sopra le creature: nubi e, in seguito, precipitazioni.
+export function drawSky(
+  draw: Draw,
+  _env: Environment,
+  cam: Camera,
+  seconds: number,
+  width: number,
+  height: number,
+  storms: readonly Storm[] = [],
+) {
+  if (storms.length) drawStorms(draw, storms, cam, seconds, width, height)
 }

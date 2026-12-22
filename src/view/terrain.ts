@@ -252,3 +252,14 @@ export function paintTerrain(map: Terrain): HTMLCanvasElement {
   ctx.putImageData(frame, 0, 0)
   return canvas
 }
+
+/** Versione dimezzata per la vista lontana: il colore prevalente di ogni blocco 2×2. */
+export function farTerrain(terrain: HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = terrain.width / 2
+  canvas.height = terrain.height / 2
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(terrain, 0, 0, canvas.width, canvas.height)
+  return canvas
+}

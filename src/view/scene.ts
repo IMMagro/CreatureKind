@@ -12,7 +12,12 @@ import { weatherArt } from './clouds.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 import { adaptationArt } from './adaptations.ts'
-import { environmentArt, vegetation, drawEnvironment, zoneAt, type Environment } from './environment.ts'
+import { environmentArt, drawPlants, drawEnvironment, drawSky, zoneAt, type Environment } from './environment.ts'
+import { farTerrain } from './terrain.ts'
+import { Water } from './water.ts'
+import { skyTint } from './light.ts'
+import { Traces, drawShadow, drawRemains, drawDroppings } from './traces.ts'
+import { calm } from './motion.ts'
 
 // Un'unica texture condivisa: l'intensità influisce sulla seconda onda,
 // senza assegnare ai richiami significati convenzionali.
@@ -133,6 +138,8 @@ export class Scene {
   private water: Point[] = []
   private map?: Terrain
   private env?: Environment
+  private surface?: Water
+  private traces = new Traces()
   private sampleStart = 0
   private sampleFrames = 0
   private samples = 3
@@ -187,12 +194,15 @@ export class Scene {
       ...environmentArt,
       ...weatherArt,
       terrain,
+      terrainFar: farTerrain(terrain),
       wave: waveTexture(),
     })) {
       const tex = Texture.from(canvas)
       tex.source.scaleMode = 'nearest'
       this.textures[key] = tex
     }
+    // Con WebGL uno shader anima l'acqua sopra lo stesso disegno; altrimenti restano gli sprite.
+    if (!software) this.surface = Water.create(this.app, map, this.textures.terrain, this.textures.terrainFar)
     const b = this.mapBase
     b.width = this.mini.width
     b.height = this.mini.height
@@ -226,6 +236,7 @@ export class Scene {
       if (!eggs.has(id) && !this.taken.delete(id) && !left.has(id) && s.tick < egg.hatch)
         this.flash(egg, egg.color, 'shell')
     this.prevEggs = eggs
+    this.traces.accept(s, this.prev, map)
   }
   flash(p: Point, color: number, kind?: 'shell' | 'net') {
     this.flashes.push({ x: p.x, y: p.y, color, time: performance.now(), kind })
@@ -349,20 +360,22 @@ export class Scene {
     this.used = 0
     const canvas = this.app.renderer.type === RendererType.CANVAS
     // Il renderer software non deve duplicare la texture per ogni tonalità del cielo.
-    const tint = canvas
-      ? 0xffffff
-      : (Math.round(104 + 151 * sun) << 16) + (Math.round(126 + 129 * sun) << 8) + Math.round(174 + 81 * sun)
+    const sky = skyTint(tick)
+    const tint = canvas ? 0xffffff : sky.ground
+    const plantTint = canvas ? 0xffffff : sky.plants
     const tw = W * cam.scale,
       th = H * cam.scale
-    for (let i = -1; i <= 1; i++)
+    const live = !!this.surface?.render(cam, w, h, calm() ? 0 : time, tint, sun, this.env)
+    const far = z < 1
+    for (let i = -1; !live && i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
         const left = w / 2 - cam.x * cam.scale + tw * i,
           top = h / 2 - cam.y * cam.scale + th * j
         if (left > w || top > h || left + tw < 0 || top + th < 0) continue
-        this.draw('terrain', left + tw / 2, top + th / 2, z, tint)
+        this.draw(far ? 'terrainFar' : 'terrain', left + tw / 2, top + th / 2, far ? 2 * z : z, tint)
       }
-    if (canvas && sun < 1) this.draw('pixel', w / 2, h / 2, Math.max(w, h), 0x071637, 0.54 * (1 - sun))
-    if (z >= 2)
+    if (canvas && sun < 1) this.draw('pixel', w / 2, h / 2, Math.max(w, h), sky.veil, sky.veilAlpha)
+    if (z >= 2 && !live)
       for (const p of this.water) {
         const wave = Math.sin(p.x + time * 2.6)
         if (wave < 0.75) continue
@@ -394,45 +407,12 @@ export class Scene {
         if (Math.abs(signal.strength) > 0.45)
           this.draw('wave', x, y, scale * 0.76, 0x91f6ff, 0.46 * (1 - age))
       }
-    for (const r of this.current.remains) {
-      const { x, y } = cam.screen(r)
-      if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue
-      if (!r.initial || !r.energy) continue
-      const fade = r.energy / r.initial
-      for (let i = 0; i < 6; i++) {
-        const angle = i * 2.4 + r.x
-        const radius = (i + 2) * (2 - fade) * z
-        this.draw(
-          'pixel',
-          x + Math.round(Math.cos(angle) * radius),
-          y + Math.round(Math.sin(angle) * radius),
-          2 * z,
-          i % 2 ? 0xa95958 : 0xffae78,
-          fade,
-        )
-      }
-    }
-    // Le piante crescono: seme, germoglio, cespuglio. Da lontano restano puntini.
-    const sprout = ecology.sproutSeconds * HZ,
-      bush = ecology.bushSeconds * HZ
-    for (const a of food) {
-      const { x, y } = cam.screen(a)
-      if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue
-      const age = a.born === undefined ? bush : tick - a.born
-      if (z < 1.6) {
-        this.draw('pixel', x, y, z < 0.8 ? 1 : 2, 0x9aca59, 0.76)
-        continue
-      }
-      const biome = Math.max(0, (this.map?.at(a.x, a.y) ?? 3) - 1)
-      // Dimensione e varietà dipendono dal punto, così la pianta non lampeggia.
-      const hash = (Math.imul(Math.floor(a.x), 73856093) ^ Math.imul(Math.floor(a.y), 19349663)) >>> 0
-      const stage = age < sprout ? 0 : age < bush ? 1 : 2 + (hash % 3)
-      const size = Math.max(1, Math.round(z * (hash % 4 === 0 ? 0.88 : 0.58)))
-      this.draw(vegetation[biome][stage], x, y - size, size)
-    }
-    // Ghiaccio, terreno arido, pioggia e neve.
     if (this.env && this.map)
-      drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms)
+      drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms, live)
+    this.traces.draw(this.draw, cam, tick, w, h)
+    drawDroppings(this.draw, this.current.droppings ?? [], cam, w, h)
+    drawRemains(this.draw, this.current.remains, cam, w, h)
+    if (this.map) drawPlants(this.draw, food, cam, this.map, tick, w, h, plantTint)
     this.eggHits.length = 0
     this.marker.hidden = true
     for (const egg of this.current.eggs) {
@@ -483,6 +463,14 @@ export class Scene {
         }
       }
     }
+    // Prima tutte le ombre, poi i corpi: nessuna ombra cade sopra un'altra creatura.
+    if (this.map && z >= 1.6)
+      for (const c of creatures) {
+        const { x, y } = cam.screen(lerp(c))
+        const margin = z * 40
+        if (x < -margin || y < -margin || x > w + margin || y > h + margin) continue
+        drawShadow(this.draw, c, x, y, z, time, this.map.at(c.x, c.y), canvas)
+      }
     this.hits.length = 0
     for (const c of creatures) {
       const { x, y } = cam.screen(lerp(c))
@@ -504,6 +492,8 @@ export class Scene {
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
     }
+    // Nubi e precipitazioni passano sopra le creature.
+    if (this.env) drawSky(this.draw, this.env, cam, time, w, h, this.current.storms)
     this.flashes = this.flashes.filter((f) => now - f.time < (f.kind ? 800 : 550))
     for (const f of this.flashes) {
       const { x, y } = cam.screen(f)

@@ -1,6 +1,9 @@
 import { paint } from './icons.ts'
+import { HZ, ecology } from '../engine/config.ts'
+import type { Point, Terrain } from '../engine/terrain.ts'
+import type { Draw } from './cells.ts'
 
-export { drawEnvironment, zoneAt, type Plant, type Environment, type Zone } from './weather.ts'
+export { drawEnvironment, drawSky, zoneAt, type Plant, type Environment, type Zone } from './weather.ts'
 
 const colors = [
   { d: '#135966', s: '#165958a6', b: '#19776d', g: '#489e68', l: '#85c666', h: '#b7dc77' },
@@ -37,3 +40,36 @@ export const vegetation = forms.map((variants, biome) => {
 })
 for (const [i, stage] of ['seed', 'sprout', 'bush'].entries())
   environmentArt['plant_' + stage] = environmentArt[vegetation[2][i]]
+
+type Camera = { screen(p: Point): Point; z: number }
+
+// Le piante crescono: seme, germoglio, cespuglio. Da lontano restano puntini.
+export function drawPlants(
+  draw: Draw,
+  food: readonly (Point & { born?: number })[],
+  cam: Camera,
+  map: Terrain,
+  tick: number,
+  w: number,
+  h: number,
+  tint: number,
+) {
+  const { z } = cam
+  const sprout = ecology.sproutSeconds * HZ,
+    bush = ecology.bushSeconds * HZ
+  for (const a of food) {
+    const { x, y } = cam.screen(a)
+    if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue
+    const age = a.born === undefined ? bush : tick - a.born
+    if (z < 1.6) {
+      draw('pixel', x, y, z < 0.8 ? 1 : 2, 0x9aca59, 0.76)
+      continue
+    }
+    const biome = Math.max(0, map.at(a.x, a.y) - 1)
+    // Dimensione e varietà dipendono dal punto, così la pianta non lampeggia.
+    const hash = (Math.imul(Math.floor(a.x), 73856093) ^ Math.imul(Math.floor(a.y), 19349663)) >>> 0
+    const stage = age < sprout ? 0 : age < bush ? 1 : 2 + (hash % 3)
+    const size = Math.max(1, Math.round(z * (hash % 4 === 0 ? 0.88 : 0.58)))
+    draw(vegetation[biome][stage], x, y - size, size, tint)
+  }
+}
