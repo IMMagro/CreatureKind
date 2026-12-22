@@ -24,6 +24,7 @@ import { farTerrain } from './terrain.ts'
 import { Water } from './water.ts'
 import { skyTint } from './light.ts'
 import { Traces, drawShadow, drawRemains, drawDroppings } from './traces.ts'
+import { pruneFlora, type Flora } from './flora.ts'
 import { calm } from './motion.ts'
 
 // Un'unica texture condivisa: l'intensità influisce sulla seconda onda,
@@ -147,6 +148,7 @@ export class Scene {
   private env?: Environment
   private surface?: Water
   private traces = new Traces()
+  private flora?: Map<number, Flora>
   private sampleStart = 0
   private sampleFrames = 0
   private samples = 3
@@ -228,6 +230,12 @@ export class Scene {
     this.arrival = performance.now()
     this.current = s
     if (s.climateZones) this.env = { ...s.climateZones, plants: [] }
+    // La tabella delle stirpi vegetali arriva solo quando cambia.
+    const { flora } = s as { flora?: Flora[] }
+    if (flora) {
+      this.flora = new Map(flora.map((f) => [f.id, f]))
+      pruneFlora(this.flora)
+    }
     const gone = new Set(this.prev.keys())
     // Entrare o uscire dall'inquadratura non è nascere o morire.
     const left = new Set(s.left)
@@ -419,9 +427,9 @@ export class Scene {
     if (this.env && this.map)
       drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms, live)
     this.traces.draw(this.draw, cam, tick, w, h)
-    drawDroppings(this.draw, this.current.droppings ?? [], cam, w, h)
-    drawRemains(this.draw, this.current.remains, cam, w, h)
-    if (this.map) drawPlants(this.draw, food, cam, this.map, tick, w, h, plantTint)
+    drawDroppings(this.draw, this.current.droppings ?? [], cam, w, h, plantTint)
+    drawRemains(this.draw, this.current.remains, cam, w, h, plantTint)
+    if (this.map) drawPlants(this.draw, food, cam, this.map, tick, w, h, plantTint, this.flora)
     this.eggHits.length = 0
     this.marker.hidden = true
     for (const egg of this.current.eggs) {
