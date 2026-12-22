@@ -108,6 +108,9 @@ type Drop = { x: number; y: number; phase: number; pick: number; snow: boolean; 
 // Gocce e fiocchi delle zone inquadrate. Ogni ciclo cambia punto di caduta: niente file che si ripetono.
 // Da 0 a FALL cadono (drawSky), poi toccano terra (drawEnvironment).
 const FALL = 0.6
+// Ritmo, partenza e aspetto di ogni goccia non cambiano mai: si estraggono una volta sola.
+const DROPS = 311
+let habits = new Float64Array(0)
 function eachDrop(
   env: Environment,
   cam: Camera,
@@ -115,6 +118,7 @@ function eachDrop(
   width: number,
   height: number,
   storms: readonly Storm[],
+  falling: boolean,
   visit: (drop: Drop) => void,
 ) {
   const { cols, rows, zones } = env
@@ -127,6 +131,7 @@ function eachDrop(
     Math.min(260, Math.round(cell / (cam.z < 1 ? 420 : cam.z < 2 ? 1100 : 1250 + 420 * cam.z))),
   )
   const time = calm() ? 0 : seconds
+  if (habits.length < 3 * DROPS * zones.length) habits = new Float64Array(3 * DROPS * zones.length)
   const drop: Drop = { x: 0, y: 0, phase: 0, pick: 0, snow: false, slant: 0 }
   for (let j = Math.floor(-origin.y / zoneH) - 1; j * zoneH + origin.y < height + zoneH; j++)
     for (let i = Math.floor(-origin.x / zoneW) - 1; i * zoneW + origin.x < width + zoneW; i++) {
@@ -134,6 +139,8 @@ function eachDrop(
       const zone = zones[index]
       if (zone.precipitation === 'none') continue
       drop.snow = zone.precipitation === 'snow'
+      // Da lontano la pioggia non lascia segni a terra.
+      if (!falling && !drop.snow && cam.z < 1) continue
       drop.slant = 0
       let nearest = Infinity
       for (const s of storms) {
@@ -146,11 +153,17 @@ function eachDrop(
       }
       const rate = drop.snow ? 0.3 : 1.7
       for (let k = 0; k < count; k++) {
-        const id = index * 311 + k
-        const clock = time * rate * (0.8 + 0.4 * chance(id, 1)) + chance(id, 2)
+        const id = index * DROPS + k
+        if (!habits[3 * id]) {
+          habits[3 * id] = 0.8 + 0.4 * chance(id, 1)
+          habits[3 * id + 1] = chance(id, 2)
+          habits[3 * id + 2] = chance(id, 3)
+        }
+        const clock = time * rate * habits[3 * id] + habits[3 * id + 1]
         const cycle = Math.floor(clock)
         drop.phase = clock - cycle
-        drop.pick = chance(id, 3)
+        if (drop.phase < FALL !== falling) continue
+        drop.pick = habits[3 * id + 2]
         // Un po' oltre la zona: il margine della pioggia sfuma invece di disegnare quadrati.
         drop.x = origin.x + (i - 0.3 + 1.6 * chance(id, cycle * 2 + 11)) * zoneW
         drop.y = origin.y + (j - 0.3 + 1.6 * chance(id, cycle * 2 + 12)) * zoneH
@@ -288,9 +301,8 @@ export function drawEnvironment(
   drawStorms(draw, storms, cam, seconds, width, height, true)
   // Impatti: cerchi che si allargano sull'acqua, schizzi e fiocchi che si posano a terra.
   const mark = Math.max(1, Math.round(z))
-  eachDrop(env, cam, seconds, width, height, storms, (drop) => {
+  eachDrop(env, cam, seconds, width, height, storms, false, (drop) => {
     const u = (drop.phase - FALL) / (1 - FALL)
-    if (u < 0) return
     point.x = (drop.x - origin.x) / scale
     point.y = (drop.y - origin.y) / scale
     const wet = map.at(point.x, point.y) < 2
@@ -326,8 +338,7 @@ export function drawSky(
   const fine = Math.max(1, Math.round(z))
   const fall = z < 1 ? 24 : z < 2 ? 50 : 90
   const time = calm() ? 0 : seconds
-  eachDrop(env, cam, seconds, width, height, storms, ({ x, y, phase, pick, snow, slant }) => {
-    if (phase >= FALL) return
+  eachDrop(env, cam, seconds, width, height, storms, true, ({ x, y, phase, pick, snow, slant }) => {
     const left = 1 - phase / FALL
     const alpha = Math.min(1, (1 - left) * 6)
     if (snow) {
