@@ -5,8 +5,10 @@ import { Membranes } from './membrane.ts'
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
+import { calm } from './motion.ts'
+import { ailments, discolor, multiply, tremble } from './condition.ts'
 import { traceArt } from './traces-art.ts'
-import { adaptationArt, camouflageDraw, drawTraits, hasTraits, type Adaptations } from './adaptations.ts'
+import { adaptationArt, camouflageDraw, drawAilments, drawTraits, hasTraits, type Adaptations } from './adaptations.ts'
 
 const tones = {
   k: '#141a31',
@@ -322,13 +324,22 @@ const saturate = (color: number, k: number) => {
   const ch = (v: number) => Math.max(0, Math.min(255, Math.round(luma + (v - luma) * k)))
   return (ch(r) << 16) | (ch(g) << 8) | ch(b)
 }
-function bake(cells: readonly Cell[], c: Appearance, look: ReturnType<typeof lifeLook>) {
+type Look = ReturnType<typeof lookOf>
+function bake(cells: readonly Cell[], c: Appearance, look: Look) {
   const color = look.young
     ? mix(c.color, 0xffffff, 0.2)
     : look.specks
       ? mix(c.color, 0x939daa, 0.16 * look.specks)
       : c.color
-  const { pixels, w, h, cx, cy, mouths } = raster(cells, color, look.young, look.specks)
+  const { pixels, w, h, cx, cy, mouths } = raster(
+    cells,
+    color,
+    look.young,
+    look.specks,
+    look.ill.hunger,
+    look.ill.thirst,
+  )
+  discolor(pixels, w, look.ill)
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
@@ -340,25 +351,34 @@ function bake(cells: readonly Cell[], c: Appearance, look: ReturnType<typeof lif
 const membranes = new Membranes<ReturnType<typeof bake>>()
 // Il limite di frequenza segue l'orologio reale: a velocità alta la simulazione
 // non moltiplica le cotture.
-function bodyOf(c: Appearance, look: ReturnType<typeof lifeLook>, portrait: boolean) {
+function bodyOf(c: Appearance, look: Look, portrait: boolean) {
   const id = c.id === undefined ? undefined : (portrait ? 'p' : 's') + c.id
-  const style = c.color + '|' + c.stage + '|' + look.specks
+  const style = c.color + '|' + c.stage + '|' + look.specks + '|' + look.ill.key
   return membranes.get(id, c.cells, c.genome, style, performance.now() / 1000, (pose) => bake(pose, c, look))
 }
 
-// Dimensione e respiro del corpo in questo istante: ombra e corpo devono muoversi insieme.
-function breath(c: Appearance, look: ReturnType<typeof lifeLook>, z: number, seconds: number) {
+// Dimensione, respiro e tremito del corpo in questo istante: ombra e corpo devono muoversi insieme.
+function breath(c: Appearance, look: Look, z: number, seconds: number) {
   const { mood = 'Calma', id = 1 } = c
   const phase = seconds * (mood === 'Dorme' ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
   const pulse = Math.sin(phase)
-  return { phase, pulse, unit: ((z * (c.growth ?? 1)) / detail) * (1 + Math.round(2 * pulse) * 0.009) }
+  const shake = tremble(c, seconds, calm())
+  return {
+    phase,
+    pulse,
+    unit: ((z * (c.growth ?? 1)) / detail) * (1 + Math.round(2 * pulse) * 0.009),
+    dx: shake.x * z,
+    dy: shake.y * z,
+  }
 }
 // La membrana trovata per l'ombra serve subito dopo al corpo: una sola ricerca per fotogramma.
 const ready = new WeakMap<object, ReturnType<typeof bake>>()
 /** Membrana cotta e centri delle cellule, come li disegnerà `drawCreature`: per ombre e contorni. */
 export function silhouette(c: Appearance, x: number, y: number, z: number, seconds: number) {
-  const look = lifeLook(c)
-  const { unit } = breath(c, look, z, seconds)
+  const look = lookOf(c)
+  const { unit, dx, dy } = breath(c, look, z, seconds)
+  x += dx
+  y += dy
   const body = bodyOf(c, look, false)
   ready.set(c, body)
   const sin = Math.sin(c.angle ?? 0),
@@ -404,6 +424,12 @@ export function lifeLook(c: Pick<Appearance, 'color' | 'stage' | 'vigor'>) {
     young: false,
   }
 }
+// Lo stato di salute si aggiunge all'età: la cera cambia, ma specie e stadio restano riconoscibili.
+function lookOf(c: Appearance) {
+  const age = lifeLook(c),
+    ill = ailments(c)
+  return { ...age, ill, tint: ill.key ? multiply(age.tint, ill.tint) : age.tint, rate: age.rate * ill.rate }
+}
 export function drawCreature(
   draw: Draw,
   c: Appearance,
@@ -425,12 +451,14 @@ export function drawCreature(
     draw(`moteEdge${size}${way}`, x, y, scale)
     return
   }
-  const look = lifeLook(c)
+  const look = lookOf(c)
   // L'arto dipende solo dal corpo e dal gene `aquatic` (come nel motore), mai dal terreno.
   // Le zampe delle terrestri usano per ora la coda ondulata, in attesa di un disegno proprio.
   // Dalla forma a riposo, così la deformazione non scambia pinne e zampe.
   const limbs = limbsOf(c.genome?.slice(0, c.cells.length) ?? c.cells, c.aquatic)
-  const { phase, pulse, unit } = breath(c, look, z, seconds)
+  const { phase, pulse, unit, dx, dy } = breath(c, look, z, seconds)
+  x += dx
+  y += dy
   if (!portrait) draw = camouflageDraw(draw, c as Adaptations)
   z *= c.growth ?? 1
   const sin = Math.sin(angle),
@@ -488,6 +516,7 @@ export function drawCreature(
         const gaze = angle + (at.u || at.v ? Math.atan2(at.v, at.u) : 0)
         draw('iris', p.x, p.y, unit, look.tint)
         draw('gaze', p.x + 2 * Math.cos(gaze) * unit, p.y + 2 * Math.sin(gaze) * unit, unit)
+        if (look.ill.heavy) draw('lid', p.x, p.y - 3 * unit, unit, mix(look.tint, c.color, 0.35))
       }
     }
   }
@@ -505,13 +534,39 @@ export function drawCreature(
       outward,
     )
   }
-  // Segni dei tratti (spine, veleno, malattia, parassiti, corteggiamento, semi):
+  if (c.wounds?.length || look.ill.choking) {
+    const placed = parts.map((p, i) => ({ x: p.x, y: p.y, out: angle + (outward(cells, i) ?? 0) }))
+    const muzzle = placed[body.mouths.keys().next().value ?? 0]
+    drawAilments(draw, c, look.ill, unit, seconds, placed, muzzle)
+  }
+  // Segni dei tratti (spine, veleno, parassiti, corteggiamento, semi):
   // compaiono da soli quando il motore mette questi campi sulla creatura.
   const traits = c as Adaptations
   // I segni si ancorano al profilo delle cellule, anche su corpi asimmetrici.
   if (hasTraits(traits)) drawTraits(draw, traits, x, y, z, seconds, 6, parts)
 }
 
+// Il canvas 2D non moltiplica i colori da solo: lo sprite tinto si prepara una volta, come farebbe la GPU.
+// Le tinte dell'età variano con continuità: 32 gradini per canale bastano e limitano le copie.
+const tints = new Map<string, HTMLCanvasElement>()
+function tinted(key: string, img: HTMLCanvasElement, color: number) {
+  const hue = '#' + ((color & 0xf8f8f8) | 0x070707).toString(16).padStart(6, '0')
+  let copy = tints.get(key + hue)
+  if (copy) return copy
+  copy = document.createElement('canvas')
+  copy.width = img.width
+  copy.height = img.height
+  const ctx = copy.getContext('2d')!
+  ctx.drawImage(img, 0, 0)
+  ctx.globalCompositeOperation = 'multiply'
+  ctx.fillStyle = hue
+  ctx.fillRect(0, 0, copy.width, copy.height)
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(img, 0, 0)
+  if (tints.size >= 512) tints.delete(tints.keys().next().value!)
+  tints.set(key + hue, copy)
+  return copy
+}
 // Stessa interfaccia di disegno della scena, ma su un canvas 2D.
 export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
   return (key, x, y, scale, color = 0xffffff, alpha = 1, rotation = 0, surface) => {
@@ -531,15 +586,10 @@ export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
         )
       }
     } else {
-      const img = surface ?? art[key] ?? adaptationArt[key],
+      const plain = surface ?? art[key] ?? adaptationArt[key],
+        img = surface || color === 0xffffff || key === 'outline' ? plain : tinted(key, plain, color),
         w = Math.round(img.width * scale),
         h = Math.round(img.height * scale)
-      // Le tinte grigie degli organelli anziani diventano un filtro sul canvas.
-      const faded = color !== 0xffffff && key !== 'outline'
-      if (faded) {
-        const f = Math.min(1, (255 - (color & 255)) / 59)
-        ctx.filter = `saturate(${100 - 55 * f}%) brightness(${100 - 14 * f}%)`
-      }
       if (rotation) {
         ctx.save()
         ctx.translate(x, y)
@@ -547,7 +597,6 @@ export function canvasDraw(ctx: CanvasRenderingContext2D): Draw {
         ctx.drawImage(img, -w / 2, -h / 2, w, h)
         ctx.restore()
       } else ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
-      if (faded) ctx.filter = 'none'
     }
   }
 }
@@ -577,7 +626,13 @@ export function drawPortrait(canvas: HTMLCanvasElement, c: Appearance, seconds =
     top = Math.min(top, y - h)
     bottom = Math.max(bottom, y + h)
   }
-  drawCreature(measure, model, 0, 0, 1, seconds, true)
+  // Gocce, bolle e tremito restano fuori dalla misura: il ritratto non deve cambiare scala né annullarli.
+  drawCreature(measure, { ...model, wounds: undefined, choking: undefined }, 0, 0, 1, seconds, true)
+  const shake = tremble(model, seconds, calm())
+  left -= shake.x
+  right -= shake.x
+  top -= shake.y
+  bottom -= shake.y
   const z = Math.min(
     (canvas.width - 2) / Math.max(1, right - left),
     (canvas.height - 2) / Math.max(1, bottom - top),

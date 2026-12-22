@@ -245,6 +245,7 @@ dialog.terrarium h4 {
 }
 #tr-details,
 #tr-species,
+#tr-sell,
 #tr-cancel,
 #tr-release:not(.action) {
   background: #24394e;
@@ -324,7 +325,8 @@ dialog.terrarium h4 {
   }
   #tr-slots .icon,
   #tr-details .icon,
-  #tr-species .icon {
+  #tr-species .icon,
+  #tr-sell .icon {
     display: none;
   }
   .tr-bowl canvas {

@@ -1,200 +1,346 @@
+/* La via del mercato: disegno a tutto schermo, insegne di legno sopra e schede in pergamena. */
 dialog.market {
-  width: min(1040px, 96vw);
-  height: min(760px, 94dvh);
+  --wood: #8f5a3c;
+  --wood-dark: #5a3428;
+  --wood-light: #c98a55;
+  --paper: #f3e3b8;
+  --paper-dark: #e4cc98;
+  --text: #4a2f2a;
+  --soft: #7c5a4a;
+  --leaf: #2c6748;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
   max-width: none;
   max-height: none;
-  padding: 4px;
+  margin: 0;
+  padding: 0;
+  border: none;
   overflow: hidden;
-  background: #172435;
-  color: #f7f6e5;
-  touch-action: pan-y;
+  background: #1b2444;
+  color: #fff3d0;
   font:
     650 15px/1.4 "Nunito Sans Variable",
     sans-serif;
 }
-dialog.market[open] {
-  display: flex;
-  flex-direction: column;
-}
-.market::backdrop {
-  background: #08111fcc;
-}
-.mk-top {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 18px;
-  border-bottom: 2px solid #384b5c;
-}
-.mk-top > .icon {
-  width: 36px;
-  height: 36px;
-}
-.market h2 {
-  margin: 0;
-  font:
-    34px/1 "Jersey 10",
-    monospace;
+.market canvas {
+  image-rendering: pixelated;
 }
 .market button,
+.market select,
 .mk-kind,
 .mk-price,
+.market h2,
 .market h4,
 .mk-facts b,
 .mk-vitals b,
 .mk-bid b {
   font:
-    400 21px/1 "Jersey 10",
+    400 22px/1 "Jersey 10",
     monospace;
 }
-.mk-tabs {
-  display: flex;
-  gap: 4px;
-  margin-left: 10px;
+.market :is(button, select, input):focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
-.mk-tabs button {
-  height: 42px;
-  padding: 0 16px;
+.market button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Scena e bancarelle */
+#mk-world {
+  position: absolute;
+  inset: 0;
+  transition: translate 0.35s ease-out;
+}
+#mk-scene {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+#mk-lane {
+  position: absolute;
+  inset: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  touch-action: pan-x;
+  cursor: grab;
+}
+#mk-lane:active {
+  cursor: grabbing;
+}
+#mk-lane::-webkit-scrollbar {
+  display: none;
+}
+#mk-road {
+  position: relative;
+  height: 100%;
+}
+.market .mk-stand {
+  position: absolute;
+  display: block;
+  padding: 0;
+  border-radius: 10px;
+  background: none;
+  translate: none;
+}
+.mk-stand .mk-tag {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  place-items: center;
+}
+.mk-stand .mk-price {
+  gap: 0.25em;
+  font-size: inherit;
+  color: #54270f;
+  text-shadow: 0 2px #f0cf8a;
+}
+.mk-stand .mk-price .icon {
+  width: 0.8em;
+  height: 0.8em;
+}
+.mk-plate {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 10px);
+  translate: -50%;
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  max-width: 124%;
+  padding: 7px 14px 9px;
+  color: var(--text);
+  background: var(--paper);
+  box-shadow:
+    inset 0 -4px var(--paper-dark),
+    0 0 0 3px var(--wood-dark),
+    0 5px 0 3px #0000003d;
+  transition: translate 0.12s;
+}
+.mk-plate b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 23px;
+  font-weight: 400;
 }
-.market .mk-tabs [aria-pressed="true"] {
-  background: #254f50;
-  color: var(--mint);
-  box-shadow: inset 0 -3px var(--mint);
+.mk-plate small {
+  color: var(--soft);
 }
-.mk-purse {
+.mk-plate.own {
+  background: #d9efc0;
+  box-shadow:
+    inset 0 -4px #b5d798,
+    0 0 0 3px #2f5f45,
+    0 5px 0 3px #0000003d;
+}
+.mk-plate.own small {
+  color: #42664c;
+}
+.mk-stand:is(:hover, :focus-visible, [aria-pressed="true"]) .mk-plate {
+  translate: -50% -5px;
+  background: #fff7d8;
+}
+
+/* Insegne */
+.market .mk-wood {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  height: 48px;
+  margin: 0;
+  padding: 0 16px;
+  color: #fff3d0;
+  background: linear-gradient(
+    var(--wood-light) 0 4px,
+    var(--wood) 4px calc(100% - 6px),
+    #74452f calc(100% - 6px)
+  );
+  border: 3px solid var(--wood-dark);
+  border-radius: 5px;
+  box-shadow: 0 4px 0 #0000003d;
+  text-shadow: 0 2px #4b2a20;
+}
+.market :is(button, select).mk-wood:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.mk-top {
+  position: absolute;
+  inset: 14px 16px auto;
+  display: flex;
+  gap: 10px;
+  pointer-events: none;
+}
+.mk-top > * {
+  pointer-events: auto;
+}
+.market h2 {
+  margin: 0;
+  font-size: 34px;
+}
+.mk-name .icon {
+  width: 32px;
+  height: 32px;
+}
+.mk-top select {
+  cursor: pointer;
+}
+.mk-top option {
+  color: var(--text);
+  background: var(--paper);
+}
+.market .mk-purse {
   margin-left: auto;
-  color: #ffe082;
   font:
-    26px/1 "Jersey 10",
+    27px/1 "Jersey 10",
     monospace;
 }
 .mk-purse b {
   font-weight: 400;
+  color: #ffe58f;
 }
-#mk-close {
-  width: 42px;
-  height: 42px;
+.market #mk-close {
+  width: 48px;
+  justify-content: center;
+  padding: 0;
 }
-#mk-close .icon {
+#mk-close .icon,
+#mk-shut .icon {
   width: 16px;
   height: 16px;
 }
+.market .mk-arrow {
+  position: absolute;
+  top: 46%;
+  width: 46px;
+  height: 62px;
+  justify-content: center;
+  padding: 0 0 6px;
+  font-size: 44px;
+}
+.market .mk-arrow:disabled {
+  display: none;
+}
+#mk-prev {
+  left: 14px;
+}
+#mk-next {
+  right: 14px;
+}
+.mk-near .mk-arrow {
+  display: none;
+}
+.market #mk-empty {
+  position: absolute;
+  left: 50%;
+  top: 92px;
+  translate: -50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  height: auto;
+  padding: 12px 20px 14px;
+  font-size: 16px;
+}
+.market [hidden] {
+  display: none !important;
+}
+.mk-closed .mk-top select {
+  display: none;
+}
 #mk-status {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   left: 50%;
-  bottom: 18px;
+  bottom: 22px;
   translate: -50%;
   width: max-content;
   max-width: 90%;
   margin: 0;
   padding: 11px 18px;
-  background: #1f5450;
-  border: 2px solid var(--mint);
-  border-radius: 6px;
+  color: #143a2c;
+  text-align: center;
+  background: #a9f2cf;
+  border: 3px solid var(--leaf);
+  border-radius: 5px;
+  box-shadow: 0 4px 0 #0000003d;
 }
 #mk-status.bad {
-  background: #4b2530;
-  border-color: #ff7d7d;
+  color: #5d1c22;
+  background: #ffc9b8;
+  border-color: #a5404a;
 }
-#mk-offline {
-  margin: auto;
-  padding: 30px;
-  max-width: 460px;
-  text-align: center;
-  color: var(--muted);
+
+/* Scheda in pergamena */
+.market:focus {
+  outline: none;
 }
-.mk-closed :is(.mk-body, .mk-tabs) {
-  display: none;
+#mk-panel:focus {
+  outline: 3px solid var(--wood-dark);
 }
-.mk-body {
-  display: grid;
-  grid-template-columns: 43% 1fr;
-  flex: 1;
-  min-height: 0;
-}
-#mk-mine {
-  grid-template-columns: 1fr 36%;
-}
-.mk-index {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: #111e2c;
-  border-right: 2px solid #384b5c;
-}
-.mk-filters {
-  display: flex;
-  gap: 6px;
-  padding: 12px;
-}
-.market :is(select, input) {
-  flex: 1;
-  min-width: 0;
-  color: inherit;
-  background: #203349;
-  border: 1px solid #43596e;
-  border-radius: 4px;
-  font: inherit;
-  padding: 9px 8px;
-}
-#mk-list,
-#mk-entry,
-#mk-own,
-#mk-side {
+#mk-panel {
+  position: absolute;
+  inset: 78px 16px 16px auto;
+  width: min(430px, 44vw);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #50687c #142231;
-  touch-action: pan-y;
+  scrollbar-color: var(--wood) var(--paper-dark);
+  color: var(--text);
+  background: var(--paper);
+  border: 5px solid var(--wood);
+  border-radius: 6px;
+  outline: 3px solid var(--wood-dark);
+  box-shadow: 0 8px 0 3px #0000003d;
+  animation: mk-in 0.22s ease-out;
 }
-#mk-list {
-  padding: 0 10px 10px;
+@keyframes mk-in {
+  from {
+    opacity: 0;
+    translate: 24px;
+  }
 }
-#mk-entry,
-#mk-own,
-#mk-side {
-  padding: 18px 22px 30px;
+.market #mk-shut {
+  position: sticky;
+  z-index: 1;
+  top: 10px;
+  float: right;
+  width: 40px;
+  height: 40px;
+  margin: 10px 10px 0 8px;
+  background: var(--wood);
+  border: 2px solid var(--wood-dark);
 }
-#mk-side {
-  background: #111e2c;
-  border-left: 2px solid #384b5c;
+#mk-entry {
+  padding: 16px 18px 24px;
 }
-#mk-empty,
-.mk-hint {
-  margin: 30px;
-  text-align: center;
-  color: var(--muted);
+#mk-entry button:not(.action, .sure) {
+  color: #fff6dc;
+  background: var(--wood);
+  border: 2px solid var(--wood-dark);
+  box-shadow: inset 0 -3px #74452f;
 }
-.mk-card {
-  width: 100%;
-  gap: 10px;
-  padding: 7px;
-  text-align: left;
-  border: 2px solid transparent;
+#mk-entry button:hover:not(:disabled) {
+  filter: brightness(1.1);
 }
-.mk-card[aria-pressed="true"] {
-  border-color: var(--mint);
-  background: #254f50;
+#mk-entry button {
+  min-height: 46px;
+  padding: 8px 16px;
 }
-.market canvas {
-  image-rendering: pixelated;
+#mk-entry .action {
+  color: #123528;
+  background: #6fdfa9;
+  border: 2px solid var(--leaf);
+  box-shadow: inset 0 -4px #46b582;
 }
-.mk-card canvas {
-  width: 66px;
-  height: 52px;
-  flex: none;
-  background: #0a1522;
-  border-radius: 4px;
-}
-.mk-card > div {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
+#mk-entry button.sure {
+  color: #4b2d10;
+  background: #ffd766;
+  border: 2px solid #a86c22;
+  box-shadow: inset 0 -4px #e0a53c;
 }
 .market em {
   font:
@@ -206,38 +352,37 @@ dialog.market[open] {
   font:
     650 13px/1.3 "Nunito Sans Variable",
     sans-serif;
-  color: var(--muted);
 }
-.market .mk-yours {
-  color: var(--mint);
+#mk-entry small,
+.mk-dim {
+  color: var(--soft);
 }
-.mk-tag {
-  margin-left: auto;
-  flex: none;
-  justify-items: end;
+#mk-entry button small {
+  color: #ffe8c0;
 }
 .mk-price {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #ffe082;
+  color: #8a4b12;
   font-size: 25px;
 }
 .mk-price .icon {
   width: 18px;
   height: 18px;
 }
+#mk-entry button .mk-price {
+  color: #ffe58f;
+}
+/* Il cartellino sta accanto al pulsante di chiusura, il resto occupa tutta la larghezza. */
 .mk-counter {
   display: grid;
   gap: 11px;
-  padding: 14px 16px;
+  padding: 13px 15px;
   margin-bottom: 18px;
-  background: #1d3044;
-  border: 2px solid #3d5a70;
-  border-radius: 6px;
-}
-#mk-own .mk-counter {
-  margin-top: 16px;
+  background: #fff6d8;
+  border: 2px dashed #c79a62;
+  border-radius: 5px;
 }
 .mk-line {
   display: flex;
@@ -250,149 +395,151 @@ dialog.market[open] {
   margin-right: auto;
 }
 .mk-counter .mk-line:first-child .mk-price {
-  font-size: 36px;
+  font-size: 38px;
 }
 .mk-counter .mk-line:first-child .mk-price .icon {
-  width: 26px;
-  height: 26px;
+  width: 27px;
+  height: 27px;
 }
 .mk-counter div.mk-dim {
   display: grid;
   text-align: right;
 }
-.mk-counter p,
-#mk-own p {
+#mk-entry p {
   margin: 0;
 }
-.mk-counter button,
-#mk-own button,
-.mk-species {
-  min-height: 46px;
-  padding: 8px 16px;
+#mk-entry > p {
+  margin-bottom: 12px;
 }
-.market :is(.mk-counter, #mk-own) button:not(.action),
-.mk-species,
-.mk-back {
-  background: #2a4056;
-  border: 2px solid #405f77;
+#mk-entry > .mk-vitals + .mk-counter {
+  margin-top: 18px;
 }
-.market .action:hover:not(:disabled, .sure) {
-  background: #97f8d3;
+#mk-entry > .mk-vitals + .mk-counter .mk-line {
+  flex-wrap: wrap;
 }
-.market button:disabled {
-  opacity: 0.5;
-  cursor: default;
+#mk-entry > .mk-vitals + .mk-counter button {
+  width: 100%;
 }
-.market button.sure {
-  background: #ffe082;
-  color: #3a2a12;
-  box-shadow: inset 0 -3px #d49a3b;
-}
-.mk-counter input,
-#mk-own input {
+#mk-entry input {
+  flex: 1;
+  max-width: none;
+  min-width: 0;
+  padding: 8px 10px;
+  color: var(--text);
+  background: #fffdf0;
+  border: 2px solid #b98a58;
+  border-radius: 4px;
   font:
-    24px/1 "Jersey 10",
+    26px/1 "Jersey 10",
     monospace;
   cursor: text;
   user-select: text;
 }
+#mk-entry input::placeholder {
+  color: #a58a70;
+}
 .mk-held {
   justify-content: space-between;
-  color: var(--mint);
+  color: var(--leaf);
 }
-.market .mk-why {
-  color: #ffc59b;
+#mk-entry .mk-why {
+  color: #a5352f;
 }
 .mk-why:empty {
   display: none;
 }
 .mk-dim {
-  color: var(--muted);
   font-size: 14px;
 }
 .mk-intro {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
 }
 .mk-photo {
-  width: 34%;
-  max-width: 200px;
+  width: 36%;
+  max-width: 170px;
   flex: none;
-  background: radial-gradient(#223a4c, #0d1926);
-  border-radius: 8px;
+  background: radial-gradient(#bfe3cf, #7fb7a5);
+  border: 3px solid var(--wood);
+  border-radius: 5px;
 }
 .mk-photo canvas {
   display: block;
   width: 100%;
 }
-.mk-kind {
-  color: var(--mint);
+.mk-kind,
+.market h4,
+.market h3.mk-title {
+  color: var(--leaf);
 }
 .market h3 {
   margin: 4px 0;
   color: inherit;
   font:
-    italic 750 clamp(20px, 2.6vw, 26px)/1.2 "Nunito Sans Variable",
+    italic 750 22px/1.2 "Nunito Sans Variable",
     sans-serif;
   overflow-wrap: anywhere;
 }
 .market h3.mk-title {
+  margin-bottom: 10px;
   font:
     30px/1 "Jersey 10",
     monospace;
-  color: var(--mint);
 }
-.market .mk-intro p.mk-dim {
+#mk-entry .mk-intro p.mk-dim {
   margin: 0 0 8px;
 }
 .market h4 {
   margin: 20px 0 9px;
-  color: var(--mint);
-  font-size: 23px;
+  font-size: 24px;
 }
-#mk-side h4:first-child {
-  margin-top: 0;
+#mk-entry > h4:first-child {
+  margin-top: 4px;
 }
 .mk-vitals,
 .mk-facts {
   display: flex;
   gap: 5%;
   margin-top: 16px;
-  color: var(--muted);
-  font-size: 14px;
+  color: var(--soft);
+  font-size: 13px;
 }
 .mk-vitals > div {
   flex: 1;
 }
 .mk-vitals b {
   float: right;
-  color: #f7fff0;
+  color: var(--text);
   font-size: 19px;
 }
 .mk-track {
-  height: 8px;
+  height: 10px;
   margin-top: 5px;
-  background: #0c1622;
+  background: var(--wood-dark);
+  border: 2px solid var(--wood-dark);
+  border-radius: 2px;
 }
 .mk-track div {
   height: 100%;
 }
 .mk-facts {
+  flex-wrap: wrap;
   justify-content: space-between;
-  padding: 11px 14px;
-  background: #101d2b;
-  border-radius: 6px;
+  gap: 8px 12px;
+  padding: 10px 13px;
+  background: var(--paper-dark);
+  border-radius: 5px;
 }
 .mk-facts b {
   display: block;
-  color: #f7fff0;
+  color: var(--text);
 }
 .mk-cells {
   display: flex;
   flex-wrap: wrap;
   gap: 7px 16px;
-  color: var(--muted);
+  color: var(--soft);
   font-size: 14px;
 }
 .mk-cells span {
@@ -410,17 +557,20 @@ dialog.market[open] {
   justify-content: space-around;
   margin-bottom: 8px;
 }
-.mk-row button {
+#mk-entry .mk-row button {
   flex-direction: column;
   gap: 2px;
   min-width: 64px;
   min-height: 62px;
   padding: 4px;
-  background: #0f1d2c;
-  border: 2px solid #536a7d;
+  background: #cfe3c4;
+  box-shadow: none;
 }
-.market .mk-row button.root {
-  border-color: var(--mint);
+#mk-entry .mk-row button small {
+  color: var(--text);
+}
+#mk-entry .mk-row button.root {
+  border: 3px solid var(--leaf);
   opacity: 1;
 }
 .mk-row canvas {
@@ -429,133 +579,133 @@ dialog.market[open] {
 }
 .mk-back {
   display: inline-flex;
-  margin-right: 8px;
-  padding: 8px 12px;
+  margin: 8px 8px 0 0;
 }
 .mk-species {
   width: 100%;
   margin-top: 16px;
 }
-.mk-up {
-  display: none;
-  color: var(--mint);
-  min-height: 40px;
-  margin-bottom: 8px;
-}
 .mk-modes {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  margin-bottom: 14px;
+  margin: 14px 0;
 }
-.mk-modes button {
+#mk-entry .mk-modes button {
   flex-direction: column;
   align-items: flex-start;
+  justify-content: flex-start;
   gap: 5px;
+  color: var(--text);
+  background: #fff6d8;
+  border: 2px solid #c79a62;
+  box-shadow: none;
   text-align: left;
 }
 .mk-modes b {
   font-weight: 400;
 }
-.market #mk-own .mk-modes [aria-pressed="true"] {
-  border-color: var(--mint);
-  background: #254f50;
+#mk-entry .mk-modes small {
+  color: var(--soft);
 }
-#mk-own label {
+#mk-entry .mk-modes [aria-pressed="true"] {
+  background: #c9f0cf;
+  border-color: var(--leaf);
+  box-shadow: 0 0 0 2px var(--leaf);
+}
+#mk-entry label {
   margin-bottom: 8px;
 }
 .mk-bid {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 9px 0;
-  border-bottom: 1px solid #344e5e;
+  border-bottom: 2px dashed #cfae7a;
 }
 .mk-bid > div {
   display: grid;
   gap: 2px;
   margin-right: auto;
 }
-.mk-mini {
+#mk-entry .mk-mini {
   width: 100%;
   justify-content: flex-start;
-  padding: 9px;
   margin-bottom: 6px;
-  background: #1d3044;
   text-align: left;
 }
 .mk-mini .mk-price {
   margin-left: auto;
 }
-.mk-news {
+#mk-entry .mk-news {
   margin: 0;
   padding: 9px 0 9px 12px;
-  border-bottom: 1px solid #2b4052;
+  border-bottom: 2px dashed #cfae7a;
 }
-.mk-news.fresh {
-  box-shadow: inset 3px 0 var(--mint);
+#mk-entry .mk-news.fresh {
+  box-shadow: inset 4px 0 #d9534b;
 }
 .mk-news small {
   display: block;
 }
 @media (max-width: 760px) {
   .mk-top {
+    inset: 8px 8px auto;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px;
+    gap: 7px;
   }
-  .mk-top > .icon {
-    display: none;
+  .market .mk-wood {
+    height: 44px;
+    padding: 0 11px;
+  }
+  .market #mk-close {
+    width: 44px;
   }
   .market h2 {
-    font-size: 27px;
+    font-size: 28px;
   }
-  .mk-tabs {
+  .mk-name .icon {
+    width: 26px;
+    height: 26px;
+  }
+  .mk-top select {
     order: 1;
-    width: 100%;
-    margin: 0;
+    flex: 1 1 40%;
+    min-width: 0;
+    padding: 0 7px !important;
+    font-size: 20px !important;
   }
-  .mk-tabs button {
-    flex: 1;
+  .mk-arrow {
+    display: none !important;
   }
-  .mk-body {
-    grid-template-columns: 100%;
+  .market #mk-empty {
+    top: 116px;
   }
-  #mk-mine {
-    display: block;
-    overflow-y: auto;
-  }
-  #mk-side {
-    border: none;
-    border-top: 2px solid #384b5c;
-  }
-  .mk-reading .mk-index,
-  .market:not(.mk-reading) #mk-entry {
+}
+/* Sul telefono in verticale la scheda sale dal basso e la bancarella resta visibile sopra. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .mk-near .mk-top :is(select, .mk-name) {
     display: none;
   }
-  .mk-up {
-    display: flex;
+  #mk-panel {
+    inset: auto 5px 5px;
+    width: auto;
+    height: 50dvh;
   }
-  #mk-entry,
-  #mk-own,
-  #mk-side {
-    padding: 14px;
+  @keyframes mk-in {
+    from {
+      opacity: 0;
+      translate: 0 40px;
+    }
   }
-  .mk-bid {
-    flex-wrap: wrap;
-  }
-  .mk-bid > div {
-    width: 60%;
-  }
-  .mk-vitals {
-    font-size: 12px;
-  }
-  .mk-vitals b {
-    font-size: 17px;
-  }
-  .mk-facts {
-    flex-wrap: wrap;
-    gap: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #mk-world,
+  #mk-panel,
+  .mk-plate {
+    transition: none;
+    animation: none;
   }
 }
 

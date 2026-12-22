@@ -1,10 +1,11 @@
 ﻿import type { Draw } from './cells.ts'
 import { paint } from './icons.ts'
+import { calm } from './motion.ts'
+import { cuts, type Ailments, type Sufferer } from './condition.ts'
 
 export type Adaptations = {
   aquatic?: number
   camouflage?: number
-  sick?: boolean
   parasite?: boolean
   spines?: boolean
   venom?: boolean
@@ -32,6 +33,14 @@ const colors = {
   u: '#672daf',
   z: '#ff883f',
   n: '#8d452b',
+  // Ferite: v labbro scuro, R sangue vivo, b c q crosta.
+  v: '#4a0d1e',
+  R: '#ff3b4e',
+  b: '#3d1a17',
+  c: '#6e3527',
+  q: '#94523a',
+  S: '#d9fbff',
+  L: '#8fd6ea80',
 }
 
 const shapes = {
@@ -52,14 +61,6 @@ kwwkk
    kdssk
     kdk
      k`,
-  fever: `
- z
-hy
-y
- z
- zz
-r
-a`,
   tickBug: `
  k  k  k
   krrak
@@ -92,6 +93,89 @@ kfrrrrrrrrrak
     krraak
      kaak
       kk`,
+  // Ferite, alla scala della membrana. La prima cifra è la grandezza, la seconda lo stato: viva, che coagula, crosta.
+  cut00: `
+ vv
+vrRv
+vRrv
+ vv`,
+  cut01: `
+ vv
+vaav
+vrav
+ vv`,
+  cut02: `
+ nbn
+nbcqn
+ nbn`,
+  cut10: `
+   vv
+ vvaav
+varRrav
+varfRrv
+ varrv
+  vvv`,
+  cut11: `
+   vv
+ vvaav
+vaarbav
+vabraav
+ vaavv
+  vv`,
+  cut12: `
+  nnbn
+ nbbqcbn
+nbcqbbcqn
+ nbbccbn
+  nbnn`,
+  cut20: `
+    vvv
+  vvaaavv
+ vaarRRrav
+varRfwRrrav
+varrRfRRrav
+ vaarrrravv
+  vvaaavv
+    vvv`,
+  cut21: `
+    vvv
+  vvaaavv
+ vaaabraav
+vaabrrrbaav
+vaarrbraaav
+ vaaabaaavv
+  vvaaavv
+    vvv`,
+  cut22: `
+   nnbnn
+ nnbbcbbnn
+nbbcqqcbcbn
+nbcqcbbqccbn
+ nbbccbcqbbn
+  nnbbbbnnn
+    nnn`,
+  // Palpebra a mezz'asta, alla scala dell'iride.
+  lid: `
+    kkkkk
+  kkiiiiikk
+ kiiiiiiiiik
+ kiiiiiiiiik
+kiiiiiiiiiiik
+kddddddddddkk
+kkkkkkkkkkkkk`,
+  gasp0: `
+ SS
+SwLS
+SLLS
+ SS`,
+  gasp1: `
+  SSS
+ SwLLS
+SwLLLLS
+SLLLLLS
+SLLLLSS
+ SLLSS
+  SSS`,
   sprout: `
         kkk
  kk    kllgk
@@ -112,7 +196,7 @@ export const adaptationArt: Record<string, HTMLCanvasElement> = Object.fromEntri
 )
 
 export function hasTraits(a: Adaptations) {
-  return !!(a.spines || a.sick || a.parasite || a.venom || a.courting)
+  return !!(a.spines || a.parasite || a.venom || a.courting)
 }
 
 // La scena lascia trasparire il terreno. Nei ritratti i colori restano leggibili.
@@ -177,14 +261,8 @@ export function drawTraits(
     }
   }
   const frame = Math.floor(seconds * 5)
-  if (a.sick) {
-    const y0 = top - (a.spines ? 16 : 11)
-    for (let i = 0; i < 3; i++) place('fever', left - 5 + i * 5, y0 - ((frame + i * 2) % 4))
-    dot(left - 4, contour(left - 4, -1), 0xff883f, 2)
-    dot(left - 5, contour(left - 4, -1) + 1, 0xffef89)
-  }
   if (a.courting) {
-    const dx = right + (a.sick ? 9 : 5)
+    const dx = right + 5
     const dy = top - (a.spines ? 15 : 10) - (frame % 4 === 1 ? 1 : 0)
     place('affection', dx, dy)
     dot(dx - 8, dy, 0xff98c2)
@@ -201,5 +279,53 @@ export function drawTraits(
     const drip = dy + 6 + (frame % 4)
     dot(dx, drip, 0xa747e2, 2)
     dot(dx - 1, drip - 1, 0xffbded)
+  }
+}
+
+/** Ferite e affanno. Le ferite stanno sulla cellula colpita (`parts`, con il verso libero in `out`) e ruotano con
+ * essa; `unit` è la scala della membrana. Le bolle salgono da `mouth`. */
+export function drawAilments(
+  draw: Draw,
+  c: Sufferer,
+  a: Ailments,
+  unit: number,
+  seconds: number,
+  parts: readonly { x: number; y: number; out: number }[],
+  mouth: { x: number; y: number },
+) {
+  const still = calm()
+  for (const w of cuts(c)) {
+    const p = parts[w.cell]
+    const x = p.x + 5 * unit * Math.cos(p.out),
+      y = p.y + 5 * unit * Math.sin(p.out)
+    draw(`cut${w.size}${w.stage}`, x, y, unit, 0xffffff, 1, p.out + Math.PI / 2)
+    if (w.stage === 2) continue
+    // Poche gocce che si staccano, scivolano verso l'esterno e svaniscono.
+    const drops = w.stage ? 1 : 1 + w.size
+    for (let i = 0; i < drops; i++) {
+      const u = still ? 0.35 + 0.25 * i : (seconds * 0.55 + i / drops + w.cell * 0.37) % 1
+      const way = p.out + (i - (drops - 1) / 2) * 0.55
+      const far = (4 + 13 * u) * unit
+      const size = (u < 0.6 ? 2.6 : 1.8) * unit
+      const dx = x + Math.cos(way) * far,
+        dy = y + Math.sin(way) * far
+      draw('pixel', dx, dy, size, u < 0.3 ? 0xff3b4e : 0xb3142f, Math.min(1, 2.4 * (1 - u)))
+    }
+  }
+  if (!a.choking) return
+  // Bolle piccole che spuntano sopra il corpo, all'altezza della bocca, e salgono a scatti.
+  let top = mouth.y
+  for (const p of parts) if (Math.abs(p.x - mouth.x) < 16 * unit) top = Math.min(top, p.y)
+  for (let i = 0; i <= a.choking; i++) {
+    const u = still ? 0.2 + 0.3 * i : (seconds * 0.42 + i * 0.37) % 1
+    const sway = Math.round(Math.sin(u * 9 + i * 2)) * 1.5
+    draw(
+      i % 2 ? 'gasp0' : 'gasp1',
+      mouth.x + ((i - 1) * 8 + sway) * unit,
+      top - (12 + 22 * u) * unit,
+      unit,
+      0xffffff,
+      Math.min(1, 3 * (1 - u)),
+    )
   }
 }

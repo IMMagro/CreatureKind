@@ -468,10 +468,15 @@ terrarium.on(
   (supply) => send({ refill: supply }),
 )
 $('#shop').onclick = () => openMarket()
-function openMarket() {
+function openMarket(at?: 'own') {
   show()
-  market.open(!!remote)
+  market.open(!!remote, at)
 }
+if (remote)
+  terrarium.onSell(() => {
+    terrarium.close()
+    openMarket('own')
+  })
 market.on({
   deal: (deal) => send({ market: deal }),
   tree: (id) => send({ tree: id }),

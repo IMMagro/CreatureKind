@@ -309,7 +309,16 @@ export const ecology = {
   toxinSigma: 0.25,
   toxinCost: 0.12,
   toxinDamage: 30,
-  toxinPerSecond: 3,
+  // Veleno nel corpo (condition.ts), al secondo: quota che passa dall'intestino al sangue e quota smaltita.
+  // toxinTolerance è la dose per cellula che porta la concentrazione a 1; il danno cresce col suo quadrato.
+  toxinAbsorb: 0.6,
+  toxinClear: 0.12,
+  toxinTolerance: 3,
+  toxinHarm: 13,
+  // Smaltire costa energia; il veleno toglie forza e allunga la digestione (nausea) in proporzione alla concentrazione.
+  toxinClearCost: 0.05,
+  toxinWeakness: 1.2,
+  toxinNausea: 4,
   // Da qui in su il veleno si vede sul corpo.
   toxinVisible: 0.15,
   biteDamage: 24,
@@ -336,6 +345,22 @@ export const ecology = {
   fatigueRate: 1.6,
   sleepRecovery: 14,
   healRate: 1.1,
+  // Guarire ricostruisce tessuto: 100 punti di salute costano l'energia di tutte le cellule × healOverhead.
+  healOverhead: 1.5,
+  // Ferite: quota del danno di un morso che arriva subito; il resto si perde sanguinando
+  // (bleedRate / 2 clotRate), di più in chi è disidratato e coagula piano.
+  biteShock: 0.7,
+  bleedRate: 0.042,
+  clotRate: 0.07,
+  // Acqua persa per ogni punto di salute perso sanguinando.
+  bleedThirst: 0.5,
+  // Una ferita di `crippling` punti toglie a un motore la quota `limp` della sua spinta.
+  crippling: 24,
+  limp: 0.8,
+  // Sotto queste scorte i muscoli e la guarigione rendono sempre meno, fino a `weakest` a scorta finita.
+  hungerWeak: 25,
+  thirstWeak: 30,
+  weakest: 0.5,
   painRecovery: 9,
   signalLife: 1.6,
   signalPeriod: 4,
@@ -439,6 +464,11 @@ const rateKeys = [
   'fatigueRate',
   'sleepRecovery',
   'healRate',
+  'toxinAbsorb',
+  'toxinClear',
+  'toxinHarm',
+  'bleedRate',
+  'clotRate',
   // Probabilità per incontro: gli incontri sono più frequenti nell'arco di una vita.
   'hybridChance',
   'soilRecovery',
