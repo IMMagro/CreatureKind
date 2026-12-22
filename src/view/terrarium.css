@@ -155,6 +155,9 @@ dialog.terrarium h4 {
 #tr-empty #tr-lost {
   color: #ff9c94;
 }
+#tr-empty #tr-lost.old {
+  color: #f7fff0;
+}
 #tr-empty {
   text-align: center;
   margin-top: 20px;
@@ -191,6 +194,16 @@ dialog.terrarium h4 {
   color: var(--mint);
   font-size: 22px;
 }
+#tr-doing {
+  font-style: normal;
+  color: var(--muted);
+}
+#tr-doing:not(:empty)::before {
+  content: ' · ';
+}
+#tr-note.frail {
+  color: #ffb85d;
+}
 #tr-vitals {
   display: flex;
   gap: 5%;
@@ -217,7 +230,9 @@ dialog.terrarium h4 {
   padding: 8px 14px;
 }
 #tr-details,
-#tr-species {
+#tr-species,
+#tr-cancel,
+#tr-release:not(.action) {
   background: #24394e;
   border: 2px solid #385569;
 }
@@ -266,7 +281,7 @@ dialog.terrarium h4 {
     display: none;
   }
 }
-@media (max-width: 880px) {
+@media (max-width: 640px) {
   #tr-bowls {
     grid-template-columns: 1fr;
     gap: 10px;
@@ -329,5 +344,37 @@ dialog.terrarium h4 {
   }
   #tr-details {
     max-width: 106px;
+  }
+}
+/* Telefono in orizzontale: la serra si abbassa, così la cura resta in vista. */
+@media (max-height: 560px) and (min-width: 581px) {
+  dialog.terrarium {
+    padding: 10px 16px;
+  }
+  .tr-top {
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+  }
+  .terrarium h2 {
+    font-size: 28px;
+  }
+  .tr-top > .icon {
+    width: 32px;
+    height: 32px;
+  }
+  #tr-canvas {
+    height: 38dvh;
+    object-fit: cover;
+    object-position: 50% 88%;
+  }
+  .tr-bowl canvas {
+    display: none;
+  }
+  .tr-bowl {
+    padding: 6px 10px;
+  }
+  #tr-warning,
+  #tr-bowls {
+    margin-top: 8px;
   }
 }

@@ -212,6 +212,10 @@ function netButton(now = Date.now()) {
   write('#credits', player.credits)
   write('#tankCount', player.terrarium.length + '/' + rules.capacity)
   $('#tank').classList.toggle('full', player.terrarium.length > 0)
+  const h = player.habitat
+  const needy = player.terrarium[0]?.kind === 'creature' && !!h && (h.water <= 0 || h.food <= 0)
+  $('#tank').classList.toggle('needy', needy)
+  $('#tank').title = needy ? 'Terrario (T): una ciotola è vuota' : 'Terrario (T)'
 }
 // Avvisa una volta sola quando una ciotola si svuota o l'ospite muore, anche dopo un'assenza.
 let worry: string | undefined
