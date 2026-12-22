@@ -104,10 +104,14 @@ $('#world').style.setProperty('--net', cursor('net'))
 function toast(text: string) {
   // La finestra del terrario copre gli avvisi: li mostra lei.
   if (terrarium.visible) return terrarium.message(text)
+  const output = $('output')
   write('output', text)
-  $('output').hidden = false
+  output.hidden = false
+  // Riaprirlo lo riporta in cima, anche sopra una finestra aperta nel frattempo.
+  output.hidePopover?.()
+  output.showPopover?.()
   clearTimeout(messageTimer)
-  messageTimer = window.setTimeout(() => ($('output').hidden = true), 2000)
+  messageTimer = window.setTimeout(() => (output.hidden = true), 2000)
 }
 function show(next = '') {
   panel = next
