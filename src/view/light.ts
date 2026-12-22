@@ -13,8 +13,8 @@ const stages: readonly (readonly [number, RGB])[] = [
   [6.6, [255, 216, 208]],
   [8, [255, 255, 255]],
   [16, [255, 255, 255]],
-  [17.2, [255, 232, 204]],
-  [18.3, [255, 208, 184]],
+  [17.2, [255, 238, 216]],
+  [18.3, [250, 214, 200]],
   [19.6, [218, 164, 182]],
   [21, [146, 140, 194]],
   [22.5, [116, 142, 208]],
@@ -51,7 +51,7 @@ export function skyTint(tick: number) {
     plants: pack(blend(white, ground, 0.45)),
     // A gradini: il ripiego canvas conserva una copia di ogni sprite per ogni tinta.
     surface: pack(blend(white, ground, 0.72).map((v) => Math.min(255, Math.round(v / 17) * 17))),
-    clouds: pack(ground.map((v) => Math.min(255, Math.round((v * (1 - alpha * 0.3)) / 17) * 17))),
+    clouds: pack(blend(white, ground, 0.8).map((v) => Math.min(255, Math.round(v / 17) * 17))),
     veil: pack(veil),
     veilAlpha: alpha,
   }

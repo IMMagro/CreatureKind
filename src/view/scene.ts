@@ -12,7 +12,14 @@ import { weatherArt } from './clouds.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 import { adaptationArt } from './adaptations.ts'
-import { environmentArt, drawPlants, drawEnvironment, drawSky, zoneAt, type Environment } from './environment.ts'
+import {
+  environmentArt,
+  drawPlants,
+  drawEnvironment,
+  drawSky,
+  zoneAt,
+  type Environment,
+} from './environment.ts'
 import { farTerrain } from './terrain.ts'
 import { Water } from './water.ts'
 import { skyTint } from './light.ts'
@@ -225,10 +232,12 @@ export class Scene {
     // Entrare o uscire dall'inquadratura non è nascere o morire.
     const left = new Set(s.left)
     for (const c of s.creatures) {
-      if (!gone.delete(c.id) && this.prev.size && (!s.left || c.age < 1)) this.flash(c, 0xecff82)
+      // Da vicino nascite, schiuse e morti le disegna Traces: qui restano il lampo da lontano e i rilasci.
+      const near = this.cam.z >= 2 && c.age < 1
+      if (!gone.delete(c.id) && this.prev.size && !near && (!s.left || c.age < 1)) this.flash(c, 0xecff82)
     }
     for (const id of gone)
-      if (!this.taken.delete(id) && !left.has(id)) this.flash(this.prev.get(id)!, 0xffab79)
+      if (!this.taken.delete(id) && !left.has(id) && this.cam.z < 2) this.flash(this.prev.get(id)!, 0xffab79)
     // Un uovo che sparisce prima della schiusa è stato mangiato: il guscio va in frantumi.
     const eggs = new Map<number, Egg>()
     for (const egg of s.eggs) eggs.set(egg.id, egg)
@@ -374,7 +383,7 @@ export class Scene {
         if (left > w || top > h || left + tw < 0 || top + th < 0) continue
         this.draw(far ? 'terrainFar' : 'terrain', left + tw / 2, top + th / 2, far ? 2 * z : z, tint)
       }
-    if (canvas && sun < 1) this.draw('pixel', w / 2, h / 2, Math.max(w, h), sky.veil, sky.veilAlpha)
+    if (canvas && sky.veilAlpha > 0) this.draw('pixel', w / 2, h / 2, Math.max(w, h), sky.veil, sky.veilAlpha)
     if (z >= 2 && !live)
       for (const p of this.water) {
         const wave = Math.sin(p.x + time * 2.6)

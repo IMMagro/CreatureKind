@@ -40,23 +40,23 @@ function cloud(seed: number, rx: number, ry: number) {
   const random = rng(seed * 7919 + 5)
   const noise = grain(random)
   const lean = random() * 0.8 - 0.4
-  const lobes: Lobe[] = Array.from({ length: 15 }, (_, i) => {
-    const along = (i / 14) * 2 - 1 + (random() - 0.5) * 0.2
+  const lobes: Lobe[] = Array.from({ length: 9 }, (_, i) => {
+    const along = (i / 8) * 2 - 1 + (random() - 0.5) * 0.2
     const across = (random() * 2 - 1) * Math.sqrt(Math.max(0.05, 1 - along * along)) * 0.62
-    const r = ry * (0.3 + 0.3 * random()) * (1.12 - 0.45 * Math.abs(along))
+    const r = ry * (0.42 + 0.3 * random()) * (1.12 - 0.45 * Math.abs(along))
     return [along * (rx - ry * 0.5), across * ry + lean * along * ry * 0.5, r]
   })
   const height = (x: number, y: number) => {
-    const wx = x + noise(x / 9, y / 9 + 40) * 5
-    const wy = y + noise(x / 9 + 60, y / 9) * 5
+    const wx = x + noise(x / 13, y / 13 + 40) * 4
+    const wy = y + noise(x / 13 + 60, y / 13) * 4
     let top = -9
     for (const [cx, cy, r] of lobes) {
       const d = 1 - ((wx - cx) ** 2 + (wy - cy) ** 2) / (r * r)
       if (d > 0) top = Math.max(top, Math.sqrt(d) * r)
     }
-    return top < 0 ? top : top + noise(x / 5, y / 5) * 2.2
+    return top < 0 ? top : top + noise(x / 9, y / 9) * 1.6
   }
-  const tones = [0x64779aff, 0x8698b5ff, 0xaabacdff, 0xcfdbe5ff, 0xf1f5f4ff]
+  const tones = [0x8fa3c2ff, 0xafc1d6ff, 0xcddae6ff, 0xe6eef3ff, 0xfbfdfcff]
   const body = (unit: number) => {
     const w = Math.ceil((2 * rx + 24) / unit)
     const h = Math.ceil((2 * ry + 24) / unit)
@@ -67,7 +67,7 @@ function cloud(seed: number, rx: number, ry: number) {
       if (top < 2 + dither * 7) return 0
       // Luce da nord-ovest: conta la pendenza, poi l'altezza.
       const slope = (top - Math.max(0, height(x - 3, y - 4))) / 5
-      const lit = 1.35 + slope * 1.5 + (top / ry) * 2.4 + (dither - 0.5) * 0.7
+      const lit = 1.5 + slope * 1.9 + (top / ry) * 2.2 + (dither - 0.5) * 0.5
       return tones[Math.max(0, Math.min(4, Math.floor(lit)))]
     })
   }
