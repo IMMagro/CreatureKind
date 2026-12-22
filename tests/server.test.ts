@@ -804,3 +804,44 @@ test('Un naturalista nuovo per collegamento, e pochi all’ora dallo stesso indi
   await server.stop()
   await rm(dir, { recursive: true })
 })
+
+test('Il recupero a tratti brevi fa almeno un passo per volta e dà lo stesso mondo', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const T = 3_000_000
+  const hosts = await Promise.all(['a', 'b'].map((n) => WorldHost.open(join(dir, n), 42, T)))
+  const [whole, sliced] = hosts
+  const { id } = whole.sim.creatures[0]
+  for (const h of hosts) h.pending = [{ id: 1, tick: 70, move: { take: id, kind: 'creature', text: 'presa' } }]
+  assert.equal(whole.advance(T + 6000), 6 * HZ)
+  assert.equal(sliced.advance(T + 6000, undefined, 0), 1)
+  let calls = 1
+  while (sliced.advance(T + 6000, undefined, 5)) calls++
+  assert.ok(calls > 1)
+  assert.equal(sliced.applied, 1)
+  assert.deepEqual(structuredClone(sliced.sim.exportState()), structuredClone(whole.sim.exportState()))
+  assert.deepEqual(sliced.chronicle.lineage, whole.chronicle.lineage)
+  await rm(dir, { recursive: true })
+})
+
+test('Mentre recupera il tempo perso il server continua a rispondere', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.bin')
+  await (await WorldHost.open(file, 42, Date.now() - 20 * 60_000)).save()
+  const server = await start(0, file, 42)
+  const { host } = server
+  const slices: number[] = []
+  const advance = host.advance.bind(host)
+  host.advance = (...args) => {
+    const began = performance.now()
+    const steps = advance(...args)
+    slices.push(performance.now() - began)
+    return steps
+  }
+  await new Promise((r) => setTimeout(r, 1500))
+  slices.sort((a, b) => a - b)
+  // Largo rispetto ai 25 ms previsti: la macchina delle prove può essere occupata.
+  assert.ok(host.behind() && slices.length > 5, String(slices.length))
+  assert.ok(slices[slices.length >> 1] < 200, String(slices[slices.length >> 1]))
+  await server.stop()
+  await rm(dir, { recursive: true })
+})

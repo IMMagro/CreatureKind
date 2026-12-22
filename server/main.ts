@@ -40,6 +40,8 @@ const RATE = 20,
   BURST = 40
 // Allo spegnimento, quanto si aspetta (ms) chi non chiude il collegamento da solo.
 const GRACE = 1000
+// Quanto può durare (ms) un tratto di simulazione prima di dare retta ai giocatori.
+const SLICE = 25
 
 /** Server del mondo condiviso. Uso:
  *   node --experimental-strip-types server/main.ts [porta] [file] [seme]
@@ -459,9 +461,17 @@ export async function start(
     setInterval(() => {
       for (const c of clients) work(c)
     }, ms)
+  // Finché è indietro il mondo avanza a tratti, uno dopo l'altro: tra un tratto e il successivo si risponde a tutti.
+  let next: NodeJS.Immediate | undefined
+  const advance = () => {
+    clearImmediate(next)
+    if (closing) return
+    host.advance(undefined, undefined, SLICE)
+    next = host.sim.tick < host.target() ? setImmediate(advance) : undefined
+  }
   const persist = async () => players.forget(host.epoch, await host.save())
   const timers = [
-    setInterval(() => host.advance(), 1000 / HZ),
+    setInterval(advance, 1000 / HZ),
     everyone(100, show),
     everyone(2000, (c) => send(c, { overview: overview(sim) })),
     everyone(5000, (c) => {

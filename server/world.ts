@@ -108,15 +108,18 @@ export class WorldHost {
   }
 
   /** Avanza fino all'orologio globale, al massimo di `limit` passi per chiamata
-   * (il recupero dopo un riavvio si spalma su più chiamate). Restituisce i passi fatti. */
-  advance(now = Date.now(), limit = HZ * 30) {
+   * (il recupero dopo un riavvio si spalma su più chiamate). Dopo `budget` millisecondi veri smette,
+   * ma un passo lo fa sempre. Restituisce i passi fatti. */
+  advance(now = Date.now(), limit = HZ * 30, budget = Infinity) {
     let steps = 0
+    const began = performance.now()
     this.replay()
     while (this.sim.tick < this.target(now) && steps < limit) {
       this.sim.step()
       steps++
       if (this.sim.tick % HZ === 0) this.chronicle.census()
       this.replay()
+      if (performance.now() - began >= budget) break
     }
     return steps
   }
