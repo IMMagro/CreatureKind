@@ -4,6 +4,7 @@ import { DAY, HZ } from './engine/config.ts'
 import { ZONE_COLS, ZONE_ROWS } from './engine/climate.ts'
 import { discover } from './catalog.ts'
 import { Chronicle } from './chronicle.ts'
+import { Packer } from './bodies.ts'
 import { readWorld, writeWorld } from './storage.ts'
 import type { Command, Speed, Snapshot, View } from './protocol.ts'
 import type { Creature, Egg } from './engine/simulation.ts'
@@ -19,6 +20,7 @@ let speed: Speed = 1,
   seed = 0,
   focus = 0
 let chronicle: Chronicle
+const bodies = new Packer()
 let player = createPlayer(),
   wallet = true
 let view: View | undefined, revision: number | undefined
@@ -28,7 +30,20 @@ let blocked = false,
   manualPending = false
 
 function send(extra: Partial<Snapshot> = {}) {
-  const { tick, creatures, food, remains, droppings, eggs, signals, climate, births, deaths, bites, hatches } = sim
+  const {
+    tick,
+    creatures,
+    food,
+    remains,
+    droppings,
+    eggs,
+    signals,
+    climate,
+    births,
+    deaths,
+    bites,
+    hatches,
+  } = sim
   const { eggsEaten, hybrids, speciations } = sim
   const frame: Snapshot = {
     tick,
@@ -56,7 +71,8 @@ function send(extra: Partial<Snapshot> = {}) {
   if (chronicle.logged) frame.journal = chronicle.journal
   if (wallet) frame.player = player
   chronicle.changed = chronicle.logged = wallet = false
-  postMessage(frame)
+  const parcel = bodies.pack(frame)
+  postMessage(parcel, { transfer: [parcel.pose.buffer, parcel.links.buffer] })
   sent = tick
 }
 
@@ -210,9 +226,7 @@ function release(id: number, x: number, y: number) {
   const index = player.terrarium.findIndex((c) => c.id === id)
   const captive = player.terrarium[index]
   if (!captive) return send()
-  const ok =
-    !!captive.source &&
-    sim.release(freed(captive), x, y)
+  const ok = !!captive.source && sim.release(freed(captive), x, y)
   if (ok) {
     player.terrarium.splice(index, 1)
     const node = chronicle.lineage.get(id)
@@ -254,7 +268,8 @@ self.onmessage = ({ data }: MessageEvent<Command>) => {
     }
     send({ studied: data.study })
     void save()
-  } else if ('tree' in data) send({ tree: { root: data.tree, nodes: family(chronicle.lineage, data.tree, 3) } })
+  } else if ('tree' in data)
+    send({ tree: { root: data.tree, nodes: family(chronicle.lineage, data.tree, 3) } })
   else if ('net' in data) net(data.net, data.id)
   else if ('refill' in data) {
     send(tend(data.refill))

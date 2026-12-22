@@ -20,6 +20,7 @@ import { codex } from './view/codex.ts'
 import type { Catalog } from './catalog.ts'
 import { recentSeeds } from './storage.ts'
 import { Remote } from './remote.ts'
+import { Unpacker, type Parcel } from './bodies.ts'
 import type { Reply } from './protocol.ts'
 import { icons, icon, cursor } from './view/icons.ts'
 import { navigation } from './view/controls.ts'
@@ -652,7 +653,8 @@ async function start() {
   $<HTMLInputElement>('#seed').value = String(seed)
   map = new Terrain(seed)
   await scene.init(map)
-  worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+  const bodies = new Unpacker()
+  worker.onmessage = ({ data }: { data: Reply | Parcel }) => {
     if ('loading' in data) {
       write('#loading', data.loading)
       $('#loading').hidden = false
@@ -676,7 +678,7 @@ async function start() {
       }
       return
     }
-    update(data)
+    update('pose' in data ? bodies.unpack(data) : data)
   }
   send({ start: seed, fresh })
   if (remote) {
