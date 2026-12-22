@@ -107,7 +107,13 @@ export class Remote {
       const { market } = command
       if (market.do === 'open' || market.do === 'close') this.trading = market.do === 'open'
       if (!this.send({ market }))
-        this.emit({ traded: { ok: false, deal: market.do, reason: 'Il mondo condiviso non risponde: riprova tra poco.' } })
+        this.emit({
+          traded: {
+            ok: false,
+            deal: market.do,
+            reason: 'Il mondo condiviso non risponde: riprova tra poco.',
+          },
+        })
     } else if ('refill' in command) this.send({ refill: command.refill })
     else if ('net' in command) {
       const sent = this.send(command.net === 'egg' ? { captureEgg: command.id } : { capture: command.id })
@@ -202,7 +208,11 @@ export class Remote {
       const shift = Date.now() - m.now!
       this.emit({
         market: {
-          listings: m.market.listings.map((l) => ({ ...l, created: l.created + shift, expires: l.expires + shift })),
+          listings: m.market.listings.map((l) => ({
+            ...l,
+            created: l.created + shift,
+            expires: l.expires + shift,
+          })),
           news: m.market.news.map((n) => ({ ...n, at: n.at + shift })),
         },
       })

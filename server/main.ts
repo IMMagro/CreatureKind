@@ -130,7 +130,11 @@ export async function start(
     const p = players.state(c.player.id)
     // Le catture di oggi sono già calcolate con il giorno del server.
     const used = rules.daily - left(p, now)
-    send(c, { player: { ...p, used, terrarium: p.terrarium.map(visit) }, now, unread: market.unread(c.player.id) })
+    send(c, {
+      player: { ...p, used, terrarium: p.terrarium.map(visit) },
+      now,
+      unread: market.unread(c.player.id),
+    })
   }
   const catalog = (c: Client) =>
     send(c, { catalog: c.species.encode({ species: [...chronicle.catalog.species.values()] }) })
@@ -173,7 +177,17 @@ export async function start(
       reply(c, 'renew', true)
       return renew!()
     }
-    if (!('study' in m || 'capture' in m || 'captureEgg' in m || 'release' in m || 'refill' in m || 'market' in m)) return
+    if (
+      !(
+        'study' in m ||
+        'capture' in m ||
+        'captureEgg' in m ||
+        'release' in m ||
+        'refill' in m ||
+        'market' in m
+      )
+    )
+      return
     if (!c.player) return reply(c, 'login', false, 'Prima entra con il tuo nome da naturalista.')
     if ('study' in m) study(c, c.player, m.study)
     else if ('market' in m) deal(c, c.player, m.market)
@@ -432,7 +446,16 @@ export async function start(
     players.db.close()
     if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exit(1)
   }
-  return { host, players, market, archive, http, stop, crash, port: (http.address() as { port: number }).port }
+  return {
+    host,
+    players,
+    market,
+    archive,
+    http,
+    stop,
+    crash,
+    port: (http.address() as { port: number }).port,
+  }
 }
 
 /** Il server che sa anche ricominciare: spegne il mondo, lo archivia e ne fa nascere uno con un altro seme.
