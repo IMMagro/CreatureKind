@@ -829,6 +829,12 @@ test('Mentre recupera il tempo perso il server continua a rispondere', async () 
   await (await WorldHost.open(file, 42, Date.now() - 20 * 60_000)).save()
   const server = await start(0, file, 42)
   const { host } = server
+  // Passi lenti, come in un mondo affollato.
+  const step = host.sim.step.bind(host.sim)
+  host.sim.step = () => {
+    for (const began = performance.now(); performance.now() - began < 2; );
+    return step()
+  }
   const slices: number[] = []
   const advance = host.advance.bind(host)
   host.advance = (...args) => {
@@ -840,7 +846,7 @@ test('Mentre recupera il tempo perso il server continua a rispondere', async () 
   await new Promise((r) => setTimeout(r, 1500))
   slices.sort((a, b) => a - b)
   // Largo rispetto ai 25 ms previsti: la macchina delle prove può essere occupata.
-  assert.ok(host.behind() && slices.length > 5, String(slices.length))
+  assert.ok(host.behind() && slices.length > 3, String(slices.length))
   assert.ok(slices[slices.length >> 1] < 200, String(slices[slices.length >> 1]))
   await server.stop()
   await rm(dir, { recursive: true })
