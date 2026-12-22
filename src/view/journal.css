@@ -3,9 +3,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 2px solid #35495e;
   font-size: 32px;
 }
 #journal .pair {

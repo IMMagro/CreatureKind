@@ -4,7 +4,7 @@ import './style.css'
 import './view/hud.css'
 import './view/journal.css'
 import './view/inspector.css'
-import { Terrain } from './engine/terrain.ts'
+import { Terrain, type Point } from './engine/terrain.ts'
 import { DAY, HZ, light } from './engine/config.ts'
 import { seasonName } from './engine/climate.ts'
 import type { Creature } from './engine/simulation.ts'
@@ -150,6 +150,11 @@ function targetAt(x: number, y: number) {
   const egg = frame.eggs.find((e) => e.id === eggId)
   if (egg) return { kind: 'egg' as const, id: egg.id, species: egg.species, point: egg }
 }
+// Sul telefono la scheda copre la metà bassa: il soggetto si porta una volta sola nella parte libera,
+// con lo stesso scarto che la scena usa con Segui.
+function reveal(p: Point) {
+  if (innerWidth <= 680) cam.center({ x: p.x, y: p.y + (innerHeight * 0.21) / cam.scale })
+}
 function click(x: number, y: number) {
   const target = targetAt(x, y)
   if (tool === 'net') {
@@ -167,6 +172,7 @@ function click(x: number, y: number) {
     show('eggCard')
     scene.egg = target.id
     inspectEgg(target.point, frame.tick)
+    reveal(target.point)
     send({ focus: target.id })
     audio.ping()
   } else select(target.point)
@@ -175,6 +181,7 @@ function select(c: Creature) {
   cam.selected = c.id
   cam.follow = false
   show('inspect')
+  reveal(c)
   treeRoot = c.id
   treeAsked = 0
   send({ focus: c.id })
@@ -450,8 +457,8 @@ onTree(
   (id) => {
     const c = frame.creatures.find((c) => c.id === id)
     if (!c) return toast('Non è più nel mondo.')
-    select(c)
     cam.center(c)
+    select(c)
   },
 )
 $('#close').onclick = () => show()
