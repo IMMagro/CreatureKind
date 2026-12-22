@@ -1,4 +1,4 @@
-import { Brain, gaussian, look, strength } from './brain.ts'
+import { Brain, causes, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
@@ -34,6 +34,7 @@ import {
   mutate,
   place,
   primordial,
+  touching,
   type Cell,
   type Kind,
 } from './body.ts'
@@ -174,6 +175,14 @@ type State = {
 // I Symbol non entrano nello structured clone del messaggio dal worker.
 const state = Symbol('metabolism')
 type Animal = Creature & { [state]: State }
+
+/** Numero fra 0 e 1 sempre uguale per la stessa coppia di identità, in qualunque ordine. */
+export function fate(a: number, b: number) {
+  let h = Math.imul(Math.min(a, b) + 1, 0x9e3779b1) ^ Math.imul(Math.max(a, b) + 1, 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d)
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39)
+  return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32
+}
 
 // Tutte le creature hanno gli stessi campi nello stesso ordine, anche quelli facoltativi (undefined) e anche dopo
 // un caricamento: V8 le tratta così come una sola forma e ogni lettura resta veloce. Per lo stesso motivo un campo
@@ -531,9 +540,10 @@ export class Simulation {
 
   private family(cells: Cell[]) {
     const name = this.pick(roots) + this.pick(endings) + ' ' + this.pick(epithets)
-    const species = this.families.some((f) => f.species === name)
-      ? name + ' ' + (this.families.length + 1)
-      : name
+    const used = new Set(this.families.map((f) => f.species))
+    let species = name
+    // Le varietà estinte escono dall'elenco: il numero può essere già di un'altra specie.
+    for (let n = this.families.length + 1; used.has(species); n++) species = name + ' ' + n
     const lineage: Lineage = { cells, species, color: nextColor(this.families, this.creatures) }
     this.families.push(lineage)
     return lineage
@@ -965,7 +975,13 @@ export class Simulation {
   }
 
   // Il corpo trattiene ciò che digerisce; dalle leggi 3 il resto si accumula nell'intestino invece di sparire.
-  private absorb(c: Animal, meal: number, efficiency: number, plant = false) {
+  private absorb(
+    c: Animal,
+    meal: number,
+    efficiency: number,
+    plant = false,
+    cause: readonly number[] = causes.eating,
+  ) {
     const undigested = this.laws < 3 ? 0 : plant ? E.undigestedPlant : E.undigestedMeat
     const amount = meal * efficiency * (1 - undigested)
     if (this.laws >= 3) {
@@ -974,7 +990,7 @@ export class Simulation {
       if (plant) waste.plant += meal - amount
     } else this.ledger.wasted.digestion += meal - amount
     c[state].experience.remember('food', c)
-    c[state].brain.reward(C.foodReward)
+    c[state].brain.reward(C.foodReward, cause)
     const available = c.energy + amount
     const stored = c.reserve + Math.max(0, available - 100)
     c.reserve = Math.min((c[state].counts.reserve ?? 0) * E.reserveCapacity, stored)
@@ -1041,7 +1057,7 @@ export class Simulation {
           this.remains.push(r)
           this.remainsGrid.add(r)
         }
-        this.absorb(c, amount, digests(c[state], false))
+        this.absorb(c, amount, digests(c[state], false), false, causes.biting)
         this.suffer(c, young, amount)
         c[state].digestUntil = this.tick + E.digestionSeconds * HZ
         return
@@ -1084,12 +1100,23 @@ export class Simulation {
     c.wounds = visibleWounds(c[state].condition)
     return damage * E.biteShock
   }
+  // I corpi grandi si toccano con i nuclei ancora lontani: la distanza fra i nuclei da sola non basta.
+  private touches(c: Animal, other: Animal) {
+    const x = delta(c.x - other.x, W),
+      y = delta(c.y - other.y, H)
+    const reach = BODY_SCALE * (c[state].motion.reach * c.growth + other[state].motion.reach * other.growth)
+    return x * x + y * y < reach * reach && touching(c, other, x, y)
+  }
   private bite(c: Animal) {
     const s = c[state]
-    for (const bucket of this.animalGrid.nearby[sector(c)])
+    const near = this.animalGrid.nearby[sector(c)]
+    // I 9 settori arrivano almeno a 150 unità; due corpi molto lunghi si toccano anche fino a 197.
+    const long = BODY_SCALE * s.motion.reach * c.growth > 50
+    for (const bucket of long ? [...near, ...this.animalGrid.beyond(c)] : near)
       for (const prey of bucket) {
-        if (prey.species === c.species || prey.health <= 0 || d2(c, prey) > E.biteReach ** 2) continue
+        if (prey.species === c.species || prey.health <= 0) continue
         if (c.power <= prey.power || prey.energy <= E.biteCost) continue
+        if (d2(c, prey) > E.biteReach ** 2 && !this.touches(c, prey)) continue
         if (this.disgusted(c, prey.color)) continue
         const damage =
           ((E.biteDamage * c.vigor * c.fitness * (1 + E.frailty * (1 - prey.vigor))) /
@@ -1100,7 +1127,7 @@ export class Simulation {
         prey.pain = Math.min(100, prey.pain + damage)
         prey[state].experience.remember('attacker', c, c.id)
         prey[state].experience.remember('danger', prey)
-        prey[state].brain.reward(C.painReward)
+        prey[state].brain.reward(C.painReward, causes.moving)
         if (this.canEscape(prey, c)) {
           prey[state].fleeUntil = this.tick + E.fearSeconds * HZ
           // Direzione opposta a chi morde: la preda vi sterza coi propri motori (advance).
@@ -1110,7 +1137,7 @@ export class Simulation {
         prey.energy -= meal
         c.energy -= E.biteCost
         this.ledger.wasted.bite += E.biteCost
-        this.absorb(c, meal, digests(s, false))
+        this.absorb(c, meal, digests(s, false), false, causes.biting)
         this.bites++
         s.biteAt = this.tick + E.biteInterval * HZ
         c.biting = true
@@ -1120,7 +1147,7 @@ export class Simulation {
           wound = E.spineWound / (1 + E.armorShield * (s.counts.armor ?? 0))
           c.health = Math.max(0, c.health - this.wound(c, wound, prey))
           c.pain = Math.min(100, c.pain + wound)
-          s.brain.reward(C.painReward)
+          s.brain.reward(C.painReward, causes.biting)
           this.pricks++
         }
         this.suffer(c, prey, meal, wound)
@@ -1171,9 +1198,10 @@ export class Simulation {
         const gap = distance(c.genome, other.genome)
         const cross = other.species !== c.species
         if (cross ? gap > E.hybridDistance : gap > E.compatibility) continue
-        if (cross && this.random() >= E.hybridChance) continue
-        // Gli ibridi sono meno fertili.
-        if ((c[state].hybrid || other[state].hybrid) && this.random() >= E.hybridFertility) continue
+        // L'esito è fisso per ogni coppia e per ogni ibrido: ritirandolo a ogni pensiero, due specie affini rimaste
+        // vicine finirebbero sempre per incrociarsi e ogni ibrido sarebbe fertile.
+        if (cross && fate(c.id, other.id) >= E.hybridChance) continue
+        if ([c, other].some((p) => p[state].hybrid && fate(p.id, 0) >= E.hybridFertility)) continue
         if (cross) this.hybrids += 2
         for (const p of [c, other]) {
           p.energy -= E.mateCost
@@ -1237,7 +1265,12 @@ export class Simulation {
           c.angle,
           s.sight,
           this.map,
-          s.guts ? this.foodGrid : [this.remainsGrid, this.eggGrid],
+          // Ciascuno sente ciò che sa digerire: chi ha stomaco e carne, tutto.
+          !s.guts
+            ? [this.remainsGrid, this.eggGrid]
+            : s.counts.meat
+              ? [this.foodGrid, this.remainsGrid, this.eggGrid]
+              : this.foodGrid,
           this.animalGrid,
           input,
           (id) => mind.recognizes(id),
@@ -1455,7 +1488,7 @@ export class Simulation {
     const drink = biome === 1 && !soak && c.hydration < E.drinkBelow && !fear
     if (drink && !s.drinking) {
       s.experience.remember('water', c)
-      s.brain.reward(C.drinkReward)
+      s.brain.reward(C.drinkReward, causes.moving)
     }
     s.drinking = drink
     const breathless = biome !== 0 ? 0 : choking(aquatic, free)
@@ -1845,6 +1878,43 @@ export class Simulation {
     c.cells = []
     s.motion = growBody(c.cells, c.genome, size, c.angle)
   }
+  // Porta al formato attuale una creatura salvata, sia con il mondo sia come ospite del terrario.
+  private static upgrade(animal: Creature, internal: State, seed: number) {
+    Simulation.restoreBody(animal, internal)
+    Brain.restore(internal.brain)
+    if (!internal.experience) {
+      internal.experience = new Experience(seed ^ Math.imul(animal.id, 0x9e3779b1))
+      internal.drinking = internal.escaping = false
+      Object.assign(internal, traits(animal.cells, animal.aquatic ?? 0.12))
+    } else Object.setPrototypeOf(internal.experience, Experience.prototype)
+    animal.longevity ??= 1
+    animal.aquatic ??= 0.12
+    animal.hybrid ??= !!internal.hybrid
+    animal.vigor ??= 1
+    animal.stage ??= 'Adulta'
+    animal.maxAge ??= internal.life
+    internal.upkeep ??= 0
+    // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.
+    internal.vx ??= 0
+    internal.vy ??= 0
+    // Mondi salvati prima della rotazione per momenti: riparte senza girare, e la forma si ricalcola.
+    internal.omega ??= 0
+    if (internal.hull && internal.hull.inertia === undefined) delete internal.hull
+    delete (internal as { spin?: number }).spin
+    // Mondi salvati con la vecchia repulsione a distanza: lo spostamento salvato non serve più.
+    const pushed = internal as { pushX?: number; pushY?: number }
+    delete pushed.pushX
+    delete pushed.pushY
+    internal.impactX ??= 0
+    internal.impactY ??= 0
+    // Mondi salvati prima della fisica del corpo: occhi orientati e rotazione si ricavano dal corpo.
+    if (!internal.eyes) internal.eyes = anatomy(animal.cells).eyes
+    // I mondi salvati prima portavano un solo seme, segnato anche sulla creatura.
+    const old = internal as { seedAt?: number }
+    if (old.seedAt) internal.seeds = [old.seedAt]
+    delete old.seedAt
+    delete (animal as { carryingSeed?: boolean }).carryingSeed
+  }
   static restore(map: Terrain, data: SavedWorld) {
     if (data.pace && data.pace !== pace) applyPace(data.pace)
     const sim = new Simulation(map, 'empty')
@@ -1888,40 +1958,7 @@ export class Simulation {
     } else if (sim.laws >= 3) sim.nutrients.fill(E.nutrientInitial)
     sim.vacancy ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
-      Simulation.restoreBody(animal, internal)
-      Brain.restore(internal.brain)
-      if (!internal.experience) {
-        internal.experience = new Experience(map.seed ^ Math.imul(animal.id, 0x9e3779b1))
-        internal.drinking = internal.escaping = false
-        Object.assign(internal, traits(animal.cells, animal.aquatic ?? 0.12))
-      } else Object.setPrototypeOf(internal.experience, Experience.prototype)
-      animal.longevity ??= 1
-      animal.aquatic ??= 0.12
-      animal.hybrid ??= !!internal.hybrid
-      animal.vigor ??= 1
-      animal.stage ??= 'Adulta'
-      animal.maxAge ??= internal.life
-      internal.upkeep ??= 0
-      // Mondi salvati prima della locomozione per forze: la creatura riparte da ferma.
-      internal.vx ??= 0
-      internal.vy ??= 0
-      // Mondi salvati prima della rotazione per momenti: riparte senza girare, e la forma si ricalcola.
-      internal.omega ??= 0
-      if (internal.hull && internal.hull.inertia === undefined) delete internal.hull
-      delete (internal as { spin?: number }).spin
-      // Mondi salvati con la vecchia repulsione a distanza: lo spostamento salvato non serve più.
-      const pushed = internal as { pushX?: number; pushY?: number }
-      delete pushed.pushX
-      delete pushed.pushY
-      internal.impactX ??= 0
-      internal.impactY ??= 0
-      // Mondi salvati prima della fisica del corpo: occhi orientati e rotazione si ricavano dal corpo.
-      if (!internal.eyes) internal.eyes = anatomy(animal.cells).eyes
-      // I mondi salvati prima portavano un solo seme, segnato anche sulla creatura.
-      const old = internal as { seedAt?: number }
-      if (old.seedAt) internal.seeds = [old.seedAt]
-      delete old.seedAt
-      delete (animal as { carryingSeed?: boolean }).carryingSeed
+      Simulation.upgrade(animal, internal, map.seed)
       return uniform(animal, internal)
     }
     sim.creatures = creatures.map(unpack)
@@ -2013,15 +2050,17 @@ export class Simulation {
     const taken = this.creatures.some((c) => c.id === copy.id) || this.young.has(copy.id)
     if (taken || copy.id >= this.nextId) copy.id = taken ? this.nextId++ : copy.id
     this.nextId = Math.max(this.nextId, copy.id + 1)
-    Simulation.restoreBody(copy, internal)
+    Simulation.upgrade(copy, internal, this.map.seed)
     copy.x = wrap(x, W)
     copy.y = wrap(y, H)
-    Brain.restore(internal.brain)
-    Object.setPrototypeOf(internal.experience, Experience.prototype)
     // Posata dal retino: parte da ferma.
     internal.vx = internal.vy = internal.omega = 0
-    // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce.
+    // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce. Una varietà in attesa ha
+    // il nome della specie madre: si riconosce dal corpo.
     const lineage =
+      this.families.find(
+        (f) => f.species === copy.species && distance(f.cells, internal.lineage.cells) === 0,
+      ) ??
       this.families.find((f) => f.species === copy.species && !f.pending) ??
       this.families.find((f) => f.species === copy.species)
     if (lineage) internal.lineage = lineage

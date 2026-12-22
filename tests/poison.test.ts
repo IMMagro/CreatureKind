@@ -103,7 +103,8 @@ test('il veleno compare da zero, per mutazione', () => {
   const sim = new Simulation(map, 'primordial')
   assert.ok(sim.creatures.every((c) => !c.toxin))
   let found = false
-  for (let i = 0; i < 12 * 60 * HZ && !found; i++) {
+  // Compare in un figlio su 25: il minuto dipende dalla storia del mondo.
+  for (let i = 0; i < 25 * 60 * HZ && !found; i++) {
     sim.step()
     if (i % HZ === 0) found = sim.creatures.some((c) => (c.toxin ?? 0) > 0)
   }

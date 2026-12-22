@@ -7,6 +7,8 @@ export class Archive {
   private db: DatabaseSync
   private world: number
   private stored = new WeakMap<Ancestor, string>()
+  // Antenati che il registro ha potato mentre il database non rispondeva.
+  private missed = new Map<number, Ancestor>()
 
   constructor(db: DatabaseSync, world: number) {
     this.db = db
@@ -22,6 +24,20 @@ export class Archive {
     `)
   }
 
+  private mark(a: Ancestor) {
+    return a.species + '|' + a.color + '|' + a.died
+  }
+
+  /** Come `store`, ma se il database non risponde mette da parte ciò che manca e lo scrive la volta dopo. */
+  keep(lineage: Lineage) {
+    try {
+      this.store(lineage)
+    } catch (error) {
+      for (const a of lineage.values()) if (this.stored.get(a) !== this.mark(a)) this.missed.set(a.id, a)
+      console.error('Archivio della genealogia: non riuscito, si riprova al prossimo giro.', error)
+    }
+  }
+
   /** Scrive gli antenati nuovi o cambiati dall'ultima volta. */
   store(lineage: Lineage) {
     const form = this.db.prepare('insert or ignore into forms (species, color, cells) values (?, ?, ?)')
@@ -30,8 +46,8 @@ export class Archive {
     this.db.exec('begin')
     try {
       const written: [Ancestor, string][] = []
-      for (const a of lineage.values()) {
-        const mark = a.species + '|' + a.color + '|' + a.died
+      for (const a of [...this.missed.values(), ...lineage.values()]) {
+        const mark = this.mark(a)
         if (this.stored.get(a) === mark) continue
         const cells = JSON.stringify(a.cells)
         form.run(a.species, a.color, cells)
@@ -41,6 +57,7 @@ export class Archive {
       }
       this.db.exec('commit')
       for (const [a, mark] of written) this.stored.set(a, mark)
+      this.missed.clear()
     } catch (error) {
       this.db.exec('rollback')
       throw error
@@ -48,6 +65,8 @@ export class Archive {
   }
 
   get(id: number): Ancestor | undefined {
+    const missed = this.missed.get(id)
+    if (missed) return missed
     const row = this.db
       .prepare(
         `select a.id, parent, father, species, color, cells, generation, born, died

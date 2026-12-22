@@ -6,7 +6,7 @@ dialog.codex {
   padding: 4px;
   background: #172435;
   color: #f7f6e5;
-  touch-action: pan-y;
+  touch-action: manipulation;
   font:
     650 15px/1.35 'Nunito Sans Variable',
     sans-serif;
@@ -77,7 +77,7 @@ dialog.codex {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #50687c #142231;
-  touch-action: pan-y;
+  touch-action: manipulation;
   overscroll-behavior: contain;
 }
 #cx-list {

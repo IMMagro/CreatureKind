@@ -79,18 +79,27 @@ function press(text: string, click: () => void, className = '') {
 }
 /** Un'azione che sposta crediti chiede un secondo tocco sullo stesso pulsante. */
 function sure(text: string, again: string, click: () => void, className = 'action') {
-  let armed = 0
+  let armed = 0,
+    asked = 0
+  const rest = () => {
+    clearTimeout(armed)
+    armed = 0
+    b.textContent = text
+    b.classList.remove('sure')
+  }
   const b = press(
     text,
     () => {
-      if (armed) return click()
+      if (armed) {
+        // Un doppio clic non basta: la conferma va letta.
+        if (performance.now() - asked < 600) return
+        rest()
+        return click()
+      }
       b.textContent = again
       b.classList.add('sure')
-      armed = window.setTimeout(() => {
-        armed = 0
-        b.textContent = text
-        b.classList.remove('sure')
-      }, 4000)
+      asked = performance.now()
+      armed = window.setTimeout(rest, 4000)
     },
     className,
   )
@@ -241,6 +250,7 @@ function family(w: Ware) {
           ...ids.map((id) => {
             const n = by.get(id)
             const b = press('', () => ask(id))
+            b.dataset.key = 'kin' + id
             if (n) b.append(portrait({ kind: 'creature', color: n.color, cells: n.cells }, 80, 64))
             else b.append('?')
             b.append(make('small', '', '#' + id))
@@ -393,14 +403,16 @@ function draw(box: HTMLElement, state: unknown, build: () => Child[]) {
   const key = JSON.stringify(state)
   if (drawn.get(box) === key) return
   drawn.set(box, key)
-  // Chi stava scrivendo continua a scrivere nello stesso campo.
-  const field = document.activeElement
-  const at =
-    field instanceof HTMLInputElement && box.contains(field)
-      ? [...box.querySelectorAll('input')].indexOf(field)
-      : -1
+  // Chi usa la tastiera resta sullo stesso campo o pulsante; se è sparito, riparte dalla scheda.
+  const held = document.activeElement
+  const fields = () => [...box.querySelectorAll<HTMLElement>('button, input')]
+  const at = fields().indexOf(held as HTMLElement)
+  const name = (held as HTMLElement | null)?.dataset.key
   box.replaceChildren(...build().filter((c): c is Node | string => !!c))
-  if (at >= 0) box.querySelectorAll('input')[at]?.focus()
+  if (at < 0) return
+  const next = name ? fields().find((f) => f.dataset.key === name) : fields()[at]
+  next?.focus({ preventScroll: true })
+  if (document.activeElement !== next) (place ? el('panel') : dialog).focus({ preventScroll: true })
 }
 const minute = () => Math.floor(Date.now() / 60_000)
 
@@ -420,9 +432,7 @@ function road() {
   const guest = player.terrarium[0]
   const news = board?.news.filter((n) => !n.seen).length ?? 0
   const state = [shown, own, guest?.id, news, chosen, place, z, scene.h, minute()]
-  const held = (document.activeElement as HTMLElement | null)?.dataset.key
   draw(el('road'), state, () => stands.map((s) => stand(s, own, news)))
-  if (held) dialog.querySelector<HTMLElement>(`[data-key="${held}"]`)?.focus({ preventScroll: true })
   const text = !shared
     ? 'Le bancarelle aprono solo nel mondo condiviso, dove ci sono altri naturalisti con cui scambiare.'
     : !board
@@ -508,6 +518,8 @@ function pick(id: number) {
 function visit(next: typeof place) {
   const before = place === 'listing' ? String(chosen) : place
   const opened = next && next !== place
+  const held = document.activeElement
+  const inside = held === document.body || el('panel').contains(held)
   place = next
   el('panel').hidden = !place
   dialog.classList.toggle('mk-near', !!place)
@@ -522,7 +534,8 @@ function visit(next: typeof place) {
   }
   if (place) center(place === 'listing' ? String(chosen) : place)
   // Chi usa la tastiera riparte dalla bancarella che stava guardando.
-  else if (before) dialog.querySelector<HTMLElement>(`[data-key="${before}"]`)?.focus({ preventScroll: true })
+  else if (before && inside)
+    (dialog.querySelector<HTMLElement>(`[data-key="${before}"]`) ?? dialog).focus({ preventScroll: true })
 }
 
 function sellForm(guest: Player['terrarium'][number]) {
@@ -607,6 +620,9 @@ function stallOwn() {
         handlers.deal({ do: 'accept', id: l.id, buyer: b.buyer, amount: b.amount }),
       )
       accept.disabled = !b.room
+      accept.dataset.key = 'yes' + b.buyer
+      const reject = press('Rifiuta', () => handlers.deal({ do: 'reject', id: l.id, buyer: b.buyer }))
+      reject.dataset.key = 'no' + b.buyer
       return make(
         'div',
         'mk-bid',
@@ -622,7 +638,7 @@ function stallOwn() {
         ),
         coins(b.amount),
         accept,
-        press('Rifiuta', () => handlers.deal({ do: 'reject', id: l.id, buyer: b.buyer })),
+        reject,
       )
     })
     return [
@@ -787,6 +803,11 @@ dialog.onclose = () => {
 }
 dialog.onkeydown = (e) => {
   e.stopPropagation()
+  if (e.repeat) {
+    // Invio tenuto premuto ripete il clic: confermerebbe da solo un acquisto.
+    if (e.key === 'Enter') e.preventDefault()
+    return
+  }
   if (
     e.key.toLowerCase() === 'm' &&
     !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)

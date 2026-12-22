@@ -1,6 +1,26 @@
 import { W, H, type Point } from '../engine/terrain.ts'
 import type { Scene } from './scene.ts'
 
+/** Trasforma la rotella in livelli di zoom: -1, 0 o 1 per evento. Una tacca di mouse vale un livello,
+ * i piccoli spostamenti di un trackpad si sommano finché non ne valgono uno. */
+export function wheel() {
+  let sum = 0,
+    last = -Infinity
+  return ({ deltaY, deltaMode, ctrlKey, timeStamp }: Pick<WheelEvent, 'deltaY' | 'deltaMode' | 'ctrlKey' | 'timeStamp'>) => {
+    if (!deltaY) return 0
+    // Righe e pagine in pixel; con Ctrl arriva il pizzico del trackpad, che ha passi molto più piccoli.
+    const delta = deltaY * (deltaMode === 1 ? 30 : deltaMode === 2 ? 400 : 1) * (ctrlKey ? 3 : 1)
+    const idle = timeStamp - last > 250
+    last = timeStamp
+    if (idle || delta * sum < 0) sum = 0
+    sum += delta
+    // Una tacca isolata può valere poco più di 50 pixel, secondo il sistema e l'ingrandimento.
+    if (Math.abs(sum) < (idle ? 50 : 80)) return 0
+    sum = 0
+    return -Math.sign(delta)
+  }
+}
+
 export function navigation(scene: Scene, click: (x: number, y: number) => void, home: Point) {
   const cam = scene.cam
   const canvas = document.querySelector<HTMLCanvasElement>('#world')!
@@ -14,6 +34,7 @@ export function navigation(scene: Scene, click: (x: number, y: number) => void, 
     return Math.hypot(a.x - b.x, a.y - b.y)
   }
   canvas.onpointerdown = (e) => {
+    if (e.button) return
     canvas.setPointerCapture(e.pointerId)
     origin = { x: e.clientX, y: e.clientY }
     fingers.set(e.pointerId, origin)
@@ -51,7 +72,7 @@ export function navigation(scene: Scene, click: (x: number, y: number) => void, 
     }
   }
   canvas.onpointerup = (e) => {
-    fingers.delete(e.pointerId)
+    if (!fingers.delete(e.pointerId)) return
     if (!drag) click(e.clientX, e.clientY)
     canvas.style.cursor = canvas.dataset.tool === 'observe' ? 'grab' : 'var(--net)'
   }
@@ -60,9 +81,11 @@ export function navigation(scene: Scene, click: (x: number, y: number) => void, 
     drag = true
   }
   canvas.onpointerleave = () => (scene.hover = scene.hoverEgg = 0)
+  const level = wheel()
   canvas.onwheel = (e) => {
     e.preventDefault()
-    cam.zoom(-Math.sign(e.deltaY), e.clientX, e.clientY)
+    const way = level(e)
+    if (way) cam.zoom(way, e.clientX, e.clientY)
   }
   function jump(e: PointerEvent) {
     const box = mini.getBoundingClientRect()

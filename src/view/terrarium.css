@@ -6,7 +6,7 @@ dialog.terrarium {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-color: #405f77 #172435;
-  touch-action: pan-y;
+  touch-action: manipulation;
   background: #172435;
   color: #f7fff0;
   font: 650 16px/1.4 'Nunito Sans Variable', sans-serif;

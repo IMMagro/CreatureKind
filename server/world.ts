@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile, mkdir } from 'node:fs/promises'
+import { open, readFile, rename, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { serialize, deserialize } from 'node:v8'
 import { Terrain } from '../src/engine/terrain.ts'
@@ -45,6 +45,9 @@ export class WorldHost {
   applied: number
   /** Mosse da ripetere al loro tick durante il recupero dopo un arresto brusco. */
   pending: Logged[] = []
+  // Ultima mossa compresa nel file del mondo e nella sua copia precedente.
+  private stored?: number
+  private kept = 0
   private saving: Promise<unknown> = Promise.resolve()
 
   private constructor(sim: Simulation, seed: number, epoch: number, file: string, saved?: Saved) {
@@ -61,16 +64,37 @@ export class WorldHost {
     this.chronicle.census()
   }
 
-  /** Apre il mondo salvato o, se non c'è, ne crea uno nuovo con il seme dato. */
+  /** Apre il mondo salvato o, se manca o è rovinato, la copia precedente: le mosse tenute nel registro lo
+   * riportano allo stesso punto. Senza nessuno dei due ne crea uno nuovo con il seme dato. */
   static async open(file: string, seed: number, now = Date.now()) {
-    try {
-      const saved = deserialize(await readFile(file)) as Saved
+    const load = async (path: string) => {
+      const saved = deserialize(await readFile(path)) as Saved
       const sim = Simulation.restore(new Terrain(saved.seed), saved.world)
       return new WorldHost(sim, saved.seed, saved.epoch, file, saved)
+    }
+    const absent = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
+    let problem: unknown
+    try {
+      const host = await load(file)
+      host.stored = host.applied
+      return host
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      problem = error
+    }
+    const missing = absent(problem)
+    let host: WorldHost
+    try {
+      host = await load(file + '.bak')
+    } catch (error) {
+      if (!missing) throw problem
+      if (!absent(error)) throw error
       return new WorldHost(new Simulation(new Terrain(seed), 'primordial'), seed, now, file)
     }
+    console.warn(`Il mondo salvato ${missing ? 'manca' : 'non si legge'}: riparto dalla copia precedente.`, problem)
+    // Il file rovinato si mette da parte: il prossimo salvataggio non deve prenderlo per una copia buona.
+    if (!missing) await rename(file, file + '.rotto')
+    host.kept = host.applied
+    return host
   }
 
   /** Il tick che il mondo dovrebbe avere adesso secondo l'orologio globale. */
@@ -84,15 +108,18 @@ export class WorldHost {
   }
 
   /** Avanza fino all'orologio globale, al massimo di `limit` passi per chiamata
-   * (il recupero dopo un riavvio si spalma su più chiamate). Restituisce i passi fatti. */
-  advance(now = Date.now(), limit = HZ * 30) {
+   * (il recupero dopo un riavvio si spalma su più chiamate). Dopo `budget` millisecondi veri smette,
+   * ma un passo lo fa sempre. Restituisce i passi fatti. */
+  advance(now = Date.now(), limit = HZ * 30, budget = Infinity) {
     let steps = 0
+    const began = performance.now()
     this.replay()
     while (this.sim.tick < this.target(now) && steps < limit) {
       this.sim.step()
       steps++
       if (this.sim.tick % HZ === 0) this.chronicle.census()
       this.replay()
+      if (performance.now() - began >= budget) break
     }
     return steps
   }
@@ -130,7 +157,8 @@ export class WorldHost {
     return done
   }
 
-  /** Salvataggio atomico: scrive un file temporaneo e lo rinomina. Restituisce l'ultima mossa compresa. */
+  /** Salvataggio atomico: scrive un file temporaneo e lo rinomina, tenendo il precedente come `.bak`.
+   * Restituisce l'ultima mossa compresa anche nella copia: solo fino a lì il registro si può dimenticare. */
   save() {
     const next = this.saving.catch(() => {}).then(() => this.write())
     this.saving = next
@@ -145,8 +173,30 @@ export class WorldHost {
     const bytes = serialize(data)
     await mkdir(dirname(this.file), { recursive: true })
     const temporary = this.file + '.tmp'
-    await writeFile(temporary, bytes)
+    await flushed(temporary, 'w', bytes)
+    // Se ci si ferma tra le due rinomine resta la copia, con le sue mosse ancora nel registro.
+    try {
+      await rename(this.file, this.file + '.bak')
+      this.kept = this.stored ?? this.kept
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    this.stored = undefined
     await rename(temporary, this.file)
-    return applied
+    this.stored = applied
+    // Anche i nomi devono arrivare sul disco; dove le cartelle non si possono aprire (Windows) si fa senza.
+    await flushed(dirname(this.file), 'r').catch(() => {})
+    return this.kept
+  }
+}
+
+/** Scrive, se serve, e aspetta che tutto sia davvero sul disco. */
+async function flushed(path: string, flags: string, bytes?: Uint8Array) {
+  const handle = await open(path, flags)
+  try {
+    if (bytes) await handle.writeFile(bytes)
+    await handle.sync()
+  } finally {
+    await handle.close()
   }
 }

@@ -212,7 +212,7 @@ el('back').onclick = () => dialog.classList.remove('cx-reading')
 el('close').onclick = () => dialog.close()
 dialog.onkeydown = (e) => {
   e.stopPropagation()
-  if (e.key.toLowerCase() === 'e' && e.target !== search) dialog.close()
+  if (e.key.toLowerCase() === 'e' && !e.repeat && e.target !== search && e.target !== filter) dialog.close()
 }
 
 export const codex = {
