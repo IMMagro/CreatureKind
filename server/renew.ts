@@ -2,15 +2,16 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdir, rename } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
-/** Mette da parte un mondo spento: sposta il file del mondo e il suo database in una cartella
+/** Mette da parte un mondo spento: sposta il file del mondo, la sua copia e il database in una cartella
  * con la data, senza cancellare nulla. O tutti i file o nessuno: se uno non si sposta, gli altri tornano
  * al loro posto. Restituisce la cartella. */
 export async function shelve(file: string, database: string, now = new Date()) {
   const folder = join(dirname(file), 'archivio', now.toISOString().replace(/[:.]/g, '-'))
   await mkdir(folder, { recursive: true })
   // I file -wal e -shm restano se il database è stato chiuso male o se un altro programma lo sta leggendo.
+  // La copia di riserva parte per prima: da sola farebbe rinascere il mondo vecchio.
   const moved: [string, string][] = []
-  for (const path of [file, database, database + '-wal', database + '-shm'])
+  for (const path of [file + '.bak', file, database, database + '-wal', database + '-shm'])
     try {
       const kept = join(folder, basename(path))
       await rename(path, kept)

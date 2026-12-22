@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,13 +9,15 @@ import { HZ } from '../src/engine/config.ts'
 import { Simulation, type Captured } from '../src/engine/simulation.ts'
 import { Terrain, W } from '../src/engine/terrain.ts'
 import { Decoder, Encoder } from '../src/delta.ts'
-import { rules } from '../src/player.ts'
+import { captive, rules } from '../src/player.ts'
+import { freed } from '../src/habitat.ts'
 import { WorldHost } from '../server/world.ts'
 import { inside, frame } from '../server/view.ts'
 import { serve, start } from '../server/main.ts'
 import { allowed, local, shelve } from '../server/renew.ts'
 import { clampView } from '../server/view.ts'
 import { Players } from '../server/players.ts'
+import { Market } from '../server/market.ts'
 import { MAX_VIEW } from '../src/protocol.ts'
 import { QUANT, unpack, type Packed } from '../src/wire.ts'
 import { DatabaseSync } from 'node:sqlite'
@@ -412,7 +414,8 @@ test('Il mondo nuovo archivia il precedente e riparte da pochi fondatori', async
   assert.equal(kept.length, 1)
   const old = await WorldHost.open(join(dir, 'archivio', kept[0], 'w.bin'), 1)
   assert.equal(old.seed, 42)
-  assert.ok((await readdir(join(dir, 'archivio', kept[0]))).includes('w.db'))
+  const files = await readdir(join(dir, 'archivio', kept[0]))
+  assert.ok(files.includes('w.db') && files.includes('w.bin.bak'))
   await server.stop()
   await rm(dir, { recursive: true })
 })
@@ -642,5 +645,79 @@ test('L’archivio porta con sé anche ciò che è rimasto nel registro WAL', as
   const fresh = new Players(file)
   assert.equal(fresh.db.prepare('select 1 from players').get(), undefined)
   fresh.db.close()
+  await rm(dir, { recursive: true })
+})
+
+test('Dalla copia precedente del mondo le mosse riportano allo stesso stato, mercato compreso', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.bin')
+  const T = Date.UTC(2026, 0, 10, 12)
+  const players = new Players(join(dir, 'w.db'))
+  const market = new Market(players)
+  const [anna, bruno] = ['Anna', 'Bruno'].map((name) => (players.login(name) as { id: number }).id)
+  const host = await WorldHost.open(file, 42, T)
+  const { sim } = host
+  const persist = async () => players.forget(T, await host.save())
+  const at = (seconds: number) => host.advance(T + seconds * 1000)
+  const catches = (player: number, now: number) => {
+    const target = sim.creatures[0]
+    const seen = structuredClone(target)
+    const move = { take: target.id, kind: 'creature' as const, text: 'presa' }
+    const guest = captive('creature', seen, host.perform(move) as Captured, sim.tick)
+    host.applied = players.keep(player, guest, 1, T, move, now)
+    return guest
+  }
+  await persist()
+  at(2)
+  await persist()
+  // Da qui in poi le mosse mancano alla copia: cattura, vendita, rilascio di chi ha comprato, morte in serra.
+  const first = catches(anna, T + 2000)
+  at(3)
+  assert.equal(market.perform(anna, { do: 'sell', guest: first.id, mode: 'fixed', price: 20 }, T + 3000), '')
+  const [{ id }] = market.board(bruno).listings
+  assert.equal(market.perform(bruno, { do: 'buy', id }, T + 3000), '')
+  await persist()
+  at(4)
+  const bought = players.state(bruno).terrarium[0]
+  const put = { put: freed(bought), x: first.x, y: first.y, text: 'liberata' }
+  assert.ok(host.perform(put))
+  host.applied = players.take(bruno, first.id, T, sim.tick, put)
+  at(5)
+  const second = catches(anna, T + 90_000)
+  const { buried } = players.tend(anna, T, sim.tick, T + 30 * 24 * 3_600_000)
+  assert.ok(buried)
+  host.perform(buried.move)
+  host.applied = buried.id
+  at(7)
+  const { warn } = console
+  let warnings = 0
+  console.warn = () => void warnings++
+  try {
+    for (const damage of ['troncato', 'mancante']) {
+      if (damage === 'mancante') await rm(file)
+      else await writeFile(file, (await readFile(file)).subarray(0, 5000))
+      const again = await WorldHost.open(file, 1)
+      assert.equal(again.sim.tick, 2 * HZ)
+      again.pending = players.moves(T, again.applied)
+      assert.equal(again.pending.length, 4)
+      again.advance(T + 7000)
+      assert.equal(again.applied, host.applied)
+      assert.deepEqual(structuredClone(again.sim.exportState()), structuredClone(sim.exportState()))
+      assert.equal(again.sim.creatures.filter((c) => c.id === first.id).length, 1)
+      assert.ok(!again.sim.creatures.some((c) => c.id === second.id))
+      assert.deepEqual(again.chronicle.journal, host.chronicle.journal)
+      assert.deepEqual(again.chronicle.lineage, host.chronicle.lineage)
+      // Salvare adesso non deve toccare la copia buona, né dimenticare le mosse che le servono.
+      assert.equal(await again.save(), 0)
+    }
+    assert.equal(warnings, 2)
+    // Senza nemmeno la copia un mondo illeggibile non si sostituisce con uno nuovo.
+    await rm(file + '.bak')
+    await writeFile(file, '')
+    await assert.rejects(WorldHost.open(file, 1))
+  } finally {
+    console.warn = warn
+  }
+  players.db.close()
   await rm(dir, { recursive: true })
 })
