@@ -88,7 +88,6 @@ export const ecology = {
   grazeDepletion: 0.04,
   soilRecovery: 0.004,
   manure: 0.004,
-  seedDrop: 0.25,
   // Nutrienti disciolti (leggi 3, mondi primordiali). Le prime creature non hanno stomaco: assorbono
   // dall'acqua attraverso la superficie esposta, al secondo nutrientUptake × superficie × quantità della casella.
   // Fonte esterna del mondo: le alghe in acqua rilasciano essudati (nutrientExudation al secondo per alga,
@@ -277,7 +276,6 @@ export const ecology = {
   maturitySpread: 32,
   recovery: 38,
   divisionRadius: 24,
-  cooldownSeconds: { observe: 0, feed: 3, touch: 2, seed: 8, climate: 15 },
   predatorChance: 0.2,
   eggChance: 0.5,
   organChance: 0.23,
