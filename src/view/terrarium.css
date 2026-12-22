@@ -78,7 +78,6 @@ dialog.terrarium {
 #tr-canvas {
   display: block;
   width: 100%;
-  image-rendering: pixelated;
   /* Se lo schermo è basso si taglia il bosco in alto, mai i comandi. */
   max-height: max(30dvh, calc(94dvh - 480px));
   object-fit: cover;

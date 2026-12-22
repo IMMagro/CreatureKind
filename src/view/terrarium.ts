@@ -64,6 +64,15 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) => dialog.querySele
 const canvas = el<HTMLCanvasElement>('canvas')
 const ctx = canvas.getContext('2d')!
 const draw = canvasDraw(ctx)
+// Punti della tela per ogni pixel della scena. La membrana ha 2,5 punti per pixel di scena: con un
+// multiplo di 2,5 ogni suo punto cade intero e la creatura ha lo stesso dettaglio che ha nel mondo.
+let sharp = 5
+function resize() {
+  sharp = (canvas.clientWidth * devicePixelRatio) / 324 > 5.5 ? 10 : 5
+  if (canvas.width === 324 * sharp) return
+  canvas.width = 324 * sharp
+  canvas.height = 108 * sharp
+}
 let guest: Captive | undefined
 let animation = 0, lastFrame = 0, progress = 0
 let levels = { water: 1, food: 1 }
@@ -226,7 +235,8 @@ function creature(c: Captive, t: number, dt: number) {
   else routine.act = m.night ? 'sleep' : 'rest'
   const { act, way } = routine
   const { below, above } = extent(c)
-  const x = Math.round(routine.x)
+  const snap = (v: number) => Math.round(v * sharp) / sharp
+  const x = snap(routine.x)
   // Si gira in pochi fotogrammi, schiacciandosi come un foglio che ruota.
   facing = Math.abs(way - facing) < 0.5 ? way : facing + Math.sign(way - facing) * 0.5
   const mirror = facing || 0.25
@@ -236,13 +246,13 @@ function creature(c: Captive, t: number, dt: number) {
   const step = act === 'walk' && !wet ? Math.abs(Math.sin(t * 7)) : 0
   const swell = wet ? Math.sin(t * 1.6) : 0
   const ground = 89
-  const y = Math.round(ground - below - step * 2 + swell)
+  const y = snap(ground - below - step * 2 + swell)
 
   if (!wet) {
     const half = Math.min(17, Math.round(below + 2))
     ctx.fillStyle = '#53312544'
     // Sotto la parte del corpo che tocca terra, non sotto il nucleo.
-    const foot = x + Math.round(way * footing(c))
+    const foot = Math.round(x + way * footing(c))
     // Ombra a contatto col ventre, sfumata a gradini come il resto della serra.
     for (const [dy, trim] of [[0, 4], [1, 0], [2, 4]]) ctx.fillRect(foot - half + trim, ground - 1 + dy, (half - trim) * 2, 1)
   }
@@ -256,10 +266,9 @@ function creature(c: Captive, t: number, dt: number) {
   // Si china sulla ciotola a piccoli colpi; se è debole tiene il capo basso.
   const dip = act === 'eat' || (act === 'drink' && !wet) ? 0.16 + 0.1 * Math.round(Math.sin(t * 5)) : weak ? 0.14 : 0
   ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(mirror, 1)
+  ctx.setTransform(mirror, 0, 0, 1, x * sharp, y * sharp)
   const busy = act === 'walk' || wet
-  drawCreature(draw, { ...c, angle: dip, mood, biting: act === 'eat' && Math.sin(t * 5) > 0 }, 0, 0, 1, t, true, busy)
+  drawCreature(draw, { ...c, angle: dip, mood, biting: act === 'eat' && Math.sin(t * 5) > 0 }, 0, 0, sharp, t, true, busy)
   ctx.restore()
 
   if (wet) {
@@ -280,15 +289,16 @@ function creature(c: Captive, t: number, dt: number) {
     ctx.fillStyle = '#d9fbff88'
     for (const side of [-1, 1]) ctx.fillRect(x + side * ring - 2, line + 2, 4, 1)
   }
+  const px = Math.round(x)
   const missing = m.water <= 0 ? 'water' : m.food <= 0 ? 'food' : undefined
   const top = Math.round(y - above)
   if (act === 'sleep')
     for (let i = 0; i < 2; i++) {
       const rise = (t * 0.45 + i * 0.5) % 1
-      zed(x + 8 + Math.round(rise * 8), top - Math.round(rise * 14), rise)
+      zed(px + 8 + Math.round(rise * 8), top - Math.round(rise * 14), rise)
     }
   else if (missing && act !== 'drink' && act !== 'eat')
-    ctx.drawImage(thoughts[missing], x + 3, Math.max(1, top - 13 + Math.round(Math.sin(t * 2))))
+    ctx.drawImage(thoughts[missing], px + 3, Math.max(1, top - 13 + Math.round(Math.sin(t * 2))))
   write(act === 'wait' ? (missing === 'food' ? 'cerca cibo' : 'cerca acqua') : wet && act === 'walk' ? 'nuota' : doing[act])
 }
 function zed(x: number, y: number, rise: number) {
@@ -342,10 +352,15 @@ function light(t: number) {
 function paint(now: number) {
   layout.backdrop ??= paintGreenhouse({ water: layout.pool ? undefined : layout.water, food: layout.food })
   ctx.save()
+  ctx.scale(sharp, sharp)
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(layout.backdrop, 0, -8)
   contents()
-  for (const { supply, thumb } of supplies) thumb.drawImage(canvas, layout[supply] - 18, 74, 36, 19, 0, 0, 36, 19)
+  for (const { supply, thumb } of supplies) {
+    thumb.imageSmoothingEnabled = false
+    const from = [layout[supply] - 18, 74, 36, 19].map((v) => v * sharp) as [number, number, number, number]
+    thumb.drawImage(canvas, ...from, 0, 0, 36, 19)
+  }
   const t = reducedMotion.matches ? 0 : now / 1000
   if (guest?.kind === 'egg') {
     const x = 143 + Number(Math.sin(t * 2.2) > 0.94)
@@ -361,7 +376,7 @@ function paint(now: number) {
 }
 
 function animate(now: number) {
-  if (now - lastFrame >= 1000 / 12) {
+  if (now - lastFrame >= 1000 / 20) {
     paint(now)
     lastFrame = now
   }
@@ -371,6 +386,7 @@ function animate(now: number) {
 function start() {
   cancelAnimationFrame(animation)
   if (!dialog.open) return
+  resize()
   lastFrame = performance.now()
   paint(lastFrame)
   if (!reducedMotion.matches) animation = requestAnimationFrame(animate)
@@ -380,6 +396,7 @@ dialog.onclose = () => {
   ask(false)
 }
 reducedMotion.addEventListener('change', start)
+addEventListener('resize', start)
 
 function details(open: boolean) {
   el('profile').hidden = !open
