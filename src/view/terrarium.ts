@@ -54,6 +54,7 @@ dialog.innerHTML = `
    <p id="tr-note"></p>
    <div class="tr-buttons">
      <button id="tr-species">${icon('book')}Scheda della specie</button>
+     <button id="tr-sell">${icon('market')}Vendi al mercato</button>
      <button id="tr-cancel" hidden>Annulla</button>
      <button id="tr-release" aria-describedby="tr-note"></button>
    </div>
@@ -91,6 +92,7 @@ const handlers = {
   release: (_: Captive) => {},
   species: (_: string) => {},
   refill: (_: Supply) => {},
+  sell: undefined as (() => void) | undefined,
 }
 
 // Una scheda per ciotola: miniatura ritagliata dalla serra, livello, durata e pulsante.
@@ -414,6 +416,7 @@ function ask(on: boolean) {
   button.classList.toggle('action', on)
   el('cancel').hidden = !on
   el('species').hidden = on
+  el('sell').hidden = on || !handlers.sell
   note()
   if (!on) return
   asked = performance.now()
@@ -572,6 +575,7 @@ el('cancel').onclick = () => {
   ask(false)
   el('release').focus()
 }
+el('sell').onclick = () => handlers.sell?.()
 el('species').onclick = () => guest && handlers.species(guest.species)
 dialog.onkeydown = (e) => {
   e.stopPropagation()
@@ -582,6 +586,11 @@ let quiet = 0
 export const terrarium = {
   get visible() {
     return dialog.open
+  },
+  /** Nel mondo condiviso l'ospite si può portare al mercato; altrove il pulsante non c'è. */
+  onSell(sell: () => void) {
+    handlers.sell = sell
+    el('sell').hidden = false
   },
   on(release: (c: Captive) => void, species: (name: string) => void, refill: (supply: Supply) => void) {
     handlers.refill = refill

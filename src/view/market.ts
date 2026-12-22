@@ -7,55 +7,53 @@ import type { Snapshot } from '../protocol.ts'
 import { art, cellNames, drawPortrait } from './cells.ts'
 import { icon } from './icons.ts'
 import { duration } from './inspector.ts'
+import { arrange, hourNow, MarketScene, type Stand } from './market-scene.ts'
+import { calm } from './motion.ts'
 
 const dialog = document.createElement('dialog')
-dialog.className = 'panel market'
+dialog.className = 'market'
+dialog.tabIndex = -1
 dialog.setAttribute('aria-labelledby', 'mk-title')
 dialog.innerHTML = `
- <div class="mk-top">
-   ${icon('market')}<h2 id="mk-title">Mercato</h2>
-   <div class="mk-tabs" role="group" aria-label="Sezioni">
-     <button data-tab="browse">In vendita</button>
-     <button data-tab="mine">Le tue vendite</button>
-   </div>
-   <span class="mk-purse" title="I tuoi crediti">${icon('coin')}<b id="mk-credits"></b></span>
-   <button id="mk-close" aria-label="Chiudi mercato">${icon('close')}</button>
+ <div id="mk-world">
+   <canvas id="mk-scene" aria-hidden="true"></canvas>
+   <div id="mk-lane"><div id="mk-road"></div></div>
  </div>
- <p id="mk-status" role="status" hidden></p>
- <p id="mk-offline" hidden>Il mercato esiste solo nel mondo condiviso, dove ci sono altri naturalisti con cui scambiare.</p>
- <div id="mk-browse" class="mk-body">
-   <div class="mk-index">
-     <div class="mk-filters">
-       <select id="mk-filter" aria-label="Mostra">
-         <option value="all">Tutto</option>
-         <option value="creature">Creature</option>
-         <option value="egg">Uova</option>
-         <option value="reach">Alla tua portata</option>
-         <option value="offered">Con una tua offerta</option>
-       </select>
-       <select id="mk-sort" aria-label="Ordina">
-         <option value="new">Più recenti</option>
-         <option value="price">Prezzo più basso</option>
-         <option value="end">In scadenza</option>
-       </select>
-     </div>
-     <div id="mk-list"></div>
-     <p id="mk-empty" hidden></p>
-   </div>
+ <div class="mk-top">
+   <div class="mk-wood mk-name">${icon('market')}<h2 id="mk-title">Mercato</h2></div>
+   <select class="mk-wood" id="mk-filter" aria-label="Mostra">
+     <option value="all">Tutte le bancarelle</option>
+     <option value="creature">Creature</option>
+     <option value="egg">Uova</option>
+     <option value="reach">Alla tua portata</option>
+     <option value="offered">Con una tua offerta</option>
+   </select>
+   <select class="mk-wood" id="mk-sort" aria-label="Ordina">
+     <option value="new">Più recenti</option>
+     <option value="price">Prezzo più basso</option>
+     <option value="end">In scadenza</option>
+   </select>
+   <span class="mk-wood mk-purse" title="I tuoi crediti">${icon('coin')}<b id="mk-credits"></b></span>
+   <button class="mk-wood" id="mk-close" aria-label="Chiudi mercato">${icon('close')}</button>
+ </div>
+ <button class="mk-wood mk-arrow" id="mk-prev" aria-label="Vai a sinistra">‹</button>
+ <button class="mk-wood mk-arrow" id="mk-next" aria-label="Vai a destra">›</button>
+ <p id="mk-empty" class="mk-wood" hidden></p>
+ <div id="mk-panel" role="region" tabindex="-1" aria-label="Scheda" hidden>
+   <button id="mk-shut" aria-label="Chiudi la scheda">${icon('close')}</button>
    <article id="mk-entry"></article>
  </div>
- <div id="mk-mine" class="mk-body" hidden>
-   <article id="mk-own"></article>
-   <div id="mk-side"></div>
- </div>`
+ <p id="mk-status" role="status" hidden></p>`
 document.body.append(dialog)
 const el = <T extends HTMLElement = HTMLElement>(id: string) => dialog.querySelector<T>('#mk-' + id)!
 
 let board: Board | undefined
 let player: Player = createPlayer()
 let catalog: Catalog | undefined
-let tab: 'browse' | 'mine' = 'browse'
+// Che cosa si sta guardando da vicino: un annuncio, il proprio banco, la bacheca o niente.
+let place: '' | 'listing' | 'own' | 'board' = ''
 let chosen = 0
+let shared = true
 // Ciò che il giocatore sta scrivendo resta anche quando il mercato si aggiorna.
 let draft: { mode: Mode; price: string } = { mode: 'fixed', price: '' }
 let bid = { id: 0, amount: '' }
@@ -301,7 +299,7 @@ function counter(l: Listing) {
   if (l.mine) {
     box.append(
       make('p', 'mk-dim', 'È un tuo annuncio.'),
-      press('Gestisci l’annuncio', () => turn('mine')),
+      press('Vai alla tua bancarella', () => visit('own')),
     )
     return box
   }
@@ -406,55 +404,97 @@ function draw(box: HTMLElement, state: unknown, build: () => Child[]) {
 }
 const minute = () => Math.floor(Date.now() / 60_000)
 
-function browse() {
-  const shown = visibleListings()
-  draw(el('list'), [shown, chosen, minute()], () =>
-    shown.map((l) => {
-      const card = press('', () => pick(l.id), 'mk-card')
-      card.setAttribute('aria-pressed', String(l.id === chosen))
-      card.append(
-        portrait(l.ware, 104, 82),
-        make(
-          'div',
-          '',
-          make('em', '', l.ware.species),
-          make(
-            'small',
-            '',
-            (l.ware.kind === 'egg' ? 'Uovo' : l.ware.stage) + ' · ' + (l.mine ? 'tuo' : l.seller),
-          ),
-          make('small', l.offer ? 'mk-yours' : '', l.offer ? 'La tua offerta: ' + l.offer : words(l)),
-        ),
-        make('div', 'mk-tag', coins(cost(l)), make('small', '', span(l.expires - Date.now()))),
-      )
-      return card
-    }),
+// La via: una bancarella per annuncio. I pulsanti stanno sopra il disegno e scorrono con lui.
+const scene = new MarketScene(el<HTMLCanvasElement>('scene'))
+let stands: Stand[] = []
+let width = 0
+function road() {
+  const shown = visibleListings().filter((l) => !l.mine)
+  const own = board?.listings.find((l) => l.mine)
+  const z = scene.zoom
+  ;({ stands, width } = arrange(own, shown))
+  scene.set(stands, width)
+  // Con la scheda aperta anche l'ultima bancarella deve poter stare al centro della parte libera.
+  const spare = place && !narrow() ? el('panel').offsetWidth : 0
+  el('road').style.width = Math.max(width * z, innerWidth) + spare + 'px'
+  const guest = player.terrarium[0]
+  const news = board?.news.filter((n) => !n.seen).length ?? 0
+  const state = [shown, own, guest?.id, news, chosen, place, z, scene.h, minute()]
+  const held = (document.activeElement as HTMLElement | null)?.dataset.key
+  draw(el('road'), state, () => stands.map((s) => stand(s, own, news)))
+  if (held) dialog.querySelector<HTMLElement>(`[data-key="${held}"]`)?.focus({ preventScroll: true })
+  const text = !shared
+    ? 'Le bancarelle aprono solo nel mondo condiviso, dove ci sono altri naturalisti con cui scambiare.'
+    : !board
+      ? 'Le bancarelle stanno aprendo…'
+      : shown.length
+        ? ''
+        : board.listings.some((l) => !l.mine)
+          ? 'Nessuna bancarella con questo filtro.'
+          : 'Oggi non vende nessuno. Puoi aprire tu la prima bancarella!'
+  el('empty').textContent = text
+  el('empty').hidden = !text || !!place
+}
+function stand(s: Stand, own: Listing | undefined, news: number) {
+  const z = scene.zoom
+  const l = s.key === 'own' ? own : board?.listings.find((x) => String(x.id) === s.key)
+  const b = press(
+    '',
+    () => (s.key === 'board' || s.key === 'own' ? visit(s.key) : pick(Number(s.key))),
+    'mk-stand',
   )
-  el('empty').hidden = shown.length > 0
-  el('empty').textContent = !board
-    ? 'Apertura del mercato…'
-    : board.listings.length
-      ? 'Nessun annuncio con questo filtro.'
-      : 'Nessuno sta vendendo, per ora. Puoi essere tu a cominciare: cattura una creatura e mettila in vendita.'
+  b.dataset.key = s.key
+  b.style.left = s.x * z + 'px'
+  b.style.top = (scene.base - s.h) * z + 'px'
+  b.style.width = s.w * z + 'px'
+  b.style.height = s.h * z + 'px'
+  const active =
+    s.key === 'board' || s.key === 'own' ? place === s.key : place === 'listing' && s.key === String(chosen)
+  b.setAttribute('aria-pressed', String(active))
+  const plate = (title: string, text: string, own = false) =>
+    make('div', own ? 'mk-plate own' : 'mk-plate', make('b', '', title), make('small', '', text))
+  if (s.key === 'board')
+    b.append(plate('Bacheca', news ? (news === 1 ? '1 novità' : news + ' novità') : 'Movimenti e offerte'))
+  else if (!l)
+    b.append(plate('La tua bancarella', player.terrarium.length ? 'Metti in vendita' : 'Ancora vuota', true))
+  else {
+    const tag = make('div', 'mk-tag', coins(cost(l)))
+    tag.style.top = 105 * z + 'px'
+    tag.style.height = 20 * z + 'px'
+    tag.style.fontSize = Math.round(9.5 * z) + 'px'
+    const kind = l.ware.kind === 'egg' ? 'Uovo' : l.ware.stage
+    const how = l.offer ? 'La tua offerta: ' + l.offer : words(l)
+    b.append(
+      tag,
+      plate(l.ware.species, l.mine ? `La tua · ${words(l)}` : `${kind} · ${how}`, l.mine || !!l.offer),
+    )
+    b.title = `${l.seller} · scade tra ${span(l.expires - Date.now())}`
+  }
+  return b
+}
+const narrow = () => innerWidth <= 760 && innerHeight > innerWidth
+/** Porta una bancarella al centro della parte di schermo che resta libera. */
+function center(key: string, jump = false) {
+  const s = stands.find((x) => x.key === key)
+  if (!s) return
+  const free = innerWidth - (place && !narrow() ? el('panel').offsetWidth : 0)
+  el('lane').scrollTo({
+    left: (s.x + s.w / 2) * scene.zoom - free / 2,
+    behavior: jump || calm() ? 'instant' : 'smooth',
+  })
+}
+function listing() {
   const l = board?.listings.find((x) => x.id === chosen)
-  dialog.classList.toggle('mk-reading', !!l)
-  draw(el('entry'), [l, l && wild(l.ware.species), player.credits, full(), kin, minute()], () =>
+  draw(el('entry'), ['listing', l, l && wild(l.ware.species), player.credits, full(), kin, minute()], () =>
     l
       ? [
-          press('‹ Tutti gli annunci', () => pick(0), 'mk-up'),
           counter(l),
           ...sheet(l.ware),
           make('h4', '', 'Famiglia'),
           family(l.ware),
           press('Scheda della specie', () => handlers.species(l.ware.species), 'mk-species'),
         ]
-      : [
-          make(
-            'p',
-            'mk-hint',
-            board?.listings.length ? 'Scegli un annuncio per vedere corpo, età e famiglia.' : '',
-          ),
-        ],
+      : [],
   )
 }
 function pick(id: number) {
@@ -462,8 +502,27 @@ function pick(id: number) {
   const w = board?.listings.find((l) => l.id === id)?.ware
   const start = w && (w.kind === 'egg' ? w.parent : w.id)
   if (start) ask(start)
-  browse()
-  el('entry').scrollTop = 0
+  visit(id ? 'listing' : '')
+}
+/** Si avvicina a un posto della via e ne apre la scheda; senza posto torna a passeggiare. */
+function visit(next: typeof place) {
+  const before = place === 'listing' ? String(chosen) : place
+  const opened = next && next !== place
+  place = next
+  el('panel').hidden = !place
+  dialog.classList.toggle('mk-near', !!place)
+  // Sul telefono la scheda copre la metà bassa: la via si alza e la bancarella resta in vista.
+  const top = (scene.base - 136) * scene.zoom
+  el('world').style.translate = place && narrow() ? `0 ${-Math.max(0, top - 6)}px` : ''
+  if (place !== 'listing') chosen = 0
+  refresh()
+  if (opened) {
+    el('panel').scrollTop = 0
+    el('panel').focus({ preventScroll: true })
+  }
+  if (place) center(place === 'listing' ? String(chosen) : place)
+  // Chi usa la tastiera riparte dalla bancarella che stava guardando.
+  else if (before) dialog.querySelector<HTMLElement>(`[data-key="${before}"]`)?.focus({ preventScroll: true })
 }
 
 function sellForm(guest: Player['terrarium'][number]) {
@@ -525,19 +584,19 @@ function sellForm(guest: Player['terrarium'][number]) {
   ]
 }
 
-function mine() {
+function stallOwn() {
   const guest = player.terrarium[0]
   const l = board?.listings.find((x) => x.mine)
-  draw(el('own'), [guest?.id, guest?.stage, guest && wild(guest.species), l, l && minute()], () => {
+  draw(el('entry'), ['own', guest?.id, guest?.stage, guest && wild(guest.species), l, l && minute()], () => {
     if (!guest)
       return [
-        make('h3', 'mk-title', 'Non hai nulla da vendere'),
+        make('h3', 'mk-title', 'La tua bancarella è vuota'),
         make(
           'p',
           'mk-dim',
           'Cattura una creatura o un uovo col retino, oppure compra qualcosa dagli altri naturalisti.',
         ),
-        press('Guarda cosa c’è in vendita', () => turn('browse')),
+        press('Fai un giro tra le bancarelle', () => visit('')),
       ]
     const c = (guest.source as { creature?: Ware['vitals'] } | undefined)?.creature
     const ware: Ware = { ...guest, vitals: guest.kind === 'creature' && c ? c : undefined }
@@ -558,9 +617,7 @@ function mine() {
           make(
             'small',
             '',
-            b.room
-              ? `${ago(b.at)} · incassi ${b.amount - fee(b.amount)}`
-              : 'Terrario pieno: non può riceverla',
+            b.room ? `${ago(b.at)} · incassi ${b.amount - fee(b.amount)}` : 'Ora non ha posto',
           ),
         ),
         coins(b.amount),
@@ -598,19 +655,14 @@ function mine() {
         make('p', 'mk-dim', 'Ancora nessuna offerta. Ti avvisiamo qui appena ne arriva una.'),
     ]
   })
+}
+function notices() {
   const offers = (board?.listings ?? []).filter((x) => x.offer)
   const news = board?.news ?? []
-  draw(el('side'), [offers, news, minute()], () => [
+  draw(el('entry'), ['board', offers, news, minute()], () => [
     make('h4', '', 'Le tue offerte'),
     ...offers.map((o) => {
-      const b = press(
-        '',
-        () => {
-          turn('browse')
-          pick(o.id)
-        },
-        'mk-mini',
-      )
+      const b = press('', () => pick(o.id), 'mk-mini')
       b.append(
         make('em', '', o.ware.species),
         make('small', '', o.offer < o.best ? 'Superata' : 'La più alta'),
@@ -628,16 +680,10 @@ function mine() {
 function refresh() {
   if (!dialog.open) return
   el('credits').textContent = String(player.credits)
-  if (tab === 'browse') browse()
-  else mine()
-}
-function turn(next: typeof tab) {
-  tab = next
-  for (const b of dialog.querySelectorAll<HTMLElement>('[data-tab]'))
-    b.setAttribute('aria-pressed', String(b.dataset.tab === tab))
-  el('browse').hidden = tab !== 'browse'
-  el('mine').hidden = tab !== 'mine'
-  refresh()
+  road()
+  if (place === 'listing') listing()
+  else if (place === 'own') stallOwn()
+  else if (place === 'board') notices()
 }
 let timer = 0
 function status(text: string, bad = false) {
@@ -648,20 +694,105 @@ function status(text: string, bad = false) {
   timer = window.setTimeout(() => (el('status').hidden = true), 5000)
 }
 
-for (const b of dialog.querySelectorAll<HTMLElement>('[data-tab]'))
-  b.onclick = () => turn(b.dataset.tab as typeof tab)
-el('filter').onchange = el('sort').onchange = refresh
+// Lo scorrimento è quello del riquadro trasparente sopra il disegno, che lo segue a ogni fotogramma.
+const lane = el('lane')
+const canvas = el<HTMLCanvasElement>('scene')
+let clock = 0
+let loop = 0
+let last = 0
+let shownAt = -1
+function frame(now: number) {
+  loop = requestAnimationFrame(frame)
+  const left = lane.scrollLeft
+  const moved = left !== shownAt
+  // Il passeggio è fluido; da fermi bastano dodici disegni al secondo, uno solo con meno movimento.
+  if (!moved && now - last < (calm() ? 1000 : 80)) return
+  last = now
+  shownAt = left
+  const z = scene.zoom
+  const at = Math.floor(left / z)
+  canvas.style.translate = -(left - at * z) + 'px'
+  const key = place === 'listing' ? String(chosen) : place
+  scene.draw(at, now, key)
+  el<HTMLButtonElement>('prev').disabled = left < 4
+  el<HTMLButtonElement>('next').disabled = left > lane.scrollWidth - lane.clientWidth - 4
+}
+function fit() {
+  scene.resize(innerWidth, innerHeight)
+  shownAt = -1
+  visit(place)
+}
+const step = (way: number) =>
+  lane.scrollBy({
+    left: way * Math.max(142 * scene.zoom, innerWidth * 0.6),
+    behavior: calm() ? 'instant' : 'smooth',
+  })
+el('prev').onclick = () => step(-1)
+el('next').onclick = () => step(1)
+lane.addEventListener(
+  'wheel',
+  (e) => {
+    if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+    e.preventDefault()
+    lane.scrollLeft += e.deltaY * (e.deltaMode ? 30 : 1)
+  },
+  { passive: false },
+)
+// Col mouse la via si trascina; se si è trascinato, il rilascio non apre la bancarella sotto.
+let drag: { x: number; left: number; moved: boolean } | undefined
+lane.onpointerdown = (e) => {
+  if (e.pointerType === 'mouse' && e.button === 0)
+    drag = { x: e.clientX, left: lane.scrollLeft, moved: false }
+}
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return
+  const by = e.clientX - drag.x
+  if (Math.abs(by) > 6) drag.moved = true
+  if (drag.moved) lane.scrollLeft = drag.left - by
+})
+let dragged = 0
+window.addEventListener('pointerup', () => {
+  if (drag?.moved) dragged = performance.now()
+  drag = undefined
+})
+lane.addEventListener(
+  'click',
+  (e) => {
+    if (performance.now() - dragged < 60) e.stopPropagation()
+    // Un tocco sulla strada, fuori dalle bancarelle, chiude la scheda.
+    else if (place && !(e.target as Element).closest('.mk-stand')) visit('')
+  },
+  true,
+)
+window.addEventListener('resize', () => {
+  if (dialog.open) fit()
+})
+
+el('filter').onchange = el('sort').onchange = () => {
+  visit('')
+  lane.scrollLeft = narrow() ? lane.scrollLeft : 0
+}
+el('shut').onclick = () => visit('')
 el('close').onclick = () => dialog.close()
+// Esc chiude prima la scheda, poi il mercato.
+dialog.oncancel = (e) => {
+  if (!place) return
+  e.preventDefault()
+  visit('')
+}
 dialog.onclose = () => {
   clearInterval(clock)
-  handlers.deal({ do: 'close' })
+  cancelAnimationFrame(loop)
+  if (shared) handlers.deal({ do: 'close' })
 }
 dialog.onkeydown = (e) => {
   e.stopPropagation()
-  if (e.key.toLowerCase() === 'm' && !(e.target instanceof HTMLInputElement)) dialog.close()
+  if (
+    e.key.toLowerCase() === 'm' &&
+    !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)
+  )
+    dialog.close()
 }
-// Le scadenze scorrono anche se non cambia nient'altro.
-let clock = 0
 
 const done: Partial<Record<Deal['do'], string>> = {
   sell: 'Annuncio pubblicato.',
@@ -680,25 +811,38 @@ export const market = {
   on(next: typeof handlers) {
     handlers = next
   },
-  /** `shared` è falso nel mondo locale, dove non c'è nessuno con cui scambiare. */
-  open(shared: boolean) {
+  /** `isShared` è falso nel mondo locale, dove non c'è nessuno con cui scambiare. */
+  open(isShared: boolean, at: '' | 'own' = '') {
     if (dialog.open) return
-    dialog.showModal()
-    el('offline').hidden = shared
+    shared = isShared
     dialog.classList.toggle('mk-closed', !shared)
+    dialog.showModal()
+    dialog.focus()
     el('status').hidden = true
-    turn(tab)
-    if (!shared) return
-    handlers.deal({ do: 'open' })
-    clock = window.setInterval(refresh, 20_000)
+    scene.hour = hourNow()
+    place = ''
+    fit()
+    if (at) visit(at)
+    // Sul telefono si entra davanti alla prima bancarella, non alla bacheca.
+    else if (narrow()) center(stands[2]?.key ?? 'own', true)
+    else lane.scrollLeft = 0
+    loop = requestAnimationFrame(frame)
+    // Le scadenze scorrono anche se non cambia nient'altro.
+    clock = window.setInterval(() => {
+      scene.hour = hourNow()
+      refresh()
+    }, 20_000)
+    if (shared) handlers.deal({ do: 'open' })
   },
   close() {
     dialog.close()
   },
   update(next: Board) {
+    const first = !board
     board = next
-    if (chosen && !board.listings.some((l) => l.id === chosen)) chosen = 0
-    refresh()
+    if (place === 'listing' && !board.listings.some((l) => l.id === chosen)) visit('')
+    else refresh()
+    if (first && !place && narrow()) center(stands[2]?.key ?? 'own', true)
   },
   purse(next: Player) {
     player = next
@@ -717,11 +861,10 @@ export const market = {
     if (deal === 'close') return
     if (ok && deal === 'sell') draft = { mode: 'fixed', price: '' }
     if (ok && deal === 'offer') bid = { id: 0, amount: '' }
-    if (ok && deal === 'buy') chosen = 0
+    if (ok && deal === 'buy') visit('')
     status(ok ? (done[deal] ?? 'Fatto.') : reason, !ok)
     // Dopo un rifiuto il pulsante torna com'era, anche se i dati non sono cambiati.
     drawn.delete(el('entry'))
-    drawn.delete(el('own'))
     refresh()
   },
 }
