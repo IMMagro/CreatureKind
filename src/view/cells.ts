@@ -5,6 +5,7 @@ import { Membranes } from './membrane.ts'
 import type { Creature } from '../engine/simulation.ts'
 import { ecology } from '../engine/config.ts'
 import { paint } from './icons.ts'
+import { traceArt } from './traces-art.ts'
 import { adaptationArt, camouflageDraw, drawTraits, hasTraits, type Adaptations } from './adaptations.ts'
 
 const tones = {
@@ -269,6 +270,8 @@ for (const fin of [false, true])
     art[(fin ? 'fin' : 'tail') + f] = paint(rows.map((row) => row.join('')).join('\n'), tones)
   }
 
+Object.assign(art, traceArt)
+
 export const disc = paint(patterns.outline, { k: '#ffffff' })
 export const cellNames: Record<string, string> = {
   core: 'Nucleo',
@@ -343,6 +346,31 @@ function bodyOf(c: Appearance, look: ReturnType<typeof lifeLook>, portrait: bool
   return membranes.get(id, c.cells, c.genome, style, performance.now() / 1000, (pose) => bake(pose, c, look))
 }
 
+// Dimensione e respiro del corpo in questo istante: ombra e corpo devono muoversi insieme.
+function breath(c: Appearance, look: ReturnType<typeof lifeLook>, z: number, seconds: number) {
+  const { mood = 'Calma', id = 1 } = c
+  const phase = seconds * (mood === 'Dorme' ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
+  const pulse = Math.sin(phase)
+  return { phase, pulse, unit: ((z * (c.growth ?? 1)) / detail) * (1 + Math.round(2 * pulse) * 0.009) }
+}
+// La membrana trovata per l'ombra serve subito dopo al corpo: una sola ricerca per fotogramma.
+const ready = new WeakMap<object, ReturnType<typeof bake>>()
+/** Membrana cotta e centri delle cellule, come li disegnerà `drawCreature`: per ombre e contorni. */
+export function silhouette(c: Appearance, x: number, y: number, z: number, seconds: number) {
+  const look = lifeLook(c)
+  const { unit } = breath(c, look, z, seconds)
+  const body = bodyOf(c, look, false)
+  ready.set(c, body)
+  const sin = Math.sin(c.angle ?? 0),
+    cos = Math.cos(c.angle ?? 0)
+  const at = (u: number, v: number) => ({
+    x: x + (u * cos - v * sin) * unit,
+    y: y + (v * cos + u * sin) * unit,
+  })
+  const parts = cartesian(c.cells).map((p) => at(6 * p.x * detail, 6 * p.y * detail))
+  return { canvas: body.canvas, ...at(body.cx, body.cy), unit, parts }
+}
+
 // L'età si legge dal colore: i giovani hanno la membrana chiara e accesa, gli
 // anziani sbiadiscono, si coprono di pixel grigi e rallentano con il vigore.
 // Il ritmo procede a gradini perché la fase dell'animazione non salti.
@@ -393,22 +421,23 @@ export function drawCreature(
   // Le zampe delle terrestri usano per ora la coda ondulata, in attesa di un disegno proprio.
   // Dalla forma a riposo, così la deformazione non scambia pinne e zampe.
   const limbs = limbsOf(c.genome?.slice(0, c.cells.length) ?? c.cells, c.aquatic)
-  const phase = seconds * (sleeping ? 1.8 : mood === 'Calma' ? 4 : 7) * look.rate + id
+  // Da lontano: sagoma nel verso del corpo, col colore della specie, un pixel chiaro sul muso.
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
-    draw('far', x, y, scale)
-    draw('disc', x, y, scale / 3, look.membrane)
-    draw('pixel', x + scale, y - scale, scale, look.specks ? 0xc4cbd2 : 0xffffff)
+    const size = c.cells.length < 4 ? 0 : c.cells.length < 8 ? 1 : 2
+    const way = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8
+    draw(`mote${size}${way % 4}`, x, y, scale, c.color)
+    draw(`moteEdge${size}${way}`, x, y, scale)
     return
   }
+  const { phase, pulse, unit } = breath(c, look, z, seconds)
   if (!portrait) draw = camouflageDraw(draw, c as Adaptations)
   z *= c.growth ?? 1
   const sin = Math.sin(angle),
     cos = Math.cos(angle)
   const cells = cartesian(c.cells)
-  const body = bodyOf(c, look, portrait)
-  const pulse = Math.sin(phase)
-  const unit = (z / detail) * (1 + Math.round(2 * pulse) * 0.009)
+  const body = (!portrait && ready.get(c)) || bodyOf(c, look, portrait)
+  if (!portrait) ready.delete(c)
   const parts = cells.map(({ type: key, x: q, y: r }) => {
     const u = 6 * q * detail * unit,
       v = 6 * r * detail * unit
