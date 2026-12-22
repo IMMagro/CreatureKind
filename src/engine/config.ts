@@ -256,6 +256,9 @@ export const ecology = {
   // Quanto l'urto fra membrane deforma il corpo (soft.ts deform).
   contactImpact: 0.2,
   thinkEvery: 5,
+  // Pelle (simulation.ts feel): dove i due fianchi del muso toccano il mezzo, in unità del mondo e radianti.
+  skinReach: 20,
+  skinAngle: 0.8,
   vision: 120,
   visionBonus: 10,
   maxVision: 149,
@@ -344,11 +347,16 @@ export const ecology = {
   minEscapeEnergy: 10,
   escapeMargin: 0.56,
   dangerThreshold: 0.26,
-  // Le colonne da 30 a 46 estendono i vecchi pesi senza riordinare gli assi.
+  // Le colonne da 30 a 46 estendono i vecchi pesi senza riordinare gli assi; 47 e 48 sono la pelle (ingressi 40 e
+  // 41): nel primo neurone, quello che sterza verso il cibo, i fondatori nascono girandosi dal fianco che il mezzo
+  // ferisce, come gli altri istinti iniziali. I pesi sono simmetrici: una riva presa di fronte tocca i due fianchi
+  // insieme e non fa girare, così qualcuno passa ancora da un'acqua all'altra (con pesi asimmetrici, su 6 semi,
+  // il seme 42 restava chiuso nelle sue acque impoverite e quasi si estingueva). Sono pesi ereditari: la selezione
+  // li rafforza, li cambia o li perde.
   pursuit: { 30: -1.6, 31: -1, 33: 1, 34: 1.6, 24: 0.96, 25: 0.18 },
   evade: { 35: 1, 36: 1.3, 37: 0.9, 38: -1.3, 39: -1, 24: 0.46, 25: 0.18 },
   founderNetwork: [
-    { 0: -1.6, 1: -1, 3: 1, 4: 1.6, 23: 0.14, 24: 1.4, 40: 0.15, 44: -0.24 },
+    { 0: -1.6, 1: -1, 3: 1, 4: 1.6, 23: 0.14, 24: 1.4, 40: 0.15, 44: -0.24, 47: -3, 48: 3 },
     { 10: -1.5, 11: -1, 13: 1, 14: 1.5, 24: 0.18, 42: 0.65 },
     { 15: 4, 22: -3.48, 27: 1.5 },
     { 22: 2, 25: 0.87, 26: 1, 28: 0.57, 46: 0.22 },

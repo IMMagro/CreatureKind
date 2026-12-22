@@ -123,7 +123,7 @@ Nessuna dieta ha bonus o penalità propri: il costo è quello delle cellule. Un 
 
 ## Comportamento e memoria
 
-I cinque raggi distinguono conspecifici, prede potenziali e minacce. La creatura valuta la propria forza, le riserve e la possibilità di allontanarsi. Nella scheda, **Personalità e ricordi** mostra audacia, socialità, curiosità e aggressività. La memoria conserva fino a sei ricordi tra cibo, acqua, pericoli e aggressori. Durante il sonno i ricordi utili si consolidano e gli altri si attenuano. La stanchezza rende le decisioni meno precise.
+I cinque raggi distinguono conspecifici, prede potenziali e minacce. La creatura valuta la propria forza, le riserve e la possibilità di allontanarsi. Nella scheda, **Personalità e ricordi** mostra audacia, socialità, curiosità e aggressività. La memoria conserva fino a sei ricordi tra cibo, acqua, pericoli e aggressori. Durante il sonno i ricordi utili si consolidano e gli altri si attenuano. La stanchezza rende le decisioni meno precise. Anche senza occhi, la pelle dei due fianchi del muso sente quanto nuoce il mezzo che tocca: l'asciutto a chi ha le branchie, l'acqua profonda a chi ha i polmoni, in proporzione al gene acqua/terra. I fondatori nascono con l'istinto ereditario di girarsi dal fianco che ferisce.
 
 Mangiare, bere e subire morsi modificano i pesi individuali in uscita. I figli ereditano solo i pesi genetici. Quando si carica un vecchio mondo, i nuovi ingressi della rete hanno pesi inizialmente nulli e la memoria personale parte vuota. Per osservare i nuovi istinti dei fondatori, crea un mondo nuovo.
 

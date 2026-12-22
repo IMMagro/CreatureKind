@@ -88,6 +88,9 @@ test('in un mondo chiuso il bilancio dell’energia si chiude con le sole fonti 
   const start = balance()
   for (let t = 0; t < 120 * HZ; t++) {
     sim.step()
+    // L'acqua non è energia: tenerle idratate evita che chi si arena muoia di sete e aggiunga una carcassa
+    // al conto del disciolto, qualunque strada prenda.
+    for (const c of sim.creatures) c.hydration = 100
     if (t === 20 * HZ) assert.equal(sim.dissolve(r.x, r.y, 5), 5)
   }
   assert.equal(sim.deaths, 0)

@@ -181,6 +181,18 @@ export function vigor(fraction: number) {
 export function stage(fraction: number) {
   return fraction < E.youthUntil ? 'Giovane' : fraction <= E.elderFrom ? 'Adulta' : 'Anziana'
 }
+// Quanto il mezzo di un bioma nuoce a un corpo, secondo il gene acqua/terra: all'asciutto le branchie e la pelle
+// si seccano (la sete cresce di dryRate per questo fattore), nell'acqua profonda i polmoni annegano. L'acqua bassa
+// va bene a tutti. Prima delle leggi 2 valgono le soglie di allora.
+function drying(aquatic: number, free: boolean) {
+  return free ? aquatic ** E.dryPower : Math.max(0, aquatic - 0.5) * 2
+}
+function choking(aquatic: number, free: boolean) {
+  return free ? (1 - aquatic) ** E.breathPower : Math.max(0, 0.4 - aquatic) / 0.4
+}
+function hostility(biome: number, aquatic: number, free: boolean) {
+  return biome >= 2 ? drying(aquatic, free) : biome === 0 ? choking(aquatic, free) : 0
+}
 // Quota del pasto che si digerisce: lo stomaco scompone i vegetali, la carne le proteine, e un intestino misto
 // ha per ciascun cibo solo la parte di tessuto adatta. Il resto passa negli escrementi (absorb).
 function digests(s: { guts: number; counts: Partial<Record<string, number>> }, plant: boolean) {
@@ -1057,6 +1069,24 @@ export class Simulation {
     c.armed = mouth > 0
     c.power = strength(c.cells.length, mouth, armor, c.health, c.energy)
   }
+  /**
+   * Pelle: senza bisogno di occhi, ogni fianco del muso sente quanto gli nuoce il mezzo che tocca, appena davanti
+   * al corpo (skinReach, a ±skinAngle dalla rotta): l'asciutto per chi ha branchie, l'acqua profonda per chi ha
+   * polmoni, nella stessa misura in cui poi seccano o annegano (hostility). Ingressi 40 (fianco verso +v) e 41.
+   * È solo un'informazione: cosa farne lo decidono il cervello e la selezione.
+   */
+  private feel(c: Animal, input: Float32Array) {
+    const free = this.laws >= 2,
+      above = free ? c[state].under === false : c.aquatic < 0.5
+    for (let k = 0; k < 2; k++) {
+      const a = c.angle + (k ? -E.skinAngle : E.skinAngle)
+      const x = c.x + Math.cos(a) * E.skinReach,
+        y = c.y + Math.sin(a) * E.skinReach
+      const ground = this.map.at(x, y)
+      const biome = ground === 1 && above && this.weather.at(x, y).ice ? 2 : ground
+      input[40 + k] = hostility(biome, c.aquatic, free)
+    }
+  }
   private think(c: Animal) {
     const s = c[state],
       brain = s.brain
@@ -1087,6 +1117,7 @@ export class Simulation {
     input[19] = this.tick < s.fleeUntil ? 1 : 0
     input[20] = c.pain / 100
     input[21] = s.counts.signal ? this.communicate(c) : 0
+    this.feel(c, input)
     brain.decide(canFlee)
     // La personalità modula le uscite. Lo sterzo perde precisione con la stanchezza.
     const social = (input[8] + input[9] - input[5] - input[6]) * C.socialSteer * personality.sociability
@@ -1242,8 +1273,7 @@ export class Simulation {
       s.brain.reward(C.drinkReward)
     }
     s.drinking = drink
-    const breathless =
-      biome !== 0 ? 0 : free ? (1 - aquatic) ** E.breathPower : Math.max(0, 0.4 - aquatic) / 0.4
+    const breathless = biome !== 0 ? 0 : choking(aquatic, free)
     if (breathless > 0) {
       // Polmoni in acqua profonda: annega a poco a poco.
       const damage = (E.drownDamage * breathless) / HZ
@@ -1271,10 +1301,7 @@ export class Simulation {
     c.hydration =
       drink || soak
         ? Math.min(100, c.hydration + E.drinkPerSecond / HZ)
-        : c.hydration -
-          (E.thirstPerSecond *
-            (wet ? 1 : 1 + E.dryRate * (free ? aquatic ** E.dryPower : Math.max(0, aquatic - 0.5) * 2))) /
-            HZ
+        : c.hydration - (E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * drying(aquatic, free))) / HZ
     if (c.growth < 1 && c.energy > E.growthReserve) {
       c.growth = Math.min(1, c.growth + 0.5 / (HZ * E.growSeconds))
       const size = Math.ceil(c.genome.length * c.growth)

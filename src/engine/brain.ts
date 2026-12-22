@@ -27,7 +27,13 @@ export function rayAngles(eyes: readonly number[] = [0]) {
 }
 
 // La forza dipende dalla morfologia attuale e dalle risorse residue.
-export type Visible = Point & { id?: number; species?: string; power?: number; armed?: boolean; color?: number }
+export type Visible = Point & {
+  id?: number
+  species?: string
+  power?: number
+  armed?: boolean
+  color?: number
+}
 export function strength(size: number, jaws: number, shells: number, health: number, energy: number) {
   return (
     (size + E.jawPower * jaws + E.shellPower * shells) *
@@ -84,8 +90,7 @@ export function look(
             if ((animal.power ?? 0) < (p.power ?? 0)) {
               base = 23
               if (aversion && animal.color !== undefined) appeal = 1 - aversion(animal.color)
-            }
-            else if (animal.armed && (animal.power ?? 0) > (p.power ?? 0)) {
+            } else if (animal.armed && (animal.power ?? 0) > (p.power ?? 0)) {
               base = 28
               if (d2 < nearest) {
                 nearest = d2
@@ -116,15 +121,18 @@ export function look(
 }
 
 // Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
-// verso le uscite, poi 10 segnali visivi e 7 di memoria per compatibilità.
+// verso le uscite, poi 10 segnali visivi, 7 di memoria e 2 della pelle per compatibilità.
 const actions = ['turn', 'speed', 'eat', 'divide', 'bite', 'signal'] as const
 const legacyStride = 24 + actions.length
-const stride = legacyStride + 17
+const SENSES = 42
+const stride = legacyStride + SENSES - 23
+// Righe dei salvataggi precedenti, per numero di sensi: 23 (senza vista né memoria) e 40 (senza pelle).
+const strides: Record<number, number> = { 23: legacyStride, 40: legacyStride + 17 }
 export function gaussian(random: () => number) {
   return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
 }
 export class Brain {
-  senses = new Float32Array(40)
+  senses = new Float32Array(SENSES)
   genome: Float32Array
   memory: Float32Array
   outputs = new Float32Array(actions.length)
@@ -135,7 +143,14 @@ export class Brain {
   speed = 0
   eat = false
   divide = false
-  constructor(count: number, random: () => number, parent?: Brain, mate?: Brain, hunter = false, mutation: number = E.weightMutation) {
+  constructor(
+    count: number,
+    random: () => number,
+    parent?: Brain,
+    mate?: Brain,
+    hunter = false,
+    mutation: number = E.weightMutation,
+  ) {
     this.senses[22] = 1
     this.memory = new Float32Array(Math.min(E.maxNeurons, E.neuronsPerCell * (1 + count)))
     this.plastic = new Float32Array(this.memory.length * actions.length)
@@ -160,11 +175,13 @@ export class Brain {
     Object.setPrototypeOf(brain, Brain.prototype)
     brain.plastic ??= new Float32Array(brain.memory.length * actions.length)
     brain.learned ??= 0
-    if (brain.senses.length === 23) {
+    const old = strides[brain.senses.length]
+    if (old) {
+      // I sensi nuovi stanno in fondo alla riga: le connessioni vecchie restano dove erano, le nuove valgono 0.
       const g = new Float32Array(brain.memory.length * stride)
       for (let n = 0; n < brain.memory.length; n++)
-        g.set(brain.genome.subarray(n * legacyStride, (n + 1) * legacyStride), n * stride)
-      const senses = new Float32Array(40)
+        g.set(brain.genome.subarray(n * old, (n + 1) * old), n * stride)
+      const senses = new Float32Array(SENSES)
       senses.set(brain.senses)
       brain.senses = senses
       brain.genome = g
@@ -191,7 +208,7 @@ export class Brain {
       let sum = g[offset + 23] * this.memory[n]
       for (let i = 0; i < 23; i++) sum += this.senses[i] * g[offset + i]
       // La scheda mostra la minaccia anche quando la fuga è impraticabile.
-      for (let i = 23; i < 40; i++) {
+      for (let i = 23; i < SENSES; i++) {
         if (!canFlee && i >= 28 && i < 33) continue
         sum += this.senses[i] * g[offset + i + 7]
       }

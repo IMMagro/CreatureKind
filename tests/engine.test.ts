@@ -21,7 +21,10 @@ test('Il terreno e il vicinato si ricongiungono oltre gli angoli', () => {
   const child = sim.creatures.at(-1)!
   assert.ok(sim.touch(1, 1))
   assert.equal(child.mood, 'Spaventata')
-  assert.ok(Math.cos(child.angle) < 0 && Math.sin(child.angle) < 0)
+  // Il tocco non gira il corpo di colpo: dà la direzione di fuga, verso cui la creatura sterza coi motori.
+  const flee = (child as unknown as Record<symbol, { flee: number }>)[Object.getOwnPropertySymbols(child)[0]]
+    .flee
+  assert.ok(Math.cos(flee) < 0 && Math.sin(flee) < 0)
 })
 
 test('I cinque raggi distinguono cibo, creature e bassi fondali anche al bordo', () => {

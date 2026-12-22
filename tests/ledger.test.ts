@@ -52,9 +52,11 @@ test('mondo maturo (leggi 1): ogni secondo l’energia cambia di entrate − usc
 
 test('mondo primordiale (leggi 3): il bilancio chiude anche col disciolto e gli escrementi', () => {
   const sim = new Simulation(new Terrain(42), 'primordial')
+  const f = sim.nutrients.flows
+  // Il disciolto dalle carcasse arriva con la prima morte in acqua: si aspetta l'evento, non un minuto fisso.
   closes(sim, 4, gestures)
+  for (let minute = 4; minute < 15 && !(f.dissolved > 0 && sim.deaths > 0); minute++) closes(sim, 1, gestures)
   assert.equal(sim.laws, 3)
   assert.ok(sim.births > 0 && sim.deaths > 0)
-  const f = sim.nutrients.flows
-  assert.ok(f.exuded > 0 && f.absorbed > 0 && f.leached > 0 && f.dissolved > 0)
+  assert.ok(f.exuded > 0 && f.absorbed > 0 && f.leached > 0 && f.dissolved > 0, JSON.stringify(f))
 })

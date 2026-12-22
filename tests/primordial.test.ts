@@ -39,8 +39,8 @@ test('la vita semplice sopravvive di ciò che assorbe e acquista cellule e vista
   const before = { size: size(), eyes: eyes() }
   for (let i = 0; i < 14 * minute; i++) sim.step()
   // Senza stomaco la crescita è limitata da ciò che l'acqua porta: meno rapida che con le alghe. Da quando
-  // girare costa energia e chi nuota dritto può arenarsi, nei primi minuti la popolazione cresce poco (su sei
-  // semi, a 14 minuti, da 19 a 44 creature; poi esplode fra i 30 e i 45): qui si controlla che sopravviva e cresca.
+  // girare costa energia chi nuota dritto può arenarsi; con la pelle e l'istinto di girarsi dall'asciutto, a 15
+  // minuti su sei semi le creature vanno da 60 a 130 (senza, da 20 a 56): qui si controlla che sopravviva e cresca.
   assert.ok(sim.creatures.length > E.primordialFounders, String(sim.creatures.length))
   assert.ok(sim.nutrients.flows.absorbed > 50 * sim.creatures.length)
   assert.ok(size() > before.size + 0.3)
