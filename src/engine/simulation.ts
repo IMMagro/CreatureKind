@@ -446,9 +446,10 @@ export class Simulation {
 
   private family(cells: Cell[]) {
     const name = this.pick(roots) + this.pick(endings) + ' ' + this.pick(epithets)
-    const species = this.families.some((f) => f.species === name)
-      ? name + ' ' + (this.families.length + 1)
-      : name
+    const used = new Set(this.families.map((f) => f.species))
+    let species = name
+    // Le varietà estinte escono dall'elenco: il numero può essere già di un'altra specie.
+    for (let n = this.families.length + 1; used.has(species); n++) species = name + ' ' + n
     const lineage: Lineage = { cells, species, color: nextColor(this.families, this.creatures) }
     this.families.push(lineage)
     return lineage
