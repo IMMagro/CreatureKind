@@ -257,7 +257,8 @@ header > *, .controls > *, .library button {
     gap: 5px;
   }
   .zoom button {
-    width: 30px;
+    width: 40px;
+    height: 40px;
   }
 }
 @media (max-width: 420px) {

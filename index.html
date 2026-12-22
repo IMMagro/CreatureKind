@@ -89,13 +89,20 @@
         <h2><i data-icon="population"></i>Creatura</h2>
         <div class="identity"><h3 id="latin"></h3><span id="number"></span></div>
         <div class="portrait"><canvas id="portrait" width="160" height="128"></canvas><b id="mood"></b></div>
-        <div class="pair"><span>Età <b id="age"></b></span><b id="stage"></b></div>
-        <div class="life" id="life" role="img"><div id="lifeBar"></div></div>
-        <div class="tags" id="tags"></div>
-        <div class="pair">
-          <span>Generazione <b id="gen"></b></span><span>Origine <b id="parent"></b></span>
+        <div class="vitals">
+          <div>
+            <label>Salute <b id="health"></b></label>
+            <div class="bar"><div id="healthBar"></div></div>
+          </div>
+          <div>
+            <label>Energia <b id="energy"></b></label>
+            <div class="bar"><div id="energyBar"></div></div>
+          </div>
+          <div>
+            <label>Idratazione <b id="water"></b></label>
+            <div class="bar"><div id="waterBar"></div></div>
+          </div>
         </div>
-        <div class="pair">Dieta <b id="diet"></b></div>
         <div class="buttons">
           <button class="action" id="follow">Segui</button>
           <button id="sight" title="Mostra i cinque raggi visivi">Vista</button>
@@ -105,12 +112,13 @@
           <span id="preySeen">Prede <b id="preyRange"></b></span>
           <span id="riskSeen">Predatori <b id="riskRange"></b></span>
         </div>
-        <label>Salute <b id="health"></b></label>
-        <div class="bar"><div id="healthBar"></div></div>
-        <label>Energia <b id="energy"></b></label>
-        <div class="bar"><div id="energyBar"></div></div>
-        <label>Idratazione <b id="water"></b></label>
-        <div class="bar"><div id="waterBar"></div></div>
+        <div class="pair"><span>Età <b id="age"></b></span><b id="stage"></b></div>
+        <div class="life" id="life" role="img"><div id="lifeBar"></div></div>
+        <div class="tags" id="tags"></div>
+        <div class="pair">
+          <span>Generazione <b id="gen"></b></span><span>Origine <b id="parent"></b></span>
+        </div>
+        <div class="pair">Dieta <b id="diet"></b></div>
         <div class="pair">
           <span>Riserva <b id="reserve"></b></span><span>Crescita <b id="growth"></b></span>
         </div>
@@ -133,7 +141,7 @@
           <div id="tree" role="group" aria-label="Famiglia"></div>
           <div id="treeCard" aria-live="polite" hidden></div>
         </details>
-        <details id="nervous" open>
+        <details id="nervous">
           <summary>Attività cerebrale</summary>
           <canvas
             width="540"
@@ -222,8 +230,12 @@
         </p>
         <h4>Esplorazione</h4>
         <p>
-          Trascina per muoverti. Usa la rotella, due dita o i tasti + e − per lo zoom. Clicca sulla minimappa
-          per viaggiare.
+          <span class="mouse"
+            >Trascina per muoverti. Usa la rotella o i tasti + e − per lo zoom. Clicca sulla minimappa per
+            viaggiare.</span
+          ><span class="touch"
+            >Trascina con un dito per muoverti. Usa due dita o i pulsanti + e − per lo zoom.</span
+          >
         </p>
         <h4>Lente</h4>
         <p>
@@ -243,13 +255,15 @@
           digeriscono carne, le bocche mordono e i gusci grigi proteggono. Le onde sono segnali. Le uova si
           incrinano prima della schiusa e i predatori affamati possono mangiarle.
         </p>
-        <h4>Scorciatoie</h4>
-        <div class="pair">Retino <kbd>R</kbd></div>
-        <div class="pair">Terrario <kbd>T</kbd></div>
-        <div class="pair">Enciclopedia <kbd>E</kbd></div>
-        <div class="pair">Segui <kbd>F</kbd></div>
-        <div class="pair">Diario <kbd>D</kbd></div>
-        <div class="pair">Lente e chiusura pannelli <kbd>Esc</kbd></div>
+        <div class="mouse">
+          <h4>Scorciatoie</h4>
+          <div class="pair">Retino <kbd>R</kbd></div>
+          <div class="pair">Terrario <kbd>T</kbd></div>
+          <div class="pair">Enciclopedia <kbd>E</kbd></div>
+          <div class="pair">Segui <kbd>F</kbd></div>
+          <div class="pair">Diario <kbd>D</kbd></div>
+          <div class="pair">Lente e chiusura pannelli <kbd>Esc</kbd></div>
+        </div>
       </section>
     </aside>
     <output hidden></output>

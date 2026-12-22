@@ -27,7 +27,8 @@ dialog.innerHTML = `
  <div id="tr-empty">
    <h3>La serra è vuota</h3>
    <p id="tr-lost" hidden></p>
-   <p>Chiudi la serra con <kbd>T</kbd> e scegli il retino con <kbd>R</kbd> per raccogliere un uovo o catturare una creatura.</p>
+   <p class="mouse">Chiudi la serra con <kbd>T</kbd> e scegli il retino con <kbd>R</kbd> per raccogliere un uovo o catturare una creatura.</p>
+   <p class="touch">Chiudi la serra, tocca Retino in basso e poi una creatura o un uovo da portare qui.</p>
  </div>
  <div id="tr-guest" hidden>
    <div class="tr-overview">
@@ -153,8 +154,9 @@ function paint(now: number) {
     const x = 157 + Math.round(14 * Math.sin(t * 0.65))
     const angle = Math.cos(t * 0.65) >= 0 ? 0 : Math.PI
     ctx.fillStyle = '#53312544'
-    ctx.fillRect(x - 17, 83, 34, 4)
-    drawCreature(draw, { ...guest, angle, mood: 'Calma' }, x, 69, 1, t, true)
+    // Ombra a contatto col ventre, sfumata a gradini come il resto della serra.
+    for (const [dy, half] of [[0, 12], [1, 15], [2, 12]]) ctx.fillRect(x - half, 80 + dy, half * 2, 1)
+    drawCreature(draw, { ...guest, angle, mood: 'Calma' }, x, 74, 1, t, true)
   }
   ctx.restore()
 }
