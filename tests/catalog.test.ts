@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createCatalog, updateCatalog, discover } from '../src/catalog.ts'
+import {
+  createCatalog,
+  updateCatalog,
+  discover,
+  merge,
+  News,
+  type Catalog,
+  type Entry,
+} from '../src/catalog.ts'
+import { Decoder, Encoder } from '../src/delta.ts'
 import { HZ } from '../src/engine/config.ts'
 
 const mother = {
@@ -43,4 +52,33 @@ test('Registrazioni ravvicinate e lunghe conservano il primo campione e il picco
   assert.deepEqual(e.history[0], [0, 1])
   assert.deepEqual(e.history.at(-1), [1999 * HZ, 0])
   assert.equal(e.peak, 2)
+})
+
+test('Mandando solo le specie cambiate il catalogo ricevuto resta uguale a quello intero', () => {
+  const c = createCatalog(),
+    toPage = new News(),
+    toPlayer = new News()
+  const encoder = new Encoder(),
+    decoder = new Decoder()
+  let page: Catalog | undefined
+  const names = Array.from({ length: 12 }, (_, i) => ({ ...mother, species: 'Specie ' + i }))
+  let sent = 0,
+    whole = 0
+  for (let n = 0; n < 400; n++) {
+    // Specie che compaiono, spariscono e ricompaiono, anche fra un invio e l'altro.
+    const alive = names.filter((_, i) => n >= i * 9 && (n * 7 + i * 13) % 41 < (i % 3 ? 4 : 30))
+    updateCatalog(c, alive, HZ * n)
+    if (n % 50 === 20 && alive.length) discover(c, alive[0].species, HZ * n, 'Ada')
+    if (n % 3) continue
+    const species = toPage.pick(c)
+    sent += species.length
+    whole += c.species.size
+    page = merge(page, structuredClone({ species, tick: c.tick }))
+    assert.deepEqual([...page.species], [...c.species])
+    assert.equal(page.tick, c.tick)
+    const news = encoder.encode({ species: toPlayer.pick(c) }, true)
+    decoder.apply(JSON.parse(JSON.stringify(news)))
+    assert.deepEqual(decoder.list<Entry>('species'), JSON.parse(JSON.stringify([...c.species.values()])))
+  }
+  assert.ok(sent < whole * 0.8, `${sent} specie mandate su ${whole}`)
 })

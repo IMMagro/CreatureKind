@@ -1,7 +1,8 @@
 import { W, H, delta, wrap, type Point } from '../src/engine/terrain.ts'
-import type { Simulation } from '../src/engine/simulation.ts'
+import type { Creature, Simulation } from '../src/engine/simulation.ts'
 import { MAX_VIEW } from '../src/protocol.ts'
-import { pack } from '../src/wire.ts'
+import { pack, type Packed } from '../src/wire.ts'
+import { settle } from '../src/delta.ts'
 
 /** Rettangolo visto dalla telecamera di un giocatore, in unità del mondo. */
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -33,6 +34,29 @@ export function clampView(v: unknown): Rect | undefined {
   }
 }
 
+// Una creatura si prepara una volta sola per tick, anche se la guardano più giocatori: solo step() la modifica.
+const packed = new WeakMap<Creature, { tick: number; data: Packed }>()
+function prepared(c: Creature, tick: number) {
+  const known = packed.get(c)
+  if (known?.tick === tick) return known.data
+  const data = settle(pack(c))
+  packed.set(c, { tick, data })
+  return data
+}
+
+// Una pianta sta ferma: si legge di nuovo solo se cambia uno dei campi da mandare, da confrontare tutti qui.
+type Alga = Simulation['food'][number]
+type Bush = Pick<Alga, 'x' | 'y' | 'born'>
+const bushes = new WeakMap<Alga, Bush>()
+function bush(f: Alga) {
+  const { x, y, born } = f
+  const known = bushes.get(f)
+  if (known && known.x === x && known.y === y && known.born === born) return known
+  const data = settle({ x, y, born })
+  bushes.set(f, data)
+  return data
+}
+
 /** Solo ciò che la telecamera vede (più un margine per non far comparire le cose di colpo).
  * La creatura o l'uovo che il giocatore sta seguendo c'è sempre, anche fuori dalla vista. */
 export function frame(sim: Simulation, r: Rect, margin = 200, focus = 0) {
@@ -40,8 +64,8 @@ export function frame(sim: Simulation, r: Rect, margin = 200, focus = 0) {
   const chosen = (p: Point & { id: number }) => p.id === focus || near(p)
   return {
     // Corpo a riposo una volta sola, poi solo gli scostamenti delle cellule: vedi `src/wire.ts`.
-    creatures: sim.creatures.filter(chosen).map(pack),
-    food: sim.food.filter(near).map(({ x, y, born }) => ({ x, y, born })),
+    creatures: sim.creatures.filter(chosen).map((c) => prepared(c, sim.tick)),
+    food: sim.food.filter(near).map(bush),
     // L'energia dei resti si ricava dall'età: non serve ritrasmetterla.
     remains: sim.remains.filter(near).map(({ x, y, initial, born }) => ({ x, y, initial, born })),
     droppings: sim.droppings.filter(near).map(({ energy: _, ...d }) => d),

@@ -1,6 +1,7 @@
 import type { Cell } from './engine/body.ts'
 import type { Creature } from './engine/simulation.ts'
 import type { Snapshot } from './protocol.ts'
+import { merge, News, type Catalog, type Entry } from './catalog.ts'
 
 // Passaggio delle creature dal worker alla pagina, venti volte al secondo. Copiare ogni cellula come oggetto
 // costava più di tutto il resto del fotogramma: il corpo a riposo (`genome`) non cambia durante la vita, quindi
@@ -8,18 +9,21 @@ import type { Snapshot } from './protocol.ts'
 // creature. A differenza di `wire.ts`, che risparmia rete, qui non si arrotonda niente.
 
 type Light = Omit<Creature, 'cells' | 'genome'> & { size: number; genome?: Cell[] }
-export type Parcel = Omit<Snapshot, 'creatures'> & {
+export type Parcel = Omit<Snapshot, 'creatures' | 'catalog'> & {
   creatures: Light[]
   // x e y di ogni cellula, poi la maschera dei legami (−1 se manca), nell'ordine delle creature.
   pose: Float64Array<ArrayBuffer>
   links: Int32Array<ArrayBuffer>
+  // Solo le specie forse cambiate dall'ultimo invio.
+  catalog?: { species: Entry[]; tick: number }
 }
 
 /** Nel worker. I messaggi arrivano tutti e in ordine: ciò che è partito una volta è noto anche alla pagina. */
 export class Packer {
   private sent = new Set<number>()
+  private news = new News()
 
-  pack({ creatures, ...rest }: Snapshot): Parcel {
+  pack({ creatures, catalog, ...rest }: Snapshot): Parcel {
     let total = 0
     for (const c of creatures) total += c.cells.length
     const pose = new Float64Array(2 * total),
@@ -39,15 +43,18 @@ export class Packer {
       return item
     })
     this.sent = known
-    return { ...rest, creatures: light, pose, links }
+    const parcel: Parcel = { ...rest, creatures: light, pose, links }
+    if (catalog) parcel.catalog = { species: this.news.pick(catalog), tick: catalog.tick }
+    return parcel
   }
 }
 
 /** Nella pagina: le creature intere, con lo stesso genoma (stesso oggetto) a ogni fotogramma. */
 export class Unpacker {
   private genomes = new Map<number, Cell[]>()
+  private catalog?: Catalog
 
-  unpack({ creatures, pose, links, ...rest }: Parcel): Snapshot {
+  unpack({ creatures, pose, links, catalog, ...rest }: Parcel): Snapshot {
     const genomes = new Map<number, Cell[]>()
     let k = 0
     const whole = creatures.map(({ size, genome: fresh, ...fields }): Creature => {
@@ -62,6 +69,8 @@ export class Unpacker {
       return { ...fields, genome, cells }
     })
     this.genomes = genomes
-    return { ...rest, creatures: whole }
+    const frame: Snapshot = { ...rest, creatures: whole }
+    if (catalog) frame.catalog = this.catalog = merge(this.catalog, catalog)
+    return frame
   }
 }

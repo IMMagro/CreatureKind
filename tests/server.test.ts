@@ -16,7 +16,7 @@ import { allowed, local, shelve } from '../server/renew.ts'
 import { clampView } from '../server/view.ts'
 import { Players } from '../server/players.ts'
 import { MAX_VIEW } from '../src/protocol.ts'
-import { QUANT, unpack, type Packed } from '../src/wire.ts'
+import { pack, QUANT, unpack, type Packed } from '../src/wire.ts'
 import { DatabaseSync } from 'node:sqlite'
 
 test('L’orologio globale decide il tick e il recupero è a rate', async () => {
@@ -553,4 +553,24 @@ test('Nel database i token dei giocatori sono solo impronte, anche quelli dei da
   assert.equal((again.login('', 'vecchio-token') as { name: string }).name, 'Bruno')
   again.db.close()
   await rm(dir, { recursive: true })
+})
+
+test('Il corpo preparato una volta per tick è uguale per tutti i giocatori e si rifà al tick dopo', () => {
+  const sim = new Simulation(new Terrain(11), 'mature')
+  const view = { x: 0, y: 0, w: W, h: W }
+  const shown = () => ({ creatures: frame(sim, view).creatures })
+  const first = shown().creatures,
+    second = shown().creatures
+  assert.ok(first.length && first.every((c, i) => c === second[i]))
+  const encoders = [new Encoder(), new Encoder()],
+    decoders = [new Decoder(), new Decoder()]
+  for (let n = 0; n < 20; n++) {
+    sim.step()
+    encoders.forEach((e, i) => decoders[i].apply(JSON.parse(JSON.stringify(e.encode(shown())))))
+    const [a, b] = decoders.map((d) => d.list<Packed>('creatures'))
+    assert.deepEqual(a, b)
+    const now = new Map(sim.creatures.map((c) => [c.id, c]))
+    // Il viaggio in JSON trasforma −0 in 0.
+    for (const p of a) assert.deepEqual(p.pose, JSON.parse(JSON.stringify(pack(now.get(p.id)!).pose)))
+  }
 })
