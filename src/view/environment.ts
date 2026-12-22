@@ -5,41 +5,61 @@ import type { Draw } from './cells.ts'
 
 export { drawEnvironment, drawSky, zoneAt, type Plant, type Environment, type Zone } from './weather.ts'
 
+// d radice scura, b g foglia, l h luce, s ombra trasparente sul terreno. Le punte
+// chiare sono riservate al cibo: la vegetazione di sfondo resta più spenta.
 const colors = [
-  { d: '#135966', s: '#165958a6', b: '#19776d', g: '#489e68', l: '#85c666', h: '#b7dc77' },
-  { d: '#735a38', s: '#9264407d', b: '#706a38', g: '#889741', l: '#adbf5c', h: '#d5d975' },
-  { d: '#20523b', s: '#1a463997', b: '#2d6941', g: '#4d9546', l: '#82bb51', h: '#aed669' },
+  { d: '#0f4c5c', s: '#0d4a5e85', b: '#14705f', g: '#35a065', l: '#8ad36a', h: '#d6f58c' },
+  { d: '#5d5430', s: '#7a4f3c80', b: '#5f7434', g: '#83a03f', l: '#b4cb57', h: '#ebf08c' },
+  { d: '#173f38', s: '#14383c85', b: '#21653f', g: '#3f9a48', l: '#92d350', h: '#dcf57f' },
 ]
 const forms = [
+  // Alghe: nastri che si aprono verso la luce.
   [
-    '  ll  h/ hgg lgl/lgbb gg/ bgdgblgh/  dgbgbg/   ddds',
-    '    h/ l lg  l/ lgdb lg/  bg lgg/ hgbggb/  bddds',
-    ' h   l/ lgllg h/  gbgggl/ lgbbgg/  dbbds/   sss',
+    '  h    h/ hl   lg/ lg  hlg/  gb lgb h/  bggbglh/h dgbbgl/lgbdbgb/ sbddbds/  sssss',
+    '   h/  lg  h/  gl lh/h bglg/lg bgb h/ gbdgblg/  bdbbg/ ssddds/   sss',
+    ' h     h/ lh  hg/  gl lg h/h bgbglg/lg dbgb/ gbbdbd/  sddds/   sss',
   ],
+  // Rosette carnose della sabbia.
   [
-    '    h/ h  lg l/ gl gbgl/  bgdg/  ddbbs',
-    '   h    l/ l g  hlg/  gb lgg/ hgbggbgl/  bdbbbs',
-    '      h/ l h lg/ glgbg gh/  bdbggg/  ddbbs',
+    '    h/ h lg h/ lg gl gl/  glbgbl/hl gbgb lh/ glbgbblg/  bbddbb/ ssddddss/   ssss',
+    '   h  h/ h l lg/ lgbglb h/  bglbglg/hlgbgbgb/ gbbdbbd/  sdddds/   ssss',
+    '    hh/ h lgl h/ glbgblg/h bglgb h/lgbbgbbgl/ bbdddbb/ ssddddss/   ssss',
   ],
+  // Cespi teneri del prato, foglia larga.
   [
-    '   lh/ lgggl h/ lbgblgl/hlgbgggb/ ggbbbd/  ddds',
-    '    lh/ l lggl/hlggb  l/ ggbblgg/  bggbd/  dddds',
-    '  l  h/ hgglb l/ lgblggh/ gbgblbg/  dbbbd/   ssss',
+    '   lh h/  lhglhl/ hlglbglh/lhgblhgbl/glbglgbgg/ bgbbgbbd/ sbddbdds/  ssssss',
+    '    lh/ h lglh h/lhgblglhl/glbglgbgl/ bglbgbbg/ dbgbbdbd/  sddddss/   ssss',
+    '  hl  h/ hglhlhl/ lgbglglh/hgblgbgbl/lgbbglbgd/ dbbdbbds/  ssddsss/   ssss',
   ],
 ]
+const young = [
+  // Seme schiuso e germoglio, uguali nella forma in ogni bioma.
+  '  h/ hl/ ds',
+  ' h  h/ lghg/  gbl/  bd/ sdds',
+]
 
-// Le tinte seguono acqua, sabbia e prato. Niente contorno scuro da icona.
 export const environmentArt: Record<string, HTMLCanvasElement> = {}
-export const vegetation = forms.map((variants, biome) => {
-  const keys = [' h/lb/ s', '   hl/hg gb/ bgd/  ds', ...variants].map((rows, i) => {
+export const vegetation = forms.map((variants, biome) =>
+  [...young, ...variants].map((rows, i) => {
     const key = 'plant_' + biome + '_' + i
     environmentArt[key] = paint(rows.replaceAll('/', '\n'), colors[biome])
     return key
-  })
-  return keys
-})
+  }),
+)
 for (const [i, stage] of ['seed', 'sprout', 'bush'].entries())
   environmentArt['plant_' + stage] = environmentArt[vegetation[2][i]]
+
+// Da lontano un punto per pianta, due tinte per bioma: chiare su acqua e prato, verdi sulla sabbia.
+const specks = [
+  [0x9be38a, 0x7fd58c],
+  [0x7c9a38, 0x8fa844],
+  [0xc3ec66, 0xa9da58],
+]
+function dim(color: number, tint: number) {
+  let out = 0
+  for (const s of [16, 8, 0]) out |= Math.round((((color >> s) & 255) * ((tint >> s) & 255)) / 255) << s
+  return out
+}
 
 type Camera = { screen(p: Point): Point; z: number }
 
@@ -57,17 +77,19 @@ export function drawPlants(
   const { z } = cam
   const sprout = ecology.sproutSeconds * HZ,
     bush = ecology.bushSeconds * HZ
+  const near = z >= 1.6
+  const dots = near ? [] : specks.map((pair) => pair.map((c) => dim(c, tint)))
   for (const a of food) {
     const { x, y } = cam.screen(a)
     if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue
-    const age = a.born === undefined ? bush : tick - a.born
-    if (z < 1.6) {
-      draw('pixel', x, y, z < 0.8 ? 1 : 2, 0x9aca59, 0.76)
-      continue
-    }
     const biome = Math.max(0, map.at(a.x, a.y) - 1)
     // Dimensione e varietà dipendono dal punto, così la pianta non lampeggia.
     const hash = (Math.imul(Math.floor(a.x), 73856093) ^ Math.imul(Math.floor(a.y), 19349663)) >>> 0
+    if (!near) {
+      draw('pixel', x, y, z < 0.4 ? 1 : 2, dots[biome][hash & 1], 0.92)
+      continue
+    }
+    const age = a.born === undefined ? bush : tick - a.born
     const stage = age < sprout ? 0 : age < bush ? 1 : 2 + (hash % 3)
     const size = Math.max(1, Math.round(z * (hash % 4 === 0 ? 0.88 : 0.58)))
     draw(vegetation[biome][stage], x, y - size, size, tint)
