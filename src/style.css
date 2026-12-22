@@ -205,6 +205,10 @@ header > * {
     inset 0 -3px #39b28d,
     inset 0 2px #bcffe2;
 }
+.time button.active:hover,
+.action:hover {
+  background: #8ff5cd;
+}
 .time #pause.active {
   background: #37665e;
 }

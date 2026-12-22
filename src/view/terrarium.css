@@ -79,6 +79,10 @@ dialog.terrarium {
   display: block;
   width: 100%;
   image-rendering: pixelated;
+  /* Se lo schermo è basso si taglia il bosco in alto, mai i comandi. */
+  max-height: max(30dvh, calc(94dvh - 480px));
+  object-fit: cover;
+  object-position: 50% 88%;
 }
 #tr-warning {
   margin: 11px 0 0;
@@ -86,6 +90,17 @@ dialog.terrarium {
   background: #4b2530;
   border: 2px solid #ff7d7d;
   color: #ffe3e0;
+}
+#tr-message:empty,
+#tr-lost:empty {
+  display: none;
+}
+#tr-message {
+  margin: 11px 0 0;
+  padding: 8px 14px;
+  background: #214c4d;
+  border: 2px solid var(--mint);
+  color: #f7fff0;
 }
 #tr-bowls {
   display: grid;
@@ -148,7 +163,7 @@ dialog.terrarium h4 {
   background: #2a4056;
   border: 2px solid #405f77;
 }
-.tr-bowl button:disabled {
+.tr-bowl button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
 }
@@ -281,7 +296,7 @@ dialog.terrarium h4 {
     display: none;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 880px) {
   #tr-bowls {
     grid-template-columns: 1fr;
     gap: 10px;
@@ -363,9 +378,8 @@ dialog.terrarium h4 {
     height: 32px;
   }
   #tr-canvas {
-    height: 38dvh;
-    object-fit: cover;
-    object-position: 50% 88%;
+    height: 30dvh;
+    max-height: none;
   }
   .tr-bowl canvas {
     display: none;
@@ -376,5 +390,8 @@ dialog.terrarium h4 {
   #tr-warning,
   #tr-bowls {
     margin-top: 8px;
+  }
+  #tr-bowls {
+    grid-template-columns: 1fr 1fr;
   }
 }

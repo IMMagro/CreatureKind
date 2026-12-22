@@ -24,13 +24,14 @@ dialog.innerHTML = `
    <button id="tr-close" aria-label="Chiudi terrario">${icon('close')}</button>
  </div>
  <div class="tr-tank">
-   <canvas id="tr-canvas" width="324" height="108" aria-label="Serra con ciotole per acqua e cibo"></canvas>
+   <canvas id="tr-canvas" width="324" height="108" role="img"></canvas>
  </div>
  <p id="tr-warning" role="alert" hidden></p>
+ <p id="tr-message" role="status"></p>
  <div id="tr-bowls" hidden></div>
  <div id="tr-empty">
    <h3>La serra è vuota</h3>
-   <p id="tr-lost" hidden></p>
+   <p id="tr-lost" role="status"></p>
    <p class="mouse">Chiudi la serra con <kbd>T</kbd> e scegli il retino con <kbd>R</kbd> per raccogliere un uovo o catturare una creatura.</p>
    <p class="touch">Chiudi la serra, tocca Retino in basso e poi una creatura o un uovo da portare qui.</p>
  </div>
@@ -54,7 +55,7 @@ dialog.innerHTML = `
    <div class="tr-buttons">
      <button id="tr-species">${icon('book')}Scheda della specie</button>
      <button id="tr-cancel" hidden>Annulla</button>
-     <button id="tr-release"></button>
+     <button id="tr-release" aria-describedby="tr-note"></button>
    </div>
  </div>`
 document.body.append(dialog)
@@ -98,7 +99,8 @@ const supplies = (['water', 'food'] as const).map((supply) => {
     <button>Riempi · ${rules[supply] ? rules[supply] + ' crediti' : 'gratis'}</button>`
   el('bowls').append(card)
   const button = card.querySelector('button')!
-  button.onclick = () => handlers.refill(supply)
+  // Resta raggiungibile da tastiera anche a ciotola piena.
+  button.onclick = () => button.ariaDisabled !== 'true' && handlers.refill(supply)
   return {
     supply,
     card,
@@ -190,6 +192,12 @@ function extent(c: Captive) {
     (6 * Math.max(...parts.map(pick)) + 7) * (c.growth || 1)
   return { front: span((p) => p.x), back: span((p) => -p.x), below: span((p) => p.y), above: span((p) => -p.y) }
 }
+function footing(c: Captive) {
+  const parts = cartesian(c.cells)
+  const low = Math.max(...parts.map((p) => p.y))
+  const feet = parts.filter((p) => p.y > low - 0.8)
+  return ((6 * feet.reduce((n, p) => n + p.x, 0)) / feet.length) * (c.growth || 1)
+}
 function mind(c: Captive): Mind {
   const body = (c.source as Captured | undefined)?.creature
   const hour = new Date().getHours()
@@ -199,6 +207,7 @@ function mind(c: Captive): Mind {
     energy: body?.energy ?? 100,
     health: body?.health ?? 100,
     night: hour >= 21 || hour < 6,
+    shore: layout.pool && surface(levels.water).rx,
     reach: Math.min(24, Math.round(extent(c).front)),
   }
 }
@@ -232,8 +241,10 @@ function creature(c: Captive, t: number, dt: number) {
   if (!wet) {
     const half = Math.min(17, Math.round(below + 2))
     ctx.fillStyle = '#53312544'
+    // Sotto la parte del corpo che tocca terra, non sotto il nucleo.
+    const foot = x + Math.round(way * footing(c))
     // Ombra a contatto col ventre, sfumata a gradini come il resto della serra.
-    for (const [dy, trim] of [[0, 4], [1, 0], [2, 4]]) ctx.fillRect(x - half + trim, ground - 1 + dy, (half - trim) * 2, 1)
+    for (const [dy, trim] of [[0, 4], [1, 0], [2, 4]]) ctx.fillRect(foot - half + trim, ground - 1 + dy, (half - trim) * 2, 1)
   }
   const mood =
     act === 'sleep' ? 'Dorme'
@@ -378,7 +389,7 @@ function details(open: boolean) {
 el('details').onclick = () => details(!!el('profile').hidden)
 
 // Liberarla non si annulla: il primo clic spiega che cosa succede, il secondo conferma.
-let asking = false
+let asking = false, asked = 0
 function ask(on: boolean) {
   asking = on
   const button = el('release')
@@ -387,6 +398,9 @@ function ask(on: boolean) {
   el('cancel').hidden = !on
   el('species').hidden = on
   note()
+  if (!on) return
+  asked = performance.now()
+  button.scrollIntoView({ block: 'nearest' })
 }
 function note() {
   if (!guest) return
@@ -422,24 +436,23 @@ function stock(player: Player) {
   const alive = guest?.kind === 'creature'
   // Anche a serra vuota si preparano le ciotole per chi arriverà.
   el('bowls').hidden = !h || guest?.kind === 'egg'
-  el('warning').hidden = true
+  let alarm = ''
   const lost = guest ? undefined : h?.lost
-  el('lost').hidden = !lost
-  if (lost) {
-    const old = lost.cause === 'vecchiaia'
-    el('lost').textContent = `La tua ${lost.species} è morta ${needs[lost.cause]}${old ? ', alla fine della sua vita' : ''}.`
-    el('lost').classList.toggle('old', old)
-  }
+  const old = lost?.cause === 'vecchiaia'
+  say('lost', lost ? `La tua ${lost.species} è morta ${needs[lost.cause]}${old ? ', alla fine della sua vita' : ''}.` : '')
+  el('lost').classList.toggle('old', old)
   const before = levels
   levels = h ? { water: h.water, food: h.food } : { water: 1, food: 1 }
-  if (!h) return
+  if (!h) return say('warning', alarm)
   for (const s of supplies) {
     const level = h[s.supply],
       since = h.dry[s.supply]
     s.card.classList.toggle('low', level > 0 && level < 0.3)
     s.card.classList.toggle('dry', level <= 0)
     s.button.classList.toggle('action', level < 0.3)
-    s.button.disabled = level > 0.95
+    s.button.ariaDisabled = String(level > 0.95)
+    const what = s.supply === 'food' ? 'il cibo' : swims(guest) ? 'la vasca' : 'l’acqua'
+    s.button.ariaLabel = `Riempi ${what}: ${rules[s.supply] ? rules[s.supply] + ' crediti' : 'gratis'}`
     s.score.textContent = Math.ceil(level * 100) + '%'
     s.score.style.color = level > 0 ? s.color : '#ff9c94'
     s.fill.style.width = level * 100 + '%'
@@ -451,16 +464,19 @@ function stock(player: Player) {
       ? 'Basta per ' + about(span(level * hours.bowl * 3_600_000))
       : since ? 'Vuota da ' + span(Date.now() - since) : 'Vuota'
   }
-  if (!alive) return
+  if (!alive) return say('warning', alarm)
   // Appena riempita una ciotola, l'ospite ci va.
   for (const { supply } of supplies)
     if (dialog.open && levels[supply] > before[supply] + 0.04) routine.call(supply, mind(guest!))
-  if (h.water > 0 && h.food > 0) return
-  const end = forecast(player)
-  if (!end) return
-  const [need, without] = h.water > 0 ? ['fame', 'cibo'] : h.food > 0 ? ['sete', 'acqua'] : ['fame e sete', 'acqua e cibo']
-  el('warning').textContent = `Ha ${need}. Senza ${without} può vivere ancora ${about(span(end.ms, true))}.`
-  el('warning').hidden = false
+  const end = h.water > 0 && h.food > 0 ? undefined : forecast(player)
+  const empty = h.water > 0 ? 'Il cibo è finito' : h.food > 0 ? 'L’acqua è finita' : 'Acqua e cibo sono finiti'
+  if (end) alarm = `${empty}. Così può vivere ancora ${about(span(end.ms, true))}.`
+  say('warning', alarm)
+}
+// I lettori di schermo annunciano ogni riscrittura: si tocca il testo solo quando cambia.
+function say(id: string, text: string) {
+  if (el(id).textContent !== text) el(id).textContent = text
+  el(id).hidden = !text && id === 'warning'
 }
 
 function refresh(player: Player, _tick: number) {
@@ -469,7 +485,6 @@ function refresh(player: Player, _tick: number) {
   el('count').textContent = player.terrarium.length + ' / ' + rules.capacity
   el('credits').textContent = String(player.credits)
   el('empty').hidden = !!guest
-  el('guest').hidden = !guest
   if (previous?.id !== guest?.id || previous?.kind !== guest?.kind) {
     details(false)
     ask(false)
@@ -477,6 +492,13 @@ function refresh(player: Player, _tick: number) {
     routine = new Routine(layout)
   }
   stock(player)
+  canvas.ariaLabel = !guest
+    ? 'Serra vuota con ciotole per acqua e cibo'
+    : guest.kind === 'egg' ? 'Uovo di ' + guest.species + ' nella serra'
+    : `${guest.species} nella serra, ${swims(guest) ? 'con la vasca' : 'con la ciotola dell’acqua'} e la ciotola del cibo`
+  // Se l'ospite è sparito con il fuoco sulla sua scheda, la tastiera riparte da Chiudi.
+  if (!guest && dialog.open && el('guest').contains(document.activeElement)) el('close').focus()
+  el('guest').hidden = !guest
   if (!guest) return start()
 
   const egg = guest.kind === 'egg'
@@ -523,16 +545,23 @@ el('close').onclick = () => dialog.close()
 el('release').onclick = () => {
   if (!guest) return
   if (!asking) return ask(true)
+  // Un doppio clic non basta: la conferma va letta.
+  if (performance.now() - asked < 600) return
   ask(false)
   handlers.release(guest)
 }
-el('cancel').onclick = () => ask(false)
+el('release').onkeydown = (e) => e.repeat && e.preventDefault()
+el('cancel').onclick = () => {
+  ask(false)
+  el('release').focus()
+}
 el('species').onclick = () => guest && handlers.species(guest.species)
 dialog.onkeydown = (e) => {
   e.stopPropagation()
-  if (e.key.toLowerCase() === 't') dialog.close()
+  if (e.key.toLowerCase() === 't' && !e.repeat) dialog.close()
 }
 
+let quiet = 0
 export const terrarium = {
   get visible() {
     return dialog.open
@@ -552,6 +581,12 @@ export const terrarium = {
   },
   close() {
     dialog.close()
+  },
+  /** Un messaggio dentro il pannello, che altrimenti coprirebbe gli avvisi del gioco. */
+  message(text: string) {
+    say('message', text)
+    clearTimeout(quiet)
+    quiet = window.setTimeout(() => say('message', ''), 5000)
   },
   update: refresh,
 }

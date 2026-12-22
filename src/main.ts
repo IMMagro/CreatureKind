@@ -101,6 +101,8 @@ aim.style.width = aim.style.height = 2 * AIM + 'px'
 let pointer = { x: -1, y: -1 }
 $('#world').style.setProperty('--net', cursor('net'))
 function toast(text: string) {
+  // La finestra del terrario copre gli avvisi: li mostra lei.
+  if (terrarium.visible) return terrarium.message(text)
   write('output', text)
   $('output').hidden = false
   clearTimeout(messageTimer)
@@ -215,14 +217,15 @@ function netButton(now = Date.now()) {
   const h = player.habitat
   const needy = player.terrarium[0]?.kind === 'creature' && !!h && (h.water <= 0 || h.food <= 0)
   $('#tank').classList.toggle('needy', needy)
-  $('#tank').title = needy ? 'Terrario (T): una ciotola è vuota' : 'Terrario (T)'
+  const tank = needy ? 'Terrario (T): una ciotola è vuota' : 'Terrario (T)'
+  if ($('#tank').title !== tank) $('#tank').title = $('#tank').ariaLabel = tank
 }
 // Avvisa una volta sola quando una ciotola si svuota o l'ospite muore, anche dopo un'assenza.
 let worry: string | undefined
 function hunger({ habitat: h, terrarium: guests }: Player) {
   if (!h) return
   const guest = guests[0]
-  const need = [h.water > 0 ? '' : 'sete', h.food > 0 ? '' : 'fame'].filter(Boolean).join(' e ')
+  const need = h.water > 0 ? (h.food > 0 ? '' : 'è finito il cibo') : h.food > 0 ? 'è finita l’acqua' : 'sono finiti acqua e cibo'
   const now = h.lost && !guest ? 'morte ' + h.lost.id : guest?.kind === 'creature' && need ? need : ''
   if (now === worry) return
   worry = now
@@ -231,7 +234,8 @@ function hunger({ habitat: h, terrarium: guests }: Player) {
     localStorage.setItem('ck.lutto', now)
     return `La tua ${h.lost.species} è morta di ${h.lost.cause}.`
   }
-  if (now) return `Il tuo ospite ha ${need}: apri il terrario (T).`
+  // Se il terrario è aperto lo dice già il pannello.
+  if (now && !terrarium.visible) return `Nel terrario ${need}: aprilo con T.`
 }
 function update(s: Snapshot) {
   const prev = frame
@@ -514,7 +518,10 @@ window.onkeydown = (e) => {
     if (e.key.toLowerCase() === 'e' && !(e.target instanceof HTMLInputElement)) codex.close()
     return
   }
-  if (terrarium.visible) return
+  if (terrarium.visible) {
+    if (e.key.toLowerCase() === 't' && !e.repeat) terrarium.close()
+    return
+  }
   if (e.key === 'Escape') {
     selectTool('observe')
     return
@@ -528,7 +535,7 @@ window.onkeydown = (e) => {
   if (dev && !remote && ['1', '2', '3'].includes(key)) setSpeed(([1, 2, 10] as const)[Number(key) - 1])
   if (key === 'f') follow()
   if (key === 'r') selectTool(tool === 'net' ? 'observe' : 'net')
-  if (key === 't') openTank()
+  if (key === 't' && !e.repeat) openTank()
   if (key === 'e') openBook()
   if (key === 'd') $('[data-panel=journal]').click()
   if (key === '?') $('[data-panel=help]').click()

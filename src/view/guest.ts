@@ -17,6 +17,8 @@ export type Mind = {
   energy: number
   health: number
   night: boolean
+  // Semiasse dello specchio d'acqua nella vasca, che cala con la scorta.
+  shore?: number
   // Distanza fra il centro del corpo e il muso.
   reach: number
 }
@@ -70,7 +72,11 @@ export class Routine {
     const act = supply === 'water' ? 'drink' : 'eat'
     const available = mind[supply] > 0
     if (supply === 'water' && pool) {
-      this.goal = { x: clamp(this.x, pool.from, pool.to), act: available ? act : 'wait' }
+      // Beve dove l'acqua c'è ancora, non sul fango del bordo.
+      const half = Math.max(0, (mind.shore ?? Infinity) - 6)
+      const from = available ? Math.max(pool.from, water - half) : pool.from,
+        to = available ? Math.min(pool.to, water + half) : pool.to
+      this.goal = { x: clamp(this.x, from, to), act: available ? act : 'wait' }
       return
     }
     const bowl = supply === 'water' ? water : food

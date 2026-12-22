@@ -39,6 +39,15 @@ test('a ciotola vuota aspetta lì davanti e non finge di bere', () => {
   assert.equal(time.drink, undefined)
   assert.ok(time.wait > 100)
 })
+test('nella vasca quasi vuota beve dove c’è ancora acqua', () => {
+  const r = new Routine(pond, dice())
+  const low = mind({ water: 0.1, shore: 25 })
+  r.x = pond.to
+  r.call('water', low)
+  for (let i = 0; i < 12 * 15 && r.act !== 'drink'; i++) r.step(1 / 12, low)
+  assert.equal(r.act, 'drink')
+  assert.ok(Math.abs(r.x - pond.water) <= 19)
+})
 test('quando la ciotola si riempie ci va, le si mette accanto e la guarda', () => {
   const r = new Routine(land, dice())
   r.call('water', mind())
