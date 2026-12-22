@@ -1,7 +1,7 @@
 import { W, H, delta, wrap, type Point } from '../src/engine/terrain.ts'
 import type { Creature, Simulation } from '../src/engine/simulation.ts'
 import { MAX_VIEW } from '../src/protocol.ts'
-import { pack, type Packed } from '../src/wire.ts'
+import { pack, plant, type Packed, type PlantView } from '../src/wire.ts'
 import { settle } from '../src/delta.ts'
 
 /** Rettangolo visto dalla telecamera di un giocatore, in unità del mondo. */
@@ -44,15 +44,23 @@ function prepared(c: Creature, tick: number) {
   return data
 }
 
-// Una pianta sta ferma: si legge di nuovo solo se cambia uno dei campi da mandare, da confrontare tutti qui.
+// Una pianta sta ferma: si legge di nuovo solo se cambia uno dei campi da mandare, da confrontare tutti qui
+// (stirpe e parte brucata comprese, già arrotondata come la manda `plant`, altrimenti si vedrebbe vecchia).
 type Alga = Simulation['food'][number]
-type Bush = Pick<Alga, 'x' | 'y' | 'born'>
-const bushes = new WeakMap<Alga, Bush>()
+const bushes = new WeakMap<Alga, PlantView>()
 function bush(f: Alga) {
-  const { x, y, born } = f
+  const view = plant(f)
   const known = bushes.get(f)
-  if (known && known.x === x && known.y === y && known.born === born) return known
-  const data = settle({ x, y, born })
+  if (
+    known &&
+    known.x === view.x &&
+    known.y === view.y &&
+    known.born === view.born &&
+    known.lineage === view.lineage &&
+    known.grazed === view.grazed
+  )
+    return known
+  const data = settle(view)
   bushes.set(f, data)
   return data
 }

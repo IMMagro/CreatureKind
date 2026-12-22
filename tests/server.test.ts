@@ -642,7 +642,10 @@ test('Un altro programma che legge o blocca il database non ferma il server', as
   other.close()
   anna.socket.close()
   await server.stop()
-  assert.deepEqual((await readdir(dir)).filter((f) => /-(wal|shm)$/.test(f)), [])
+  assert.deepEqual(
+    (await readdir(dir)).filter((f) => /-(wal|shm)$/.test(f)),
+    [],
+  )
   await rm(dir, { recursive: true })
 })
 
@@ -745,8 +748,7 @@ test('Dalla copia precedente del mondo le mosse riportano allo stesso stato, mer
 
 test('Chi non legge o non risponde viene scollegato, e i collegamenti hanno un tetto', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
-  const open = (custom: object) =>
-    start(0, join(dir, 'w.bin'), 42, undefined, undefined, undefined, custom)
+  const open = (custom: object) => start(0, join(dir, 'w.bin'), 42, undefined, undefined, undefined, custom)
   const players = async (port: number) => (await (await fetch(`http://localhost:${port}/`)).json()).players
   const until = async (port: number, n: number) => {
     const limit = Date.now() + 8000
@@ -831,7 +833,8 @@ test('Il recupero a tratti brevi fa almeno un passo per volta e dà lo stesso mo
   const hosts = await Promise.all(['a', 'b'].map((n) => WorldHost.open(join(dir, n), 42, T)))
   const [whole, sliced] = hosts
   const { id } = whole.sim.creatures[0]
-  for (const h of hosts) h.pending = [{ id: 1, tick: 70, move: { take: id, kind: 'creature', text: 'presa' } }]
+  for (const h of hosts)
+    h.pending = [{ id: 1, tick: 70, move: { take: id, kind: 'creature', text: 'presa' } }]
   assert.equal(whole.advance(T + 6000), 6 * HZ)
   assert.equal(sliced.advance(T + 6000, undefined, 0), 1)
   let calls = 1
@@ -884,4 +887,70 @@ test('Se l’orologio va avanti e indietro il premio di visita si riceve una vol
   const { visit } = rules
   assert.deepEqual(credits, [0, visit, visit, visit, visit, 2 * visit, 2 * visit, 2 * visit])
   players.db.close()
+})
+
+test('La tabella della flora arriva col primo fotogramma, quando cambia e a chi si collega dopo', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42)
+  const sim = server.host.sim
+  assert.ok(sim.laws >= 4 && sim.floraRows.length > 0)
+  // Il mondo si ferma: la tabella cambia solo quando lo decide la prova.
+  server.host.advance = () => 0
+  const p = sim.food[0]
+  const view = { view: { x: p.x - 300, y: p.y - 200, w: 600, h: 400 } }
+  const anna = await player(server.port)
+  const world = new Decoder()
+  type Row = (typeof sim.floraRows)[number]
+  // Come il browser (src/remote.ts): la tabella arriva a differenze fra gli elenchi del fotogramma.
+  const receive = (m: Record<string, any>) => {
+    world.apply(m.frame.lists)
+    return m.frame.lists.flora ? world.list<Row>('flora') : undefined
+  }
+  const rows = receive(await anna.ask(view, (m) => !!m.frame))!
+  assert.deepEqual(rows, JSON.parse(JSON.stringify(sim.floraRows)))
+  for (const r of rows) {
+    assert.deepEqual(Object.keys(r).sort(), [
+      'aquatic',
+      'color',
+      'fruit',
+      'grow',
+      'id',
+      'size',
+      'spread',
+      'thorns',
+      'toxin',
+    ])
+    assert.deepEqual(Object.keys(r.spread).sort(), ['animal', 'water', 'wind'])
+  }
+  // Le piante inquadrate arrivano con la loro stirpe, che è nella tabella; i tratti restano sul server.
+  const plants = world.list<{ lineage: number; grazed?: number; gene?: unknown }>('food')
+  const ids = new Set(rows.map((r) => r.id))
+  assert.ok(plants.length > 0 && plants.every((f) => ids.has(f.lineage) && f.gene === undefined))
+  // Una pianta brucata manda solo la parte brucata, con due decimali; la tabella, se non cambia, non si ritrasmette.
+  const shown = sim.food.find((f) => inside(f, view.view, 200))!
+  shown.grazed = 0.4567
+  assert.equal(receive(await anna.wait((m) => !!m.frame?.lists.food)), undefined)
+  assert.ok(world.list<{ grazed?: number }>('food').some((f) => f.grazed === 0.46))
+  delete shown.grazed
+  // Quando la tabella cambia arriva di nuovo; chi si collega dopo la riceve intera col suo primo fotogramma.
+  const gone = sim.floraRows[0].id
+  sim.floraRows = sim.floraRows.slice(1)
+  sim.floraRevision++
+  const changed = receive(await anna.wait((m) => !!m.frame?.lists.flora))!
+  assert.deepEqual(
+    changed.map((r) => r.id),
+    sim.floraRows.map((r) => r.id),
+  )
+  assert.ok(!changed.some((r) => r.id === gone))
+  const bruno = await player(server.port)
+  const late = new Decoder()
+  late.apply((await bruno.ask(view, (m) => !!m.frame)).frame.lists)
+  assert.deepEqual(
+    late.list<Row>('flora').map((r) => r.id),
+    sim.floraRows.map((r) => r.id),
+  )
+  anna.socket.close()
+  bruno.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
 })

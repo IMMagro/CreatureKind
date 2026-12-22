@@ -52,6 +52,8 @@ export function look(
   eyes: readonly number[] = [0],
   // Disgusto imparato: una preda che ha fatto male attira meno.
   aversion?: (color: number) => number,
+  // Dalle leggi 4 il disgusto vale anche per il cibo che ha un colore (piante, carcasse, uova).
+  tasteFood = false,
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
@@ -83,6 +85,8 @@ export function look(
         const index = side < 0.1 * Math.PI ? 0 : side < 0.3 * Math.PI ? 1 : 2
         let base = channel,
           appeal = 1
+        if (!channel && tasteFood && aversion && (target as Visible).color !== undefined)
+          appeal = 1 - aversion((target as Visible).color!)
         if (channel) {
           const animal: Visible = target
           if (animal.id && recognize) inputs[39] = Math.max(inputs[39], recognize(animal.id))

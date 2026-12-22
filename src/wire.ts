@@ -1,5 +1,5 @@
 import type { Cell } from './engine/body.ts'
-import type { Creature } from './engine/simulation.ts'
+import type { Creature, Plant } from './engine/simulation.ts'
 
 // Forma di una creatura in viaggio dal server al browser.
 //
@@ -40,6 +40,18 @@ export function rest(genome: readonly Cell[]) {
     bodies.set(genome, body)
   }
   return body
+}
+
+/** Una pianta in viaggio verso la grafica (lo stesso nel worker e dal server): posizione, nascita, stirpe (dalle
+ * leggi 4; i tratti sono nella tabella `flora` del fotogramma) e parte brucata da 0 a 1, con due decimali e assente
+ * quando è zero. Tratti, energia e morte restano nel motore. */
+export type PlantView = { x: number; y: number; born?: number; lineage?: number; grazed?: number }
+export function plant(f: Plant): PlantView {
+  const view: PlantView = { x: f.x, y: f.y, born: f.born }
+  if (f.lineage !== undefined) view.lineage = f.lineage
+  const grazed = Math.round((f.grazed ?? 0) * 100) / 100
+  if (grazed > 0) view.grazed = grazed
+  return view
 }
 
 /** Sul server: la creatura da trasmettere. */

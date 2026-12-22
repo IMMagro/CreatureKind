@@ -19,6 +19,8 @@ export type NutrientFlows = {
   // Uscite: assorbito dalle creature (passa nei loro corpi) e degradato dai batteri (calore).
   absorbed: number
   leached: number
+  // Uscita dalle leggi 4: preso dalle piante d'acqua che nascono (passa nella pianta).
+  uptake: number
 }
 export const noFlows = (): NutrientFlows => ({
   exuded: 0,
@@ -26,6 +28,7 @@ export const noFlows = (): NutrientFlows => ({
   excreted: 0,
   absorbed: 0,
   leached: 0,
+  uptake: 0,
 })
 
 export class Nutrients {
@@ -65,6 +68,13 @@ export class Nutrients {
     const taken = Math.min(this.amount[i], Math.max(0, amount))
     this.amount[i] -= taken
     this.flows.absorbed += taken
+    return taken
+  }
+  /** Come `take`, ma per le piante d'acqua che nascono: il flusso è `uptake`. */
+  draw(i: number, amount: number) {
+    const taken = Math.min(this.amount[i], Math.max(0, amount))
+    this.amount[i] -= taken
+    this.flows.uptake += taken
     return taken
   }
   total() {

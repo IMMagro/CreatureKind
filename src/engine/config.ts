@@ -116,6 +116,61 @@ export const ecology = {
   dungSeconds: 35,
   dungManure: 0.004,
   maxDropped: 300,
+  // Flora ereditaria (leggi 4, src/engine/flora.ts). Ogni pianta ha tratti continui che si ereditano con mutazioni.
+  // Energia: algaeEnergy × (sizeEnergy[0] + sizeEnergy[1] × taglia) × (1 + frutto). Fecondità (figli per occasione):
+  // grow / growRange[1] × (1 − cost.size × taglia) / (1 + cost.thorns × spine + cost.toxin × veleno + cost.fruit × frutto).
+  // In acqua la luce del fondo profondo vale (1 − taglia)^depthPower; il disciolto nutre con n / (n + nutrientHalf) e una
+  // pianta acquatica nuova ne prende uptake della sua energia. Un morso toglie al massimo `bite`; le spine ne
+  // tolgono thornGuard × spine e feriscono di thornWound × spine. Chi mangia il frutto ingoia un seme con probabilità
+  // seedSurvival × animalSeed × quota animale + fruitSeed × frutto. I semi partono a reach × seedRadius secondo il
+  // mezzo, a volte (sporeChance) molto più lontano (longJump). Ogni figlio muta con probabilità `mutation`
+  // (deviazione `sigma` della scala di ogni tratto); oltre `split` dai tratti della fondatrice nasce una stirpe
+  // nuova, finché le stirpi vive sono meno di maxLineages (poi il figlio va alla stirpe più vicina).
+  flora: {
+    sizeEnergy: [0.4, 1.6],
+    maxFruit: 0.6,
+    growRange: [0.5, 2],
+    cost: { size: 0.4, thorns: 0.65, toxin: 0.65, fruit: 0.6 },
+    lifeSize: [0.6, 0.8],
+    depthPower: 3,
+    nutrientHalf: 1.5,
+    uptake: 0.25,
+    bite: 15,
+    thornGuard: 0.7,
+    thornWound: 8,
+    toxin: 1,
+    fruitSeed: 1,
+    animalSeed: 3,
+    reach: { water: 3, wind: 2.5, animal: 0.5 },
+    longJump: 8,
+    mutation: 0.15,
+    sigma: 0.05,
+    split: 0.3,
+    maxLineages: 180,
+    // Occasioni per ogni unità del bilancio della luce: la fecondità decide chi fa figli, non quanti ne nascono.
+    attempts: 30,
+    // Massa (in alghe delle leggi 3) da cui una pianta fa tutti i semi della sua fecondità; sotto ne fa in proporzione
+    // alla radice della massa (le piccole e le brucate ne fanno meno).
+    seedBiomass: 1,
+    // Piante al massimo: la loro energia resta entro maxAlgae × algaeEnergy, ma le piccole possono essere di più.
+    maxPlants: 4500,
+    // Secondi di luce che si possono accumulare quando nessun seme attecchisce.
+    store: 5,
+    // Prosperità (fitness) da cui un settore regge la vegetazione piena (crowding alghe).
+    lush: 0.5,
+    // Essudati di una pianta in acqua per unità di energia, rispetto a un'alga delle leggi 3 (nutrientExudation).
+    exudation: 1,
+    // Sotto questa soglia spine e veleno non fanno effetto (flora.ts: il costo si paga lo stesso).
+    defence: 0.1,
+    // Umidità del suolo: moisture[0] lontano dall'acqua, 1 sulla riva, a metà strada dopo moisture[1] × ln 2 unità.
+    moisture: [0.5, 200],
+  },
+  // Vita media di una pianta di taglia e crescita medie (secondi, si allunga col ritmo della biologia); ogni secondo
+  // una pianta brucata ricresce di regrowRate × grow della sua energia; sotto lo zero le piante muoiono con
+  // probabilità coldDieback al secondo, le acquatiche e le piccole di più.
+  plantLife: 150,
+  regrowRate: 0.02,
+  coldDieback: 0.004,
   // Un'alga diventa germoglio e poi cespuglio; solo i cespugli fanno semi.
   // Clima: temperatura media del mondo, differenza tra fasce calde e fredde,
   // escursione stagionale e tra giorno e notte (°C). Una stagione dura seasonDays giorni.
@@ -449,6 +504,7 @@ const slowKeys = [
   'seedClingTime',
   'sproutSeconds',
   'bushSeconds',
+  'plantLife',
 ] as const
 // La conferma di una specie (speciesConfirmSeconds) resta in tempo reale: è già
 // una frazione di vita, e rallentarla lascerebbe poche specie sovraffollate.
@@ -476,6 +532,8 @@ const rateKeys = [
   'nutrientDiffusion',
   'coldCost',
   'heatThirst',
+  'regrowRate',
+  'coldDieback',
 ] as const
 const base = structuredClone(ecology)
 export let pace = 1

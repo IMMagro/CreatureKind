@@ -88,6 +88,8 @@ export async function start(
     species: Encoder
     news: News
     shown: { creatures: Set<number>; eggs: Set<number> }
+    // Versione della tabella della flora già ricevuta (-1: ancora nessuna).
+    flora: number
     // Secchio dei messaggi: si riempie di RATE gettoni al secondo, fino a BURST.
     bucket: { tokens: number; at: number }
   }
@@ -401,6 +403,7 @@ export async function start(
       species: new Encoder(),
       news: new News(),
       shown: { creatures: new Set(), eggs: new Set() },
+      flora: -1,
       bucket: { tokens: BURST, at: Date.now() },
     }
     clients.add(client)
@@ -437,9 +440,13 @@ export async function start(
   function show(c: Client) {
     // Chi riceve troppo piano salta qualche fotogramma, senza perdere le differenze.
     if (!c.view || c.socket.bufferedAmount > 1_000_000) return
-    const lists = frame(sim, c.view, 200, c.focus)
-    const creatures = new Set(lists.creatures.map((x) => x.id)),
-      eggs = new Set(lists.eggs.map((x) => x.id))
+    const lists: Record<string, readonly object[]> = frame(sim, c.view, 200, c.focus)
+    // La tabella della flora viaggia col primo fotogramma e poi solo quando cambia, a differenze come il resto:
+    // di una stirpe si mandano solo i tratti medi che cambiano.
+    if (c.flora !== sim.floraRevision) lists.flora = sim.floraRows
+    c.flora = sim.floraRevision
+    const creatures = new Set((lists.creatures as { id: number }[]).map((x) => x.id)),
+      eggs = new Set((lists.eggs as { id: number }[]).map((x) => x.id))
     // Uscite dalla vista ma ancora nel mondo: il client non deve mostrarle come morte.
     const away = [...c.shown.creatures].filter((id) => !creatures.has(id))
     const lost = [...c.shown.eggs].filter((id) => !eggs.has(id))

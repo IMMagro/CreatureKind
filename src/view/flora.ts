@@ -1,18 +1,9 @@
 import { rng } from '../engine/terrain.ts'
 import { blend } from './gel.ts'
+import type { Flora as FloraRow } from '../protocol.ts'
 
-/** Tratti di una stirpe vegetale, da 0 a 1. `color` è il colore che gli animali imparano a riconoscere. */
-export type Flora = {
-  id: number
-  color: number
-  aquatic: number
-  size: number
-  thorns: number
-  toxin: number
-  fruit: number
-  spread: { water: number; wind: number; animal: number }
-  grow?: number
-}
+/** Tratti di una stirpe vegetale, da 0 a 1: la riga `Flora` del protocollo; qui `grow` può mancare. */
+export type Flora = Omit<FloraRow, 'grow'> & { grow?: number }
 
 export const plantWidth = 30
 export const plantHeight = 28
