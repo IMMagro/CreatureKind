@@ -4,6 +4,7 @@ import type { Creature, Dropping, Egg, Remains, Signal } from './engine/simulati
 import type { Entry as Species } from './catalog.ts'
 import { Decoder, type Changes } from './delta.ts'
 import { today, type Captive, type Kind, type Player } from './player.ts'
+import type { Board, Deal } from './market.ts'
 import type { Command, Entry, Reply, Snapshot } from './protocol.ts'
 import { unpack, type Packed } from './wire.ts'
 
@@ -20,6 +21,8 @@ type Message = {
   login?: { name: string; token: string }
   player?: Player
   now?: number
+  unread?: number
+  market?: Board
   notice?: string
   tree?: Snapshot['tree']
   frame?: Totals & {
@@ -38,6 +41,7 @@ type Message = {
     kind?: Kind
     species?: string
     captive?: Captive
+    deal?: Deal['do']
   }
 }
 
@@ -77,6 +81,8 @@ export class Remote {
   private tick = 0
   private view?: { x: number; y: number; w: number; h: number }
   private focus = 0
+  // Mercato aperto: dopo una caduta della connessione va richiesto di nuovo.
+  private trading = false
   private dots: Snapshot['dots']
   private eggs = 0
   // Novità da consegnare con il prossimo fotogramma.
@@ -97,7 +103,18 @@ export class Remote {
     else if ('focus' in command) this.send({ focus: (this.focus = command.focus) })
     else if ('tree' in command) this.send({ tree: command.tree })
     else if ('study' in command) this.send({ study: command.id })
-    else if ('refill' in command) this.send({ refill: command.refill })
+    else if ('market' in command) {
+      const { market } = command
+      if (market.do === 'open' || market.do === 'close') this.trading = market.do === 'open'
+      if (!this.send({ market }))
+        this.emit({
+          traded: {
+            ok: false,
+            deal: market.do,
+            reason: 'Il mondo condiviso non risponde: riprova tra poco.',
+          },
+        })
+    } else if ('refill' in command) this.send({ refill: command.refill })
     else if ('net' in command) {
       const sent = this.send(command.net === 'egg' ? { captureEgg: command.id } : { capture: command.id })
       if (!sent) this.emit({ caught: { ok: false, kind: command.net, id: command.id, reason: 'offline' } })
@@ -179,10 +196,27 @@ export class Remote {
         tick: this.tick,
       }
     }
-    if (m.login)
+    if (m.login) {
       try {
         localStorage.setItem(this.key(), m.login.token)
       } catch {}
+      if (this.trading) this.send({ market: { do: 'open' } })
+    }
+    if (m.unread !== undefined) this.extra.unread = m.unread
+    if (m.market) {
+      // Scadenze e date si leggono con l'orologio di questo computer.
+      const shift = Date.now() - m.now!
+      this.emit({
+        market: {
+          listings: m.market.listings.map((l) => ({
+            ...l,
+            created: l.created + shift,
+            expires: l.expires + shift,
+          })),
+          news: m.market.news.map((n) => ({ ...n, at: n.at + shift })),
+        },
+      })
+    }
     if (m.player) {
       // La ricarica si conta con l'orologio di questo computer, che può differire dal server.
       const shift = Date.now() - m.now!
@@ -221,6 +255,7 @@ export class Remote {
     kind = 'creature',
     species = '',
     captive,
+    deal,
   }: NonNullable<Message['result']>) {
     if (action === 'login') {
       // Il nome è di un altro naturalista: si entra con un numero in coda, senza fermare il gioco.
@@ -245,7 +280,8 @@ export class Remote {
         } catch {}
         this.renew()
       } else this.emit({ notice: ok ? 'Sta nascendo un mondo nuovo…' : reason })
-    } else if (action === 'refill') {
+    } else if (action === 'market') this.emit({ traded: { ok, deal: deal!, reason } })
+    else if (action === 'refill') {
       if (!ok) this.emit({ notice: reason })
     } else if (action === 'study') {
       if (ok) this.emit({ studied: species })
