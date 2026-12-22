@@ -11,6 +11,7 @@
     "survival": "node --experimental-strip-types tests/survival.ts",
     "survival:long": "node --experimental-strip-types tests/survival-long.ts",
     "survival:primordial": "node --experimental-strip-types tests/survival-primordial.ts",
+    "speed": "node --experimental-strip-types tests/speed.ts",
     "server": "node --experimental-strip-types server/main.ts",
     "server:locale": "node --experimental-strip-types server/main.ts --locale",
     "lab:anatomia": "node --experimental-strip-types --test lab/transport.test.ts && node --experimental-strip-types lab/permute.ts && node --experimental-strip-types lab/report.ts && node --experimental-strip-types lab/knockout.ts"

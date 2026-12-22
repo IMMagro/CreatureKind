@@ -9,6 +9,7 @@ import type { Snapshot } from '../protocol.ts'
 import { netArt } from './icons.ts'
 import type { Captive } from '../player.ts'
 import { weatherArt } from './clouds.ts'
+import { bands } from './bands.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 import { adaptationArt } from './adaptations.ts'
@@ -42,6 +43,13 @@ function waveTexture() {
   return canvas
 }
 
+// Leggere innerWidth interroga il documento: con migliaia di proiezioni per fotogramma costa più del conto.
+const page = { w: innerWidth, h: innerHeight }
+window.addEventListener('resize', () => {
+  page.w = innerWidth
+  page.h = innerHeight
+})
+
 export class Camera {
   x = W / 2
   y = H / 2
@@ -65,8 +73,8 @@ export class Camera {
   }
   screen(p: Point) {
     return {
-      x: innerWidth / 2 + delta(p.x - this.x, W) * this.scale,
-      y: innerHeight / 2 + delta(p.y - this.y, H) * this.scale,
+      x: page.w / 2 + delta(p.x - this.x, W) * this.scale,
+      y: page.h / 2 + delta(p.y - this.y, H) * this.scale,
     }
   }
   zoom(direction: number, x = innerWidth / 2, y = innerHeight / 2) {
@@ -114,6 +122,8 @@ export class Scene {
   cam = new Camera()
   hover = 0
   textures: Record<string, Texture> = { pixel: Texture.WHITE }
+  // Nubi e ombre a fasce, senza i margini vuoti (solo WebGL).
+  private sliced = new Map<string, Texture[]>()
   private pool: Sprite[] = []
   private used = 0
   private gels = new Map<HTMLCanvasElement, Texture>()
@@ -209,6 +219,7 @@ export class Scene {
       const tex = Texture.from(canvas)
       tex.source.scaleMode = 'nearest'
       this.textures[key] = tex
+      if (!software && /^(cloud|shade)/.test(key)) this.sliced.set(key, bands(canvas, tex.source))
     }
     // Con WebGL uno shader anima l'acqua sopra lo stesso disegno; altrimenti restano gli sprite.
     if (!software) this.surface = Water.create(this.app, map, this.textures.terrain, this.textures.terrainFar)
@@ -311,6 +322,33 @@ export class Scene {
   }
   // Il pool evita migliaia di allocazioni per fotogramma alla scala panoramica.
   private draw: Draw = (key, x, y, scale, color = 0xffffff, alpha = 1, rotation = 0, surface) => {
+    const slices = surface || !this.sliced.size ? undefined : this.sliced.get(key)
+    if (slices) for (const slice of slices) this.put(slice, x, y, scale, color, alpha, rotation)
+    else if (surface) this.put(this.gel(surface), x, y, scale, color, alpha, rotation)
+    else {
+      const texture = this.textures[key]
+      this.put(texture, x, y, key === 'pixel' ? scale / texture.width : scale, color, alpha, rotation)
+    }
+  }
+  private gel(surface: HTMLCanvasElement) {
+    let texture = this.gels.get(surface)
+    if (!texture) {
+      texture = Texture.from(surface, true)
+      texture.source.scaleMode = 'nearest'
+      this.gels.set(surface, texture)
+    }
+    this.visibleGels.add(surface)
+    return texture
+  }
+  private put(
+    texture: Texture,
+    x: number,
+    y: number,
+    scale: number,
+    color: number,
+    alpha: number,
+    rotation: number,
+  ) {
     if (this.used === this.pool.length) {
       const s = this.app.stage.addChild(new Sprite())
       s.anchor.set(0.5)
@@ -319,21 +357,12 @@ export class Scene {
     const s = this.pool[this.used++]
     s.visible = true
     s.rotation = rotation
-    if (surface) {
-      let texture = this.gels.get(surface)
-      if (!texture) {
-        texture = Texture.from(surface, true)
-        texture.source.scaleMode = 'nearest'
-        this.gels.set(surface, texture)
-      }
-      this.visibleGels.add(surface)
-      s.texture = texture
-    } else s.texture = this.textures[key]
+    s.texture = texture
     s.x = Math.round(x)
     s.y = Math.round(y)
     s.tint = color
     s.alpha = alpha
-    s.scale.set(key === 'pixel' ? scale / s.texture.width : scale)
+    s.scale.set(scale)
   }
   render(now: number, paused: boolean) {
     if (!this.current) return

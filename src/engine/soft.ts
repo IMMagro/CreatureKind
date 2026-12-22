@@ -54,6 +54,21 @@ export function growBody(
 }
 
 const limit = (v: number, n: number) => Math.max(-n, Math.min(v, n))
+// Copia di lavoro del corpo in deform: posizione, raggio e massa inversa di ogni cellula.
+let px = new Float64Array(32),
+  py = new Float64Array(32),
+  pr = new Float64Array(32),
+  pm = new Float64Array(32)
+// Porta verso la distanza `d` due cellule distanti `r`, ciascuna in proporzione alla propria massa inversa.
+function push(a: number, b: number, x: number, y: number, r: number, d: number, stiffness: number) {
+  const u = pm[a],
+    v = pm[b]
+  const correction = ((r - d) * stiffness) / (r * (u + v))
+  px[a] += x * correction * u
+  py[a] += y * correction * u
+  px[b] -= x * correction * v
+  py[b] -= y * correction * v
+}
 export function deform(
   cells: Cell[],
   genome: readonly Cell[],
@@ -89,27 +104,40 @@ export function deform(
     c.x += v.vx
     c.y += v.vy
   }
-  // Proiezione dei vincoli pesata per massa. Il nucleo è il riferimento.
-  function project(i: number, j: number, d: number, stiffness: number, onlyPush: boolean) {
-    const a = cells[i],
-      b = cells[j],
-      x = b.x - a.x,
-      y = b.y - a.y
-    const r2 = x * x + y * y
-    if (onlyPush && r2 >= d * d) return
-    const r = Math.sqrt(r2) || 1e-8
-    const u = m.nodes[i].inverseMass,
-      v = m.nodes[j].inverseMass
-    const correction = ((r - d) * stiffness) / (r * (u + v))
-    a.x += x * correction * u
-    a.y += y * correction * u
-    b.x -= x * correction * v
-    b.y -= y * correction * v
+  // Proiezione dei vincoli pesata per massa. Il nucleo è il riferimento. È il conto più ripetuto del motore:
+  // posizioni, raggi e masse inverse stanno in vettori piatti invece che negli oggetti delle cellule.
+  const n = cells.length
+  if (px.length < n) {
+    px = new Float64Array(2 * n)
+    py = new Float64Array(2 * n)
+    pr = new Float64Array(2 * n)
+    pm = new Float64Array(2 * n)
+  }
+  for (let i = 0; i < n; i++) {
+    const c = cells[i]
+    px[i] = c.x
+    py[i] = c.y
+    pr[i] = radius(c)
+    pm[i] = m.nodes[i].inverseMass
   }
   for (let iter = 0; iter < 2; iter++) {
-    for (const bond of m.bonds) project(bond.a, bond.b, bond.length, bond.gain, false)
-    for (let i = 1; i < cells.length; i++)
-      for (let j = 0; j < i; j++) project(j, i, 0.85 * (radius(cells[i]) + radius(cells[j])), 1, true)
+    for (const { a, b, length, gain } of m.bonds) {
+      const x = px[b] - px[a],
+        y = py[b] - py[a]
+      push(a, b, x, y, Math.sqrt(x * x + y * y) || 1e-8, length, gain)
+    }
+    for (let i = 1; i < n; i++)
+      for (let j = 0; j < i; j++) {
+        const x = px[i] - px[j],
+          y = py[i] - py[j]
+        const r2 = x * x + y * y,
+          d = 0.85 * (pr[i] + pr[j])
+        if (r2 < d * d) push(j, i, x, y, Math.sqrt(r2) || 1e-8, d, 1)
+      }
+  }
+  for (let i = 0; i < n; i++) {
+    cells[i].x = px[i]
+    cells[i].y = py[i]
   }
   for (let i = 1; i < cells.length; i++) {
     const a = cells[i],
@@ -149,11 +177,14 @@ export function contactImpulse(
   // Le cellule dell'altro, portate una volta sola nel riferimento di questo corpo.
   const m = other.cells.length
   if (scratch.length < 3 * m) scratch = new Float64Array(6 * m)
+  // Distanza massima dal nucleo dell'altro a cui arriva la sua membrana.
+  let extent = 0
   for (let j = 0; j < m; j++) {
     const b = other.cells[j]
     scratch[3 * j] = c * b.x - s * b.y - u
     scratch[3 * j + 1] = s * b.x + c * b.y - v
-    scratch[3 * j + 2] = radius(b) * other.growth
+    const r = (scratch[3 * j + 2] = radius(b) * other.growth)
+    extent = Math.max(extent, Math.sqrt(b.x * b.x + b.y * b.y) * other.growth + 1.45 * r)
   }
   let px = 0,
     py = 0,
@@ -164,6 +195,9 @@ export function contactImpulse(
     const ax = growth * a.x,
       ay = growth * a.y,
       ra = radius(a) * growth
+    // Troppo lontana da tutto l'altro corpo: inutile provarne le cellule una per una.
+    const far = extent + 1.45 * ra + 1e-6
+    if ((ax + u) * (ax + u) + (ay + v) * (ay + v) > far * far) continue
     for (let j = 0; j < m; j++) {
       const x = ax - scratch[3 * j],
         y = ay - scratch[3 * j + 1]

@@ -416,11 +416,6 @@ export function drawCreature(
 ) {
   const { mood = 'Calma', id = 1, angle = 0 } = c
   const sleeping = mood === 'Dorme'
-  const look = lifeLook(c)
-  // L'arto dipende solo dal corpo e dal gene `aquatic` (come nel motore), mai dal terreno.
-  // Le zampe delle terrestri usano per ora la coda ondulata, in attesa di un disegno proprio.
-  // Dalla forma a riposo, così la deformazione non scambia pinne e zampe.
-  const limbs = limbsOf(c.genome?.slice(0, c.cells.length) ?? c.cells, c.aquatic)
   // Da lontano: sagoma nel verso del corpo, col colore della specie, un pixel chiaro sul muso.
   if (!portrait && z < 1.6) {
     const scale = z < 0.8 ? 1 : 2
@@ -430,6 +425,11 @@ export function drawCreature(
     draw(`moteEdge${size}${way}`, x, y, scale)
     return
   }
+  const look = lifeLook(c)
+  // L'arto dipende solo dal corpo e dal gene `aquatic` (come nel motore), mai dal terreno.
+  // Le zampe delle terrestri usano per ora la coda ondulata, in attesa di un disegno proprio.
+  // Dalla forma a riposo, così la deformazione non scambia pinne e zampe.
+  const limbs = limbsOf(c.genome?.slice(0, c.cells.length) ?? c.cells, c.aquatic)
   const { phase, pulse, unit } = breath(c, look, z, seconds)
   if (!portrait) draw = camouflageDraw(draw, c as Adaptations)
   z *= c.growth ?? 1

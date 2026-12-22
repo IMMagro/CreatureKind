@@ -815,8 +815,8 @@ export class Simulation {
     if (!seeds) return
     const left = all ? [] : seeds.filter((at) => at > this.tick)
     for (let i = left.length; i < seeds.length; i++) this.sow(c)
-    if (left.length) c[state].seeds = left
-    else delete c[state].seeds
+    // Mai `delete` su questi oggetti: V8 li declassa a dizionari e ogni lettura successiva rallenta.
+    c[state].seeds = left.length ? left : undefined
   }
   // Chiunque sfiori un cespuglio può portarne via un seme, anche senza mangiarlo.
   private brush(c: Animal) {
@@ -1177,14 +1177,19 @@ export class Simulation {
     // Settore di partenza di chi viene spostato: la griglia si aggiorna dopo, per non cambiarla mentre la si
     // percorre.
     const moved = new Map<Animal, number>()
+    // Nessun corpo arriva più lontano di così: chi sta oltre si scarta dalla sola distanza.
+    let longest = 0
+    for (const c of this.creatures) longest = Math.max(longest, c[state].motion.reach * c.growth)
     for (const c of this.creatures) {
       const a = c[state]
+      const most = (BODY_SCALE * (a.motion.reach * c.growth + longest)) ** 2
       for (const bucket of this.animalGrid.nearby[sector(c)]) {
         for (const other of bucket) {
           if (other.id <= c.id) continue
-          const b = other[state]
           const x = delta(c.x - other.x, W),
             y = delta(c.y - other.y, H)
+          if (x * x + y * y >= most) continue
+          const b = other[state]
           // Il raggio di ricerca comprende anche cellule lontane dal nucleo.
           const reach = BODY_SCALE * (a.motion.reach * c.growth + b.motion.reach * other.growth)
           if (x * x + y * y >= reach * reach) continue
@@ -1486,6 +1491,7 @@ export class Simulation {
       if (this.laws >= 2) this.survey()
     }
     this.growth += (E.algaePerSecond * (E.minGrowth + light(this.tick) * E.sunBonus)) / HZ
+    if (this.growth < 1) return
     const limit = this.capacity()
     while (this.growth >= 1) {
       this.growth--

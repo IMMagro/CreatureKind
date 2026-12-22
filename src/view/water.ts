@@ -18,6 +18,11 @@ import { fragment, vertex } from './water-shader.ts'
 
 type Camera = { x: number; y: number; z: number; scale: number }
 
+/** Bordo in più, in pixel dello schermo, calcolato attorno alla vista mentre la telecamera si muove. */
+const MARGIN = 96
+/** Dopo quanti fotogrammi fermi si torna a calcolare solo ciò che si vede. */
+const REST = 30
+
 /** Scatti al secondo dell'acqua: pochi, come un'animazione disegnata a mano. */
 const STEPS = 7
 
@@ -38,7 +43,8 @@ const plain = (
 
 /**
  * Terreno e acqua animata in un solo passaggio, a un punto per pixel di terreno: lo sprite `view` lo
- * ingrandisce. Si ricalcola solo a ogni scatto dell'acqua, al variare della luce o se la vista scorre. `render` è falso
+ * ingrandisce. Si ricalcola solo a ogni scatto dell'acqua o al variare della luce; se la vista scorre, il disegno
+ * già fatto si sposta con lei finché il bordo in più (`MARGIN`) copre lo schermo. `render` è falso
  * se serve il ripiego a sprite.
  */
 export class Water {
@@ -54,6 +60,10 @@ export class Water {
   private target = RenderTexture.create({ width: 1, height: 1, scaleMode: 'nearest', dynamic: true })
   private view = new Sprite(this.target)
   private last = ''
+  // Dove stava l'origine del mondo sullo schermo nell'ultimo calcolo e dove fu messo il disegno.
+  private drawn = { left: 0, top: 0, x: 0, y: 0 }
+  private before = { left: 0, top: 0 }
+  private still = REST
 
   static create(app: Application, map: Terrain, near: Texture, far: Texture): Water | undefined {
     try {
@@ -136,23 +146,46 @@ export class Water {
     const far = z < 1
     const dot = far ? Math.max(1, 2 * z) : z
     const exact = !far || z >= 0.5
-    const col = exact ? Math.floor(-left / dot) : 0,
-      row = exact ? Math.floor(-top / dot) : 0
-    const width = Math.ceil(w / dot) + 1,
-      height = Math.ceil(h / dot) + 1
-    this.view.position.set(exact ? left + col * dot : 0, exact ? top + row * dot : 0)
+    const { before, drawn } = this
+    this.still = left === before.left && top === before.top ? this.still + 1 : 0
+    before.left = left
+    before.top = top
     const step = Math.floor(this.clock.advance(seconds, performance.now()) * STEPS)
-    const key = [left, top, z, width, height, step, tint, sun.toFixed(2), this.frost].join()
-    if (key === this.last) return true
+    const key = [z, w, h, step, tint, sun.toFixed(2), this.frost].join()
+    if (key === this.last) {
+      const dx = left - drawn.left,
+        dy = top - drawn.top
+      const x = drawn.x + dx,
+        y = drawn.y + dy
+      const covers = x <= 0 && y <= 0 && x + this.target.width * dot >= w && y + this.target.height * dot >= h
+      // Senza corrispondenza esatta fra punti e terreno vale solo uno spostamento di pixel interi.
+      if (covers && (exact || (Number.isInteger(dx) && Number.isInteger(dy)))) {
+        this.view.position.set(x, y)
+        return true
+      }
+    }
     this.last = key
+    const margin = this.still < REST ? Math.ceil(MARGIN / dot) : 0
+    const col = (exact ? Math.floor(-left / dot) : 0) - margin,
+      row = (exact ? Math.floor(-top / dot) : 0) - margin
+    const width = Math.ceil(w / dot) + 1 + 2 * margin,
+      height = Math.ceil(h / dot) + 1 + 2 * margin
+    drawn.left = left
+    drawn.top = top
+    drawn.x = exact ? left + col * dot : -margin
+    drawn.y = exact ? top + row * dot : -margin
+    this.view.position.set(drawn.x, drawn.y)
     if (this.target.width !== width || this.target.height !== height) this.target.resize(width, height)
     this.view.scale.set(dot)
     const { resources } = this.mesh.shader!
     const source = (far ? this.far : this.near).source
     if (resources.uTerrain !== source) resources.uTerrain = source
     const u = resources.water.uniforms
-    u.uOrigin[0] = exact ? -col : left
-    u.uOrigin[1] = exact ? -row : top
+    const originX = exact ? -col : left + margin,
+      originY = exact ? -row : top + margin
+    // Lo shader vuole coordinate positive: se il bordo passa la cucitura si parte da un mondo più indietro.
+    u.uOrigin[0] = originX > 0 ? originX - tw / dot : originX
+    u.uOrigin[1] = originY > 0 ? originY - th / dot : originY
     u.uSize[0] = width
     u.uSize[1] = height
     u.uZoom = z / dot

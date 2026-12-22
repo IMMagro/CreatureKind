@@ -60,7 +60,8 @@ export function look(
   inputs[39] = 0
   let threat: Visible | undefined,
     nearest = range * range
-  const area = sector(p)
+  const area = sector(p),
+    range2 = range * range
   for (let channel = 0; channel <= 5; channel += 5) {
     for (const bucket of channel
       ? others.nearby[area]
@@ -68,13 +69,12 @@ export function look(
         ? food.flatMap((g) => g.nearby[area])
         : food.nearby[area]) {
       for (const target of bucket) {
-        if (target === p) continue
-        // Le proprie uova non sono cibo.
-        if (!channel && p.species && (target as Visible).species === p.species) continue
         const x = delta(target.x - p.x, W),
           y = delta(target.y - p.y, H)
         const d2 = x * x + y * y
-        if (d2 > range * range) continue
+        if (d2 > range2 || target === p) continue
+        // Le proprie uova non sono cibo.
+        if (!channel && p.species && (target as Visible).species === p.species) continue
         const forward = cos * x + sin * y
         const lateral = cos * y - sin * x
         const bearing = Math.atan2(lateral, forward)

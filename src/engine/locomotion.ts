@@ -199,8 +199,10 @@ function medium(h: Hull, biome: number) {
 
 /** Velocità di regime a piena spinta (comando 1) in un bioma: dove spinta e resistenze si equilibrano. */
 export function terminal(h: Hull, biome: number, command = 1) {
-  const m = medium(h, biome)
-  const force = m.thrust * command - m.coulomb * h.mass
+  return cruise(medium(h, biome), h.mass, command)
+}
+function cruise(m: ReturnType<typeof medium>, mass: number, command: number) {
+  const force = m.thrust * command - m.coulomb * mass
   if (force <= 0) return 0
   if (!m.quad) return force / m.linear
   return (-m.linear + Math.sqrt(m.linear ** 2 + 4 * m.quad * force)) / (2 * m.quad)
@@ -292,7 +294,7 @@ export function locomote(
   // Spinta che servirebbe per la velocità desiderata (resistenza prevista più una correzione).
   let need = 0
   if (m.thrust > 0) {
-    const target = Math.max(0, command) * terminal(h, biome)
+    const target = Math.max(0, command) * cruise(m, h.mass, 1)
     const hold = target > 0 ? m.quad * target * target + m.linear * target + m.coulomb * h.mass : 0
     // Per frenare gli arti puntati sul terreno reagiscono più in fretta che per accelerare.
     const gain = target < forward && m.ground ? E.brakeGain : E.thrustGain
