@@ -11,6 +11,7 @@ import type { Creature } from './engine/simulation.ts'
 import { MAX_VIEW, type Command, type Snapshot, type Speed, type Tool } from './protocol.ts'
 import { createPlayer, left, price, refusal, refusals, rules, wait, type Player } from './player.ts'
 import { terrarium } from './view/terrarium.ts'
+import { market } from './view/market.ts'
 import { clearTree, drawTree, onTree } from './view/tree.ts'
 import { Scene } from './view/scene.ts'
 import { inspect } from './view/inspector.ts'
@@ -238,6 +239,13 @@ function update(s: Snapshot) {
     player = s.player
     netButton()
     terrarium.update(player, s.tick)
+    market.purse(player)
+  }
+  if (s.market) market.update(s.market)
+  if (s.traded) market.answer(s.traded)
+  if (s.unread !== undefined) {
+    write('#shopNews', s.unread)
+    $('#shopNews').hidden = !s.unread
   }
   if (s.caught) {
     netBusy = false
@@ -268,6 +276,7 @@ function update(s: Snapshot) {
     } else if (s.released.reason) toast(s.released.reason)
     else toast('Qui il mondo non ha spazio o energia per accoglierla. Riprova altrove o più tardi.')
   }
+  if (s.tree) market.tree(s.tree)
   if (s.tree && s.tree.root === treeRoot) drawTree(s.tree.root, s.tree.nodes, cam.selected, s.tick)
   if (s.catalog) {
     if (catalog && s.catalog.species.size > catalog.species.size) {
@@ -279,6 +288,7 @@ function update(s: Snapshot) {
     }
     catalog = s.catalog
     codex.update(catalog)
+    market.census(catalog)
   }
   if (s.resume) {
     home.x = cam.x
@@ -448,6 +458,19 @@ terrarium.on(
   },
   (supply) => send({ refill: supply }),
 )
+$('#shop').onclick = () => openMarket()
+function openMarket() {
+  show()
+  market.open(!!remote)
+}
+market.on({
+  deal: (deal) => send({ market: deal }),
+  tree: (id) => send({ tree: id }),
+  species: (species) => {
+    market.close()
+    openBook(species)
+  },
+})
 onTree(
   (id) => {
     treeRoot = id
@@ -510,7 +533,7 @@ window.onkeydown = (e) => {
     if (e.key.toLowerCase() === 'e' && !(e.target instanceof HTMLInputElement)) codex.close()
     return
   }
-  if (terrarium.visible) return
+  if (terrarium.visible || market.visible) return
   if (e.key === 'Escape') {
     selectTool('observe')
     return
@@ -525,6 +548,7 @@ window.onkeydown = (e) => {
   if (key === 'f') follow()
   if (key === 'r') selectTool(tool === 'net' ? 'observe' : 'net')
   if (key === 't') openTank()
+  if (key === 'm') openMarket()
   if (key === 'e') openBook()
   if (key === 'd') $('[data-panel=journal]').click()
   if (key === '?') $('[data-panel=help]').click()

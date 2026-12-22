@@ -4,6 +4,7 @@ import type { Point } from './engine/terrain.ts'
 import type { Captive, Kind, Player, Refusal } from './player.ts'
 import type { Ancestor } from './lineage.ts'
 import type { Supply } from './habitat.ts'
+import type { Board, Deal } from './market.ts'
 import type { Storm, Zone } from './engine/climate.ts'
 /** Il rettangolo più grande che il server accetta come vista di un giocatore, in unità del mondo.
  * Nel mondo condiviso la telecamera non si allontana oltre (vedi Camera.limit in src/view/scene.ts). */
@@ -18,6 +19,8 @@ export type Command =
   | { net: Kind; id: number }
   | { release: number; x: number; y: number }
   | { refill: Supply }
+  // Solo nel mondo condiviso: il mercato tra giocatori.
+  | { market: Deal }
   | { tree: number }
   | { focus: number }
   // Solo nel mondo condiviso, da chi lo ospita: archivia il mondo e ne fa nascere uno nuovo.
@@ -56,6 +59,10 @@ export type Snapshot = {
   }
   released?: { ok: boolean; id: number; species: string; kind: Kind; reason?: string }
   notice?: string
+  // Mercato: annunci e movimenti, esito dell'ultima richiesta, movimenti non ancora letti.
+  market?: Board
+  traded?: { ok: boolean; deal: Deal['do']; reason: string }
+  unread?: number
   // Solo dal mondo condiviso, che invia la parte inquadrata: usciti dalla vista ma ancora
   // vivi, tick dal fotogramma precedente, tutte le creature per la minimappa, uova in totale.
   left?: number[]

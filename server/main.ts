@@ -22,6 +22,8 @@ import { WorldHost, type Move } from './world.ts'
 import { adminFrom, allowed, local, shelve, type Admin } from './renew.ts'
 import { activity, clampView, frame, inside, overview, totals, type Rect } from './view.ts'
 import { Players, type Account } from './players.ts'
+import { Market } from './market.ts'
+import type { Deal } from '../src/market.ts'
 
 const databaseOf = (file: string) => file.replace(/\.bin$/, '') + '.db'
 const renewRefusals = {
@@ -49,6 +51,7 @@ export async function start(
 ) {
   const host = await WorldHost.open(file, seed)
   const players = new Players(database)
+  const market = new Market(players)
   const archive = new Archive(players.db, host.epoch)
   const { sim, chronicle } = host
   chronicle.archive = () => archive.store(chronicle.lineage)
@@ -63,6 +66,9 @@ export async function start(
     view?: Rect
     focus: number
     player?: Account
+    // Ha il mercato aperto: riceve ogni cambiamento.
+    trading?: boolean
+    traded?: number
     // Ciò che questo giocatore ha già ricevuto.
     encoder: Encoder
     species: Encoder
@@ -112,6 +118,8 @@ export async function start(
     if (done.buried) {
       host.perform(done.buried.move)
       host.applied = done.buried.id
+      // Se era in vendita, l'annuncio si chiude.
+      market.sweep(Date.now())
     }
     return done
   }
@@ -122,7 +130,11 @@ export async function start(
     const p = players.state(c.player.id)
     // Le catture di oggi sono già calcolate con il giorno del server.
     const used = rules.daily - left(p, now)
-    send(c, { player: { ...p, used, terrarium: p.terrarium.map(visit) }, now })
+    send(c, {
+      player: { ...p, used, terrarium: p.terrarium.map(visit) },
+      now,
+      unread: market.unread(c.player.id),
+    })
   }
   const catalog = (c: Client) =>
     send(c, { catalog: c.species.encode({ species: [...chronicle.catalog.species.values()] }) })
@@ -165,9 +177,20 @@ export async function start(
       reply(c, 'renew', true)
       return renew!()
     }
-    if (!('study' in m || 'capture' in m || 'captureEgg' in m || 'release' in m || 'refill' in m)) return
+    if (
+      !(
+        'study' in m ||
+        'capture' in m ||
+        'captureEgg' in m ||
+        'release' in m ||
+        'refill' in m ||
+        'market' in m
+      )
+    )
+      return
     if (!c.player) return reply(c, 'login', false, 'Prima entra con il tuo nome da naturalista.')
     if ('study' in m) study(c, c.player, m.study)
+    else if ('market' in m) deal(c, c.player, m.market)
     else if ('refill' in m) supply(c, c.player, m.refill)
     else if ('release' in m) release(c, c.player, m.release, m.x, m.y)
     else if ('capture' in m) capture(c, c.player, 'creature', m.capture)
@@ -227,6 +250,7 @@ export async function start(
       : done.refused && denied[done.refused]
     reply(c, 'refill', !reason, reason || '')
     wallet(c)
+    publish()
   }
 
   function release(c: Client, player: Account, id: number, x: number, y: number) {
@@ -240,6 +264,7 @@ export async function start(
       wallet(c)
       return no('Non è più nel tuo terrario.')
     }
+    if (market.selling(player.id, id)) return no('È in vendita: prima ritira l’annuncio dal mercato.')
     const { kind, species } = guest
     const verb =
       kind === 'egg' ? ' ha rimesso nel mondo un uovo di ' : ' ha liberato nel mondo un esemplare di '
@@ -250,6 +275,46 @@ export async function start(
     settle(() => players.take(player.id, id, host.epoch, sim.tick, move))
     reply(c, 'release', true, '', { id, kind, species })
     wallet(c)
+  }
+
+  const stall = (c: Client) => {
+    // Chi riceve troppo piano aspetta il prossimo cambiamento.
+    if (!c.player || !c.trading || c.socket.bufferedAmount > 1_000_000) return
+    send(c, { market: market.board(c.player.id), now: Date.now(), unread: 0 })
+    market.read(c.player.id)
+  }
+  /** Porta i cambiamenti del mercato a chi lo sta guardando e a chi ne è toccato. */
+  function publish() {
+    if (!market.dirty) return
+    const touched = market.refresh()
+    for (const c of clients) {
+      stall(c)
+      if (c.player && touched.has(c.player.id)) wallet(c)
+    }
+  }
+  function deal(c: Client, player: Account, ask: unknown) {
+    if (!ask || typeof ask !== 'object') return
+    const wish = ask as Deal
+    if (wish.do === 'open' || wish.do === 'close') {
+      c.trading = wish.do === 'open'
+      const now = Date.now()
+      // Aprire a raffica non deve costare: il tabellone parte al massimo due volte al secondo.
+      if (!c.trading || now - (c.traded ?? 0) < 500) return
+      c.traded = now
+      market.sweep(now)
+      return market.dirty ? publish() : stall(c)
+    }
+    const no = (reason: string) => reply(c, 'market', false, reason, { deal: wish.do })
+    if (host.behind()) return no('Il mondo si sta riallineando: riprova tra poco.')
+    // Prima di decidere si aggiornano le serre coinvolte: un ospite potrebbe essere morto nel frattempo.
+    const seller = 'id' in wish ? market.seller(wish.id) : undefined
+    const buyer = 'buyer' in wish && Number.isInteger(wish.buyer) ? wish.buyer : undefined
+    const known = new Set(players.keepers())
+    for (const id of new Set([player.id, seller, buyer])) if (id !== undefined && known.has(id)) tend(id)
+    const reason = market.perform(player.id, wish, Date.now())
+    if (reason) no(reason)
+    else reply(c, 'market', true, '', { deal: wish.do })
+    publish()
   }
 
   // Un errore dopo aver toccato il mondo lo lascerebbe in disaccordo con il terrario: meglio ripartire
@@ -353,6 +418,10 @@ export async function start(
     }, 500),
     everyone(60_000, wallet),
     setInterval(() => {
+      market.sweep(Date.now())
+      publish()
+    }, 10_000),
+    setInterval(() => {
       for (const id of players.keepers()) tend(id)
     }, 600_000),
     setInterval(() => void persist().catch((e) => console.error('Salvataggio non riuscito:', e)), 30_000),
@@ -377,7 +446,16 @@ export async function start(
     players.db.close()
     if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exit(1)
   }
-  return { host, players, archive, http, stop, crash, port: (http.address() as { port: number }).port }
+  return {
+    host,
+    players,
+    market,
+    archive,
+    http,
+    stop,
+    crash,
+    port: (http.address() as { port: number }).port,
+  }
 }
 
 /** Il server che sa anche ricominciare: spegne il mondo, lo archivia e ne fa nascere uno con un altro seme.

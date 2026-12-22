@@ -87,7 +87,7 @@ export class Players {
   }
 
   // Terrario, crediti e registro delle mosse cambiano insieme o non cambiano affatto.
-  private transaction<T>(work: () => T) {
+  transaction<T>(work: () => T) {
     this.db.exec('begin immediate')
     try {
       const result = work()
