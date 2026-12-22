@@ -34,6 +34,7 @@ import {
   mutate,
   place,
   primordial,
+  touching,
   type Cell,
   type Kind,
 } from './body.ts'
@@ -1005,12 +1006,23 @@ export class Simulation {
     c.wounds = visibleWounds(c[state].condition)
     return damage * E.biteShock
   }
+  // I corpi grandi si toccano con i nuclei ancora lontani: la distanza fra i nuclei da sola non basta.
+  private touches(c: Animal, other: Animal) {
+    const x = delta(c.x - other.x, W),
+      y = delta(c.y - other.y, H)
+    const reach = BODY_SCALE * (c[state].motion.reach * c.growth + other[state].motion.reach * other.growth)
+    return x * x + y * y < reach * reach && touching(c, other, x, y)
+  }
   private bite(c: Animal) {
     const s = c[state]
-    for (const bucket of this.animalGrid.nearby[sector(c)])
+    const near = this.animalGrid.nearby[sector(c)]
+    // I 9 settori arrivano almeno a 150 unità; due corpi molto lunghi si toccano anche fino a 197.
+    const long = BODY_SCALE * s.motion.reach * c.growth > 50
+    for (const bucket of long ? [...near, ...this.animalGrid.beyond(c)] : near)
       for (const prey of bucket) {
-        if (prey.species === c.species || prey.health <= 0 || d2(c, prey) > E.biteReach ** 2) continue
+        if (prey.species === c.species || prey.health <= 0) continue
         if (c.power <= prey.power || prey.energy <= E.biteCost) continue
+        if (d2(c, prey) > E.biteReach ** 2 && !this.touches(c, prey)) continue
         if (this.disgusted(c, prey.color)) continue
         const damage =
           ((E.biteDamage * c.vigor * c.fitness * (1 + E.frailty * (1 - prey.vigor))) /
