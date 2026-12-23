@@ -1,0 +1,33 @@
+--- a/src/engine/simulation.ts	2026-12-22 19:37:44.806246755 +0000
++++ b/src/engine/simulation.ts	2026-12-22 23:59:52.341963876 +0000
+@@ -1230,6 +1230,21 @@
+     const own = this.reach(c, E.flightSpeed)
+     return own > 0 && own >= this.reach(other, 1) * E.escapeMargin
+   }
++  // PROVA: un organo a riposo consuma il 30%; il resto lo consuma mentre lavora (digerire, vedere, pensare, muoversi,
++  // mordere). Corazza e riserve non lavorano: costano sempre uguale. Segnali e accoppiamenti si pagano già quando avvengono.
++  private running(c: Animal, command: number) {
++    const s = c[state], n = s.counts, k = E.cellCost, rest = 0.3
++    const w = (on: number) => rest + (1 - rest) * on
++    const awake = s.sleeping ? 0 : 1, fed = this.tick < s.digestUntil ? 1 : 0
++    return (
++      (E.basalCost + k.core + (n.armor ?? 0) * k.armor + (n.reserve ?? 0) * k.reserve +
++        ((n.gut ?? 0) * k.gut + (n.meat ?? 0) * k.meat) * w(fed) +
++        ((n.eye ?? 0) * k.eye + (n.brain ?? 0) * k.brain) * w(awake) +
++        (n.motor ?? 0) * k.motor * w(Math.min(1, command)) +
++        (n.mouth ?? 0) * k.mouth * w(c.biting ? 1 : 0) +
++        ((n.signal ?? 0) * k.signal + (n.repro ?? 0) * k.repro) * rest) * (c.cells.length / 6) ** -0.25
++    )
++  }
+   private assess(c: Animal) {
+     const { mouth = 0, armor = 0 } = c[state].counts
+     c.armed = mouth > 0
+@@ -1563,7 +1578,7 @@
+       ailing +
+       mended +
+       ((E.coldCost * chill) / insulation +
+-        s.cost +
++        this.running(c, command) +
+         s.upkeep +
+         (E.movementCost * moved.work * HZ) / E.workUnit) /
+         HZ
