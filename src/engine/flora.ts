@@ -143,6 +143,11 @@ export function fecundity(g: Gene) {
 export function matureSeconds(g: Gene) {
   return E.bushSeconds / g.grow
 }
+/** Quota del corpo di una pianta che un solo stomaco non digerisce (leggi 12): i germogli sono teneri, i fusti delle
+ * grandi diventano legnosi man mano che maturano. `age` in secondi. */
+export function fiber(g: Gene, age: number) {
+  return F().fiber * g.size * Math.min(1, age / matureSeconds(g))
+}
 /** Vita media in secondi: più lunga per le grandi, più corta per chi cresce in fretta. */
 export function lifeSeconds(g: Gene) {
   const [base, gain] = F().lifeSize
