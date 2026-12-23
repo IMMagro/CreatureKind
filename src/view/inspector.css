@@ -84,10 +84,12 @@
 #inspect #states {
   margin: 2px 0 8px;
 }
+#states [data-kind='sick1'],
 #states [data-kind='poison1'] {
   background: #3f4a2a;
   color: #dcec9c;
 }
+#states [data-kind='sick2'],
 #states [data-kind='poison2'] {
   background: #5a2f72;
   color: #e4f59a;

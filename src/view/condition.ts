@@ -7,7 +7,7 @@ import type { Creature } from '../engine/simulation.ts'
  * a togliere forza o salute.
  */
 export type Sufferer = Partial<
-  Pick<Creature, 'energy' | 'hydration' | 'health' | 'toxicity' | 'wounds' | 'choking' | 'fitness'>
+  Pick<Creature, 'energy' | 'hydration' | 'health' | 'toxicity' | 'wounds' | 'choking' | 'illness' | 'fitness'>
 > & { cells?: Creature['cells'] }
 
 const { hungerWeak, thirstWeak, toxinVisible } = E
@@ -181,6 +181,11 @@ export class Signs {
       add('poison2', 'Avvelenata: grave', 'Troppo veleno nel sangue: perde salute più in fretta di quanta ne recuperi. Se resiste, il corpo lo smaltisce a poco a poco, spendendo energia')
     else if (this.poison)
       add('poison1', 'Avvelenata: lieve', 'Ha mangiato qualcosa di velenoso: è più debole e ha poco appetito. Il corpo smaltisce il veleno a poco a poco, spendendo energia')
+    const sick = c.illness ?? 0
+    if (sick >= 0.5)
+      add('sick2', 'Malata: grave', 'È piena di parassiti: perde salute ed energia, e può contagiare chi tocca. Se ha cibo le sue difese possono vincere, e poi ricordano il parassita')
+    else if (sick)
+      add('sick1', 'Malata: lieve', 'Ha un parassita: passa a chi la tocca e a chi sta sui suoi escrementi, soprattutto se le somiglia')
     const wounds = c.wounds ?? []
     if (wounds.some((w) => w.open > 0))
       add('bleeding', 'Ferita: sanguina', 'Perde salute e acqua finché il sangue non coagula. Chi è disidratato coagula più piano')

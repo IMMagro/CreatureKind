@@ -48,6 +48,7 @@ function recovered(guest: Captive) {
   delete creature.wounds
   delete creature.toxicity
   delete creature.choking
+  delete creature.illness
   creature.fitness = 1
   if (internal?.condition) internal.condition = healthy()
 }

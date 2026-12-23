@@ -257,6 +257,15 @@ export const ecology = {
   // energia delle piante d'acqua in piena luce, `bacteria` respiro di chi degrada il disciolto, `body` respiro di un
   // corpo di riferimento, `diffusion` fra caselle.
   oxygen: { enough: 0.25, air: 0.02, deep: 0.5, ice: 0.1, plants: 0.00008, bacteria: 0.002, body: 0.004, diffusion: 0.1 },
+  // Parassiti (leggi 11, parasites.ts). `width`: quanto ceppo e difese possono differire. Al secondo: `grow`, `clear` e
+  // `learn` crescita del parassita, forza e rapidità della risposta; `harm` salute persa a corpo pieno; `contact` e
+  // `dung` probabilità di contagio da chi è a contatto e da un escremento infetto; `wild` comparsa di un ceppo nuovo in
+  // una creatura qualsiasi. `drain`: consumo in più a corpo pieno. `memory`: quanti ceppi le difese ricordano.
+  parasite: {
+    width: 0.15, guardSigma: 0.03, strainSigma: 0.05, dose: 0.05, gone: 0.02, memory: 3,
+    grow: 0.08, clear: 0.16, learn: 0.012, harm: 0.7, weakness: 0.8, drain: 0.4,
+    contact: 0.06, dung: 0.06, wild: 0.00001,
+  },
   basalCost: 0.24,
   cellCost: {
     core: 0.05,
