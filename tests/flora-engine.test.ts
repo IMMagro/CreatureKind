@@ -69,6 +69,8 @@ function herbivore(sim: Simulation) {
   s.guts = 1
   s.counts.gut = 1
   s.counts.brain = 1
+  // Dalle leggi 5 si mangia da dove sta lo stomaco: la cellula deve esserci davvero.
+  c.cells[1] = { ...c.cells[1], type: 'gut' }
   c.energy = 30
   c.health = 100
   return c
@@ -247,7 +249,7 @@ test('una stirpe si divide quando i tratti si allontanano, e le stirpi vive rest
 
 test('nel mondo la flora evolve: nascono stirpi, restano meno di 200 e la tabella le descrive', () => {
   const sim = new Simulation(map, 'primordial')
-  assert.equal(sim.laws, 4)
+  assert.equal(sim.laws, 5)
   assert.equal(sim.floraRows.length, forms.length)
   const revision = sim.floraRevision
   // Una stirpe nuova chiede molte generazioni di piante: si aspetta la prima, entro 30 minuti.

@@ -288,6 +288,30 @@ header > * {
   gap: 10px;
   align-items: end;
 }
+/* Righello della scala, accanto alla minimappa. */
+#ruler {
+  position: absolute;
+  right: calc(100% + 12px);
+  bottom: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow:
+    0 0 3px #10202c,
+    0 1px 2px #10202c;
+}
+#ruler i {
+  box-sizing: border-box;
+  height: 8px;
+  border: 2px solid #fff;
+  border-top: 0;
+  filter: drop-shadow(0 0 1px #10202c) drop-shadow(0 1px 1px #10202c);
+}
 .atlas {
   padding: 5px;
 }
@@ -637,6 +661,10 @@ output {
     flex-direction: column;
     align-items: end;
     gap: 5px;
+  }
+  #ruler {
+    right: 4px;
+    bottom: calc(100% + 8px);
   }
 }
 @media (max-width: 680px) {

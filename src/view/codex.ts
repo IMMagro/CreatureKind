@@ -3,6 +3,7 @@ import { DAY, HZ } from '../engine/config.ts'
 import { createCatalog, type Entry, type Catalog } from '../catalog.ts'
 import { drawPortrait } from './cells.ts'
 import { icon } from './icons.ts'
+import { bodyLength, millimetres } from './ruler.ts'
 
 const dialog = document.createElement('dialog')
 dialog.className = 'panel codex'
@@ -163,7 +164,7 @@ function detail(e: Entry) {
   el('status').style.color = e.discoverer ? hex(e.color) : 'var(--muted)'
   drawPortrait(el<HTMLCanvasElement>('photo'), e, 0, !e.discoverer)
   el('info').textContent = e.discoverer
-    ? diet(e) + ' · ' + e.cells.length + ' cellule adulte'
+    ? diet(e) + ' · ' + e.cells.length + ' cellule · ' + millimetres(bodyLength(e.cells)) + ' da adulta'
     : e.population
       ? 'Seleziona un individuo nel mondo e premi Cataloga.'
       : 'La specie si è estinta prima dello studio.'

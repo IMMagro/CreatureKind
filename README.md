@@ -65,15 +65,25 @@ Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidi
 
 ## Leggi del mondo
 
-Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 3. Dalle leggi 2 in poi:
+Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 5. Dalle leggi 2 in poi:
 
 - **Veleno** (`toxin`, da 0 a 1): compare e cambia per mutazione e costa energia. Chi mangia carne, uova o carcasse velenose si ammala nei secondi dopo. Chi ha cellule cerebrali collega il male al colore della preda e la evita finché la fame non vince: ogni cellula cerebrale ricorda una preda. Il disgusto non passa ai figli.
 - **Tasso di mutazione** (`mutability`): parte da 0,4 (un figlio mutato ogni 2,5), si eredita e muta. Vale in proporzione anche per i pesi del cervello. Copiare con precisione costa energia al figlio.
 - **Escrementi** (dalle leggi 3): il 15% di ogni pasto vegetale e il 5% di ogni pasto di carne non viene digerito, più ciò che gli onnivori non assimilano. Si accumula nell'intestino e, quando supera 1,5 unità di energia per cellula, esce come entità nel mondo, grande quanto l'accumulo. In 105 secondi si decompone: l'energia persa torna disponibile per le piante e il terreno sotto diventa più fertile nella stessa proporzione. Chi muore lascia anche quello che aveva nell'intestino. Per la grafica, `droppings` nel fotogramma contiene `{ id, x, y, initial, energy, born, plant, seeds }`: `initial` è la dimensione, `plant` la quota vegetale da 0 a 1 (il resto è carne), `seeds` i semi contenuti e `1 − energy / initial` lo stato di decomposizione.
+- **Taglia del corpo** (dalle leggi 5): un corpo da 6 cellule medie resta come prima, gli altri cambiano in proporzione alla massa (`bulk`) e alla superficie (`exposure`); i numeri sono in `size` di `config.ts`.
+  - *Morso*: il danno è la somma delle bocche che arrivano alla preda, diviso per la massa di chi lo subisce. Nessuna preda è vietata: un corpo grande si difende perché soffre meno. Anche spine e punture feriscono meno un corpo grande. Più tessuto carnivoro digerisce prima.
+  - *Portata*: si mangia da dove stanno stomaco, carne e bocca, non dal nucleo.
+  - *Sete*: l'acqua passa dalla pelle e si conserva nel corpo, quindi i corpi piccoli o sottili seccano prima. La corazza non perde acqua.
+  - *Durata*: vita, maturità e attesa fra due figli crescono con la radice quarta della massa adulta.
+  - La scorta di energia resta uguale per tutte: proporzionale alla massa premiava i corpi piccoli e svuotava un mondo su otto (`lab/taglia/uso`).
 - **Zone energetiche**: il mondo è diviso in quattro, ognuna con la propria parte di energia per le piante. A separarle è solo la distanza.
 - **Cicli lunghi**: siccità ed epoche calde o fredde con periodi non allineati all'anno. Dipendono solo da seme e tempo e compaiono nel diario.
 
 Il disegno completo e i passi futuri sono in `docs/evoluzione.md`.
+
+## Scala
+
+100 unità del mondo sono un millimetro (`UNITS_PER_MM`): il mondo è una pozza di 64 × 36 mm e le creature misurano da mezzo millimetro in su, come rotiferi e tardigradi. Lo dicono il righello accanto alla minimappa e la misura nella scheda. Due licenze: le cellule sono circa dieci volte più grandi del vero e il tempo è accelerato.
 
 ## Ritmo della vita
 
