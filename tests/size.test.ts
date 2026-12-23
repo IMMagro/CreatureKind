@@ -19,7 +19,15 @@ const inner = (c: object) =>
   (c as Record<symbol, Inner>)[Object.getOwnPropertySymbols(c).find((s) => s.description === 'metabolism')!]
 
 /** Un cacciatore e una preda, con i corpi dati e i nuclei a distanza `gap`, in un mondo con le leggi date. */
-function duel(hunterBody: Cell[], preyBody: Cell[], gap: number, laws = 5, spines = false) {
+function duel(
+  hunterBody: Cell[],
+  preyBody: Cell[],
+  gap: number,
+  laws = 5,
+  spines = false,
+  y = 500,
+  x = 1000,
+) {
   const data = structuredClone(mature)
   data.laws = laws
   const hunter = data.creatures.find(
@@ -33,12 +41,12 @@ function duel(hunterBody: Cell[], preyBody: Cell[], gap: number, laws = 5, spine
     const { motion, genome, cells } = bodies[i]
     const counts: Partial<Record<Cell['type'], number>> = {}
     for (const { type } of cells) counts[type] = (counts[type] ?? 0) + 1
-    Object.assign(c.animal, { y: 500, angle: 0, hydration: 100, aquatic: 0.12, growth: 1, health: 100 })
+    Object.assign(c.animal, { y, angle: 0, hydration: 100, aquatic: 0.12, growth: 1, health: 100 })
     Object.assign(c.animal, { genome, cells, spines: false })
     Object.assign(c.internal, { motion, counts, hull: undefined, bulk: bulk(genome), adult: bulk(genome) })
   })
-  Object.assign(hunter.animal, { id: 3, x: 1000, energy: 40, power: 5 })
-  Object.assign(target.animal, { id: 4, x: 1000 + gap, energy: 60, power: 1, spines })
+  Object.assign(hunter.animal, { id: 3, x, energy: 40, power: 5 })
+  Object.assign(target.animal, { id: 4, x: x + gap, energy: 60, power: 1, spines })
   const brain = hunter.internal.brain
   brain.genome[3 * (brain.genome.length / brain.memory.length) + 28] = biteReflex.drive + 4
   data.creatures = [hunter, target]
@@ -114,6 +122,32 @@ test('morso: decide la bocca e non il nucleo; nessuna preda è vietata', () => {
     ...row(Array<Cell['type']>(9).fill('armor'), 1).map((c) => ({ ...c, x: c.x + 1 })),
   ]
   assert.equal(duel(jaws(1), armored, 45).sim.bites, 1)
+})
+
+test('morso e pasto arrivano fino in punta ai corpi lunghi, anche oltre i settori adiacenti', () => {
+  // A x = 1115 il cacciatore è sul bordo del suo settore (1120): la preda, a 170 unità, è due settori più in là.
+  const long = row(['core', 'gut', ...Array<Cell['type']>(8).fill('reserve')], -1)
+  for (const x of [1000, 1115])
+    assert.equal(duel(jaws(1), long, 170, 5, false, 500, x).sim.bites, 1, String(x))
+  // Una carcassa vicino alla cellula della carne in punta a una catena.
+  const chain = row(['core', ...Array<Cell['type']>(9).fill('reserve'), 'meat'], 1)
+  for (const x of [1000, 1115]) {
+    const { sim, hunter } = duel(chain, prey(4), 1500, 5, false, 500, x)
+    const inside = sim as unknown as {
+      scavenge(c: object, hunt: boolean): void
+      remainsGrid: { add(r: object): void }
+    }
+    const carcass = {
+      x: hunter.x + 165 * Math.cos(hunter.angle),
+      y: hunter.y + 165 * Math.sin(hunter.angle),
+      energy: 20,
+      initial: 20,
+      born: 0,
+    }
+    inside.remainsGrid.add(carcass)
+    inside.scavenge(hunter, false)
+    assert.equal(carcass.energy, 0, String(x))
+  }
 })
 
 test('le punture feriscono meno un corpo grande', () => {

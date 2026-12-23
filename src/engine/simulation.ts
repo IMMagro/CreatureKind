@@ -1425,7 +1425,7 @@ export class Simulation {
       F = E.flora
     const reach: Plant[] = []
     let refused = false
-    for (const bucket of this.foodGrid.nearby[sector(c)])
+    for (const bucket of this.within(this.foodGrid, c, E.biteRadius))
       for (const f of bucket) {
         if (!this.grasps(c, 'gut', f, E.biteRadius)) continue
         // Più ha fame, più è disposta a mangiare ciò che l'ha fatta star male (come disgusted, contato una volta).
@@ -1579,7 +1579,7 @@ export class Simulation {
   }
   // Un uovo è una preda immobile: lo si mangia solo con l'impulso ad attaccare (hunt); le carcasse sempre.
   private scavenge(c: Animal, hunt: boolean) {
-    for (const bucket of hunt ? this.eggGrid.nearby[sector(c)] : [])
+    for (const bucket of hunt ? this.within(this.eggGrid, c, E.meatRange) : [])
       for (const egg of bucket) {
         if (egg.species === c.species || !this.grasps(c, 'meat', egg, E.meatRange)) continue
         if (this.disgusted(c, egg.color)) continue
@@ -1608,7 +1608,7 @@ export class Simulation {
         c[state].digestUntil = this.tick + this.gutting(c)
         return
       }
-    for (const bucket of this.remainsGrid.nearby[sector(c)])
+    for (const bucket of this.within(this.remainsGrid, c, E.meatRange))
       for (const r of bucket) {
         if (!r.energy || !this.grasps(c, 'meat', r, E.meatRange)) continue
         if (r.color !== undefined && this.disgusted(c, r.color)) continue
@@ -1692,6 +1692,13 @@ export class Simulation {
     }
     return false
   }
+  /** Settori in cui cercare ciò che `c` può mangiare: i 9 vicini bastano fino a 150 unità dal nucleo, e solo un organo
+   * in punta a un corpo molto lungo arriva oltre (leggi 5). */
+  private within<T extends Point>(grid: Grid<T>, c: Animal, range: number) {
+    const near = grid.nearby[sector(c)]
+    const far = this.laws >= 5 && range + BODY_SCALE * c[state].motion.reach * c.growth > 150
+    return far ? [...near, ...grid.beyond(c)] : near
+  }
   /** Quante bocche di `c` addentano `prey`. Prima delle leggi 5 una sola conta, con la portata dal nucleo. */
   private jaws(c: Animal, prey: Animal) {
     if (this.laws < 5) return d2(c, prey) <= E.biteReach ** 2 || this.touches(c, prey) ? 1 : 0
@@ -1704,7 +1711,8 @@ export class Simulation {
     const s = c[state]
     const near = this.animalGrid.nearby[sector(c)]
     // I 9 settori arrivano almeno a 150 unità; due corpi molto lunghi si toccano anche fino a 197.
-    const long = BODY_SCALE * s.motion.reach * c.growth > (this.laws < 5 ? 50 : 50 - E.size.lunge)
+    // Dalle leggi 5 anche una preda molto lunga può offrire la punta a una bocca lontana dal suo nucleo.
+    const long = this.laws >= 5 || BODY_SCALE * s.motion.reach * c.growth > 50
     for (const bucket of long ? [...near, ...this.animalGrid.beyond(c)] : near)
       for (const prey of bucket) {
         if (prey.species === c.species || prey.health <= 0) continue

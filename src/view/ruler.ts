@@ -1,4 +1,4 @@
-import { BODY_SCALE, radius, type Cell } from '../engine/body.ts'
+import { BODY_SCALE, cartesian, radius, type Cell } from '../engine/body.ts'
 import { UNITS_PER_MM } from '../engine/config.ts'
 
 const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]
@@ -11,7 +11,9 @@ export function ruler(scale: number, room: number) {
 export const millimetres = (mm: number) => mm.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' mm'
 
 /** Lunghezza di un corpo in millimetri: la distanza massima fra due punti della membrana (1,45 raggi). */
-export function bodyLength(cells: readonly Cell[], growth = 1) {
+export function bodyLength(body: readonly Cell[], growth = 1) {
+  // Le specie dei cataloghi vecchi hanno ancora posizioni esagonali.
+  const cells = cartesian(body)
   let longest = 0
   for (const a of cells)
     for (const b of cells)
