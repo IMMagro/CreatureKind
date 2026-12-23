@@ -249,7 +249,7 @@ test('una stirpe si divide quando i tratti si allontanano, e le stirpi vive rest
 
 test('nel mondo la flora evolve: nascono stirpi, restano meno di 200 e la tabella le descrive', () => {
   const sim = new Simulation(map, 'primordial')
-  assert.equal(sim.laws, 6)
+  assert.equal(sim.laws, 7)
   assert.equal(sim.floraRows.length, forms.length)
   const revision = sim.floraRevision
   // Una stirpe nuova chiede molte generazioni di piante: si aspetta la prima, entro 30 minuti.
@@ -372,4 +372,42 @@ test('i conti veloci della flora danno esattamente i valori di prima', () => {
   assert.ok(!sameRows([r], []))
   // Nessuna pianta vale più della più ricca possibile.
   for (const g of genes) assert.ok(plantEnergy(g) <= maxPlantEnergy())
+})
+
+test('leggi 7: siccità e suolo esausto abbassano il raccolto, nelle leggi 6 no', () => {
+  type Weather = { harvest?: number; growth: number; soil: { fertility: Float32Array }; weather: { zones: { humidity: number }[] } }
+  const grown = (laws: number, worsen: (w: Weather) => void) => {
+    const sim = new Simulation(new Terrain(42), 'primordial', laws)
+    const w = sim as unknown as Weather & { floraSecond(): void }
+    worsen(w)
+    w.floraSecond()
+    const before = w.growth
+    sim.tick = 1
+    // Solo la luce raccolta in un passo, senza ciò che poi ne spendono i semi.
+    const sprout = open(sim)
+    sprout.sprout = () => 0
+    w.growth = 0
+    sim.step()
+    return { light: w.growth, before }
+  }
+  const same = () => {}
+  const dry = (w: Weather) => w.weather.zones.forEach((z) => (z.humidity *= 0.3))
+  const spent = (w: Weather) => w.soil.fertility.forEach((v, i, all) => (all[i] = v * 0.5))
+  assert.ok(grown(7, dry).light < grown(7, same).light * 0.85)
+  assert.ok(grown(7, spent).light < grown(7, same).light * 0.7)
+  assert.equal(grown(6, dry).light, grown(6, same).light)
+  assert.equal(grown(6, spent).light, grown(6, same).light)
+})
+
+test('leggi 7: una pianta brucata ricresce più piano su terreno esausto', () => {
+  const back = (fertile: number) => {
+    const sim = new Simulation(new Terrain(42), 'primordial')
+    const w = sim as unknown as { floraSecond(): void; soil: { fertility: Float32Array }; growth: number }
+    w.soil.fertility.forEach((v, i, all) => (all[i] = v * fertile))
+    for (const f of sim.food) f.grazed = 0.8
+    w.growth = 1e6
+    w.floraSecond()
+    return sim.food.reduce((sum, f) => sum + 0.8 - (f.grazed ?? 0), 0)
+  }
+  assert.ok(back(0.3) < back(1) * 0.6)
 })

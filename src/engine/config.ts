@@ -167,6 +167,9 @@ export const ecology = {
     // settori, dove crescono al meglio, è circa maxAlgae alghe: la vegetazione intera resta quella delle leggi 3, ma
     // ogni luogo ha la sua luce.
     lush: 0.5,
+    // Prosperità media della vegetazione (pesata per energia) con cui tutta la luce diventa raccolto (leggi 7): è
+    // quella di una buona stagione su terreno riposato. Sotto, il raccolto cala in proporzione.
+    thrive: 0.44,
     crowding: 6,
     // Essudati di una pianta in acqua per unità di energia, rispetto a un'alga delle leggi 3 (nutrientExudation).
     // Nelle leggi 3 quasi tutte le alghe stanno in acqua o sulla riva ed essudano tutte; qui essuda solo ciò che sta
