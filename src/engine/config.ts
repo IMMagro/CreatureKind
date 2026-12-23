@@ -42,6 +42,20 @@ export const ecology = {
   // una divisione. Sotto `starving` di energia, senza riserve, il corpo riassorbe una cellula al secondo (l'ultima
   // cresciuta) e ne ricava la quota `reclaim`; non scende sotto la parte `core` delle sue cellule.
   body: { tissue: 1.5, birth: 13, starving: 6, reclaim: 0.8, core: 0.5 },
+  // Leggi 14: indole ereditata (nature.ts). `sigma`: quanto varia un tratto da genitore a figlio; `shared`: parte del
+  // carattere che viene dall'indole, il resto è individuale. Le coppie sono i valori a tratto 0 e a tratto 1 di sete
+  // a cui si beve, stanchezza a cui si dorme, durata della fuga (per fearSeconds) ed energia per accoppiarsi;
+  // `founder` riproduce quasi le soglie fisse di prima. Sotto `parched` e con stanchezza piena non si aspetta più.
+  nature: {
+    sigma: 0.06,
+    shared: 0.5,
+    drink: [40, 99],
+    sleep: [50, 100],
+    fear: [0, 2],
+    mate: [40, 100],
+    founder: { thirst: 0.9, wake: 0.9, fright: 0.5, patience: 0.47 },
+    parched: 20,
+  },
   decaySeconds: 35,
   maxCells: 16,
   maxExtras: 3,
@@ -640,6 +654,12 @@ export const cognition = {
   drinkReward: 0.4,
   foodReward: 1,
   painReward: -1,
+  // Dalle leggi 14 si impara in proporzione a quanto si guadagna o si perde: energia di un pasto, danno e acqua bevuta
+  // che valgono un premio intero, e la salute persa o ripresa fra due pensieri (sotto `noticed` non si avverte).
+  fullMeal: 10,
+  fullHarm: 10,
+  fullDrink: 40,
+  noticed: 0.5,
   socialSteer: 0.09,
   exploration: 0.085,
   tiredNoise: 0.23,
