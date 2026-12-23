@@ -2,7 +2,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe6ee; color: #f6fbff; font: 20px/1.15 'Jersey 10', monospace; }
 #world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 #world:active { cursor: grabbing; }
-.pixel #world { image-rendering: pixelated; }
+#world { image-rendering: pixelated; }
 .panel { position: fixed; background: #16263af0; border: 2px solid #3c5a78; border-radius: 6px; padding: 8px 12px; }
 #title { top: 12px; left: 12px; }
 #title b { font-size: 26px; font-weight: 400; display: block; }

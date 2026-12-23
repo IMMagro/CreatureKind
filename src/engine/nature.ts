@@ -14,10 +14,16 @@ export type Nature = Personality & {
   patience: number
   /** Occhi e attività (leggi 15): 0 tutto per il giorno, 1 tutto per la notte. */
   night: number
+  /** Nuoto (leggi 16): quota a cui torna quando niente la chiama, da 0 (superficie) a 1 (fondo). */
+  depth: number
+  /** Quanto sale o scende verso il cibo che vede, lontano da una minaccia, verso l'aria quando soffoca. */
+  lure: number
+  dread: number
+  gasp: number
 }
 const N = E.nature
 export const traits = ['boldness', 'sociability', 'curiosity', 'aggression'] as const
-const habitNames = ['thirst', 'wake', 'fright', 'patience', 'night'] as const
+const habitNames = ['thirst', 'wake', 'fright', 'patience', 'night', 'depth', 'lure', 'dread', 'gasp'] as const
 const between = ([low, high]: readonly [number, number], v: number) => low + (high - low) * v
 
 /** Le soglie che corrispondono a un'indole. */

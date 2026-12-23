@@ -53,9 +53,16 @@ export const ecology = {
     sleep: [50, 100],
     fear: [0, 2],
     mate: [40, 100],
-    founder: { thirst: 0.9, wake: 0.9, fright: 0.5, patience: 0.47, night: 0.25 },
+    founder: { thirst: 0.9, wake: 0.9, fright: 0.5, patience: 0.47, night: 0.25, depth: 0.5, lure: 0.6, dread: 0.5, gasp: 0.6 },
     parched: 20,
   },
+  // Leggi 16: la quota di chi nuota (0 = pelo dell'acqua, in unità del mondo). `climb`: velocità massima in verticale,
+  // `cost`: parte del costo di movimento di un corpo di riferimento che sale o scende a tutta forza, `sink`: velocità
+  // con cui affonda un corpo di sola corazza (il grasso galleggia), `body`: mezzo spessore di un corpo adulto, `air`:
+  // distanza dalla superficie a cui i polmoni non arrivano più, `fade`: profondità che toglie il 63% della luce,
+  // `settle`: distanza dalla quota preferita che chiede tutta la forza, `plant`: altezza di una pianta d'acqua (minima, e in più per taglia),
+  // `afloat`: taglia sotto cui una pianta d'acqua galleggia.
+  depth: { climb: 22, cost: 0.4, sink: 9, body: 7.5, air: 24, fade: 130, settle: 60, plant: [20, 110], afloat: 0.35 },
   // Leggi 15: quanto lontano si vede con la luce che c'è (sight.ts). `day` e `night`: quota della portata di giorno e
   // di notte, per chi ha occhi da giorno e per chi li ha da notte; `deep`: luce che arriva nell'acqua profonda;
   // `sharp`: parte della portata entro cui si riconosce un animale con uno, due, tre o più occhi; `rest`: quanta

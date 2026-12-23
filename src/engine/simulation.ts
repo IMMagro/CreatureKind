@@ -102,6 +102,8 @@ export type Creature = Point & {
   guard?: Strain
   /** Indole ereditata (leggi 14, nature.ts). */
   nature?: Nature
+  /** Quota del corpo (leggi 16): 0 è il pelo dell'acqua, negativa sotto; a terra è quella del suolo. */
+  z?: number
   illness?: number
   // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
   stage: string
@@ -235,6 +237,8 @@ type State = {
   habits?: ReturnType<typeof habits>
   felt?: number
   sip?: number
+  // Leggi 16: quanto vuole salire (+) o scendere (−), da −1 a 1.
+  climb?: number
 }
 const fixedHabits = {
   drinkBelow: E.drinkBelow as number,
@@ -302,6 +306,7 @@ function uniform(c: Creature, s: State): Animal {
     habits: s.habits,
     felt: s.felt,
     sip: s.sip,
+    climb: s.climb,
   }
   const body: Uniform<Creature> & { [state]: State } = {
     x: c.x,
@@ -335,6 +340,7 @@ function uniform(c: Creature, s: State): Animal {
     lungs: c.lungs,
     guard: c.guard,
     nature: c.nature,
+    z: c.z,
     illness: c.illness,
     stage: c.stage,
     vigor: c.vigor,
@@ -428,6 +434,7 @@ function hostility(biome: number, aquatic: number, free: boolean) {
 // Leggi 10. Chi arriva da un mondo più vecchio ricava branchie e polmoni dal gene acqua/terra.
 const gillsOf = (c: Animal) => c.gills ?? c.aquatic
 const lungsOf = (c: Animal) => c.lungs ?? 1 - c.aquatic
+const lungless = (c: Animal) => 1 - Math.min(1, 2 * lungsOf(c))
 // Leggi 11. I fondatori, e chi arriva da un mondo più vecchio, hanno le difese della propria stirpe: le dà il colore.
 const guardOf = (c: Pick<Creature, 'guard' | 'color'>): Strain =>
   c.guard ?? [(c.color * 0.61803399) % 1, (c.color * 0.75487767) % 1]
@@ -602,7 +609,8 @@ export class Simulation {
    * (parasites.ts). Dalla 12 le piante nascono piccole e crescono con la luce, e quelle grandi e mature sono fibrose. Dalla
    * 13 ogni cellula si paga quando cresce, e chi muore di fame consuma prima il proprio corpo (tissue, dwindle). Dalla
    * 14 il carattere si eredita per metà e le soglie di bere, dormire, scappare e accoppiarsi sono geni (nature.ts). Dalla
-   * 15 la vista dipende dalla luce, e un gene sceglie fra occhi da giorno e da notte (sight.ts). */
+   * 15 la vista dipende dalla luce, e un gene sceglie fra occhi da giorno e da notte (sight.ts). Dalla 16 chi nuota
+   * ha una quota (z): si vede, si mangia, ci si urta e si respira in tre dimensioni (float, steer). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -628,7 +636,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 15) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 16) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -865,8 +873,11 @@ export class Simulation {
     if (this.laws < 14) return
     const random = rng(this.map.seed ^ Math.imul(id, 0x85ebca6b))
     const of = (c: Animal) => c.nature ?? customary(c[state].experience.personality)
-    const founder = () =>
-      customary({ boldness: random(), sociability: random(), curiosity: random(), aggression: random() })
+    const founder = () => ({
+      ...customary({ boldness: random(), sociability: random(), curiosity: random(), aggression: random() }),
+      // Le prime stirpi si dividono l'acqua dalla superficie al fondo.
+      depth: random(),
+    })
     return inheritNature(parent ? of(parent) : founder(), mate && of(mate), random, () => gaussian(random))
   }
   /** Soglie di bere, dormire, scappare e accoppiarsi: fisse fino alle leggi 13, poi ereditate. */
@@ -877,6 +888,34 @@ export class Simulation {
   /** Occhi e attività: da giorno (0) o da notte (1), leggi 15. */
   private nocturnal(c: Animal) {
     return c.nature?.night ?? E.nature.founder.night
+  }
+  /** Un tratto dell'indole, o quello dei fondatori se non ce l'ha ancora. */
+  private trait(c: Animal, k: 'depth' | 'lure' | 'dread' | 'gasp') {
+    return c.nature?.[k] ?? E.nature.founder[k]
+  }
+  /** Quota di una cosa ferma (leggi 16): da `low` a `high`. Le piante minute galleggiano, le altre crescono dal fondo;
+   * uova, carcasse ed escrementi stanno sul fondo. */
+  private span(p: Point & { gene?: Gene }): readonly [number, number] {
+    const floor = this.map.height(p.x, p.y)
+    if (!p.gene || floor >= 0) return [floor, floor]
+    const D = E.depth
+    if (p.gene.size < D.afloat && p.gene.aquatic >= 0.5) return [0, 0]
+    return [floor, Math.min(0, floor + D.plant[0] + D.plant[1] * p.gene.size)]
+  }
+  /** Quanto più in alto di `c` sta una cosa ferma: 0 se le è di fianco. */
+  private rise(c: Animal, p: Point & { gene?: Gene }) {
+    if (this.laws < 16 || c.z === undefined) return 0
+    const [low, high] = this.span(p)
+    return c.z < low ? low - c.z : c.z > high ? high - c.z : 0
+  }
+  /** Vero se i due corpi stanno a quote diverse e non si toccano. */
+  private apart(a: Animal, b: Animal) {
+    return (
+      this.laws >= 16 &&
+      a.z !== undefined &&
+      b.z !== undefined &&
+      Math.abs(a.z - b.z) >= E.depth.body * (a.growth + b.growth)
+    )
   }
   /** Quanto conta un evento per l'apprendimento: tutto fino alle leggi 13, poi in proporzione (`full` = premio intero). */
   private weight(amount: number, full: number) {
@@ -955,6 +994,8 @@ export class Simulation {
       color,
       cells: pose,
       genome: cells,
+      // Chi si divide lascia il figlio alla propria quota; chi esce da un uovo parte da dove preferisce.
+      z: mate ? undefined : parent?.z,
       growth: mate ? E.eggGrowth : parent ? 0.5 : 1,
       father: mate?.id ?? 0,
       health: 100,
@@ -1533,7 +1574,7 @@ export class Simulation {
     for (const d of this.droppings) {
       if (!d.strain) continue
       for (const bucket of this.animalGrid.nearby[sector(d)])
-        for (const c of bucket) if (d2(c, d) <= E.biteRadius ** 2) this.expose(c, d.strain, P.dung)
+        for (const c of bucket) if (d2(c, d) + this.rise(c, d) ** 2 <= E.biteRadius ** 2) this.expose(c, d.strain, P.dung)
     }
   }
   // Una volta al secondo: l'energia persa torna disponibile per le piante e concima il punto; alla fine restano i semi.
@@ -1579,6 +1620,7 @@ export class Simulation {
   private brush(c: Animal) {
     for (const f of this.foodGrid.nearby[sector(c)][4]) {
       if (!this.ripe(f) || d2(c, f) > E.biteRadius ** 2) continue
+      if (Math.abs(this.rise(c, f)) > E.biteRadius + E.depth.body) continue
       if (this.laws < 4) {
         if (this.random() < E.seedCling) this.carry(c, E.seedClingTime)
       } else if (this.random() < E.seedCling * E.flora.animalSeed * f.gene!.spread.animal)
@@ -1833,6 +1875,7 @@ export class Simulation {
   }
   // I corpi grandi si toccano con i nuclei ancora lontani: la distanza fra i nuclei da sola non basta.
   private touches(c: Animal, other: Animal) {
+    if (this.apart(c, other)) return false
     const x = delta(c.x - other.x, W),
       y = delta(c.y - other.y, H)
     const reach = BODY_SCALE * (c[state].motion.reach * c.growth + other[state].motion.reach * other.growth)
@@ -1882,6 +1925,7 @@ export class Simulation {
     if (this.laws < 5) return gap <= range ** 2
     const scale = BODY_SCALE * c.growth
     if (gap > (range + scale * c[state].motion.reach) ** 2) return false
+    if (Math.abs(this.rise(c, p)) > range + E.depth.body * c.growth) return false
     const cos = Math.cos(c.angle),
       sin = Math.sin(c.angle)
     for (const q of c.cells) {
@@ -1902,6 +1946,7 @@ export class Simulation {
   /** Quante bocche di `c` addentano `prey`. Prima delle leggi 5 una sola conta, con la portata dal nucleo. */
   private jaws(c: Animal, prey: Animal) {
     if (this.laws < 5) return d2(c, prey) <= E.biteReach ** 2 || this.touches(c, prey) ? 1 : 0
+    if (this.apart(c, prey)) return 0
     const x = delta(prey.x - c.x, W),
       y = delta(prey.y - c.y, H)
     const far = BODY_SCALE * (c[state].motion.reach * c.growth + prey[state].motion.reach * prey.growth)
@@ -2002,7 +2047,7 @@ export class Simulation {
           other[state].sleeping
         )
           continue
-        if (d2(c, other) > E.matingRange ** 2) continue
+        if (d2(c, other) + ((c.z ?? 0) - (other.z ?? 0)) ** 2 > E.matingRange ** 2) continue
         // Nella propria specie basta essere compatibili. Tra specie diverse
         // solo se i corpi sono molto simili, e anche allora raramente.
         const gap = distance(c.genome, other.genome)
@@ -2088,7 +2133,8 @@ export class Simulation {
    * Quanto manca il respiro (0–1) a `c` nel punto dato. Fino alle leggi 9 conta solo l'acqua profonda per chi ha poche
    * branchie. Dalla 10 sotto la superficie respirano solo le branchie, se l'acqua ha ossigeno abbastanza per il
    * ritmo del corpo: col caldo ne serve di più e ce n'è di meno. All'aria respirano solo i polmoni. In acqua bassa e
-   * libera dal ghiaccio aiutano tutti e due, perché la superficie è a portata.
+   * libera dal ghiaccio aiutano tutti e due, perché la superficie è a portata. Dalle leggi 16 conta la quota: i polmoni
+   * servono solo vicino al pelo dell'acqua, anche dove è profonda.
    */
   private breathless(c: Animal, biome: number, p: Point) {
     if (this.laws < 10) return biome !== 0 ? 0 : choking(c.aquatic, this.laws >= 2)
@@ -2098,7 +2144,13 @@ export class Simulation {
     const level = this.oxygen.level[this.nutrients.index(p.x, p.y)]
     const share = Math.min(1, (level * gills) / (E.oxygen.enough * this.rhythm(p)))
     const submerged = 1 - (1 - (1 - gills) ** E.breathPower) * share
-    return biome === 1 && !this.weather.at(p.x, p.y).ice ? submerged * dry : submerged
+    if (this.weather.at(p.x, p.y).ice) return submerged
+    if (this.laws >= 16 && c.z !== undefined) {
+      const top = Math.max(c.z, this.map.height(p.x, p.y)) + E.depth.body * c.growth
+      const air = Math.min(1, Math.max(0, 1 + top / E.depth.air))
+      return submerged * (1 - (1 - dry) * air)
+    }
+    return biome === 1 ? submerged * dry : submerged
   }
   /** Un secondo di vita dell'ossigeno disciolto (leggi 10). */
   private breathe() {
@@ -2143,6 +2195,49 @@ export class Simulation {
     input[42] = (strength * (1 + lean)) / 2
     input[43] = (strength * (1 - lean)) / 2
   }
+  /** Parte della luce del cielo che arriva dove sta `c`; prima delle leggi 16, se è nell'acqua profonda. */
+  private dim(c: Animal) {
+    if (this.laws >= 16 && c.z !== undefined) return Math.exp(Math.min(0, c.z) / E.depth.fade)
+    return (c[state].biome ?? this.map.at(c.x, c.y)) === 0
+  }
+  /** Leggi 16: quanto vuole salire o scendere. Il cervello decide e l'indole lo spinge: verso il cibo, via dalle
+   * minacce, verso l'aria se soffoca e, quando niente la chiama, verso la quota che preferisce. */
+  private steer(c: Animal, bed: number) {
+    const s = c[state],
+      input = s.brain.senses
+    const home = (bed * this.trait(c, 'depth') - (c.z ?? 0)) / E.depth.settle
+    const called = Math.max(Math.abs(input[45]), Math.abs(input[46]), c.choking ?? 0)
+    // Con la minaccia alla stessa quota si allontana verso dove c'è più spazio.
+    const danger = Math.max(input[28], input[29], input[30], input[31], input[32])
+    const away = Math.abs(input[46]) > 0.05 ? -Math.sign(input[46]) : (c.z ?? 0) > bed / 2 ? -1 : 1
+    const pull =
+      6 * this.trait(c, 'lure') * input[45] +
+      3 * this.trait(c, 'dread') * danger * away +
+      3 * this.trait(c, 'gasp') * (c.choking ?? 0) * (1 - lungless(c)) +
+      Math.max(-1, Math.min(1, home)) * Math.max(0, 1 - 3 * called)
+    s.climb = Math.max(-1, Math.min(1, s.brain.climb + pull))
+  }
+  /** Leggi 16, un passo: sale o scende con i motori, galleggia col grasso e affonda con la corazza, fra il fondo e il
+   * pelo dell'acqua. A terra (e sul ghiaccio) poggia. Restituisce la spesa al secondo, prima di dividerla per HZ. */
+  private float(c: Animal, biome: number, command: number) {
+    const s = c[state],
+      D = E.depth
+    const bed = this.map.height(c.x, c.y)
+    if (biome >= 2) {
+      c.z = Math.max(0, bed)
+      return 0
+    }
+    const half = D.body * c.growth,
+      top = -half,
+      low = Math.min(top, bed + half)
+    c.z ??= low * this.trait(c, 'depth')
+    const { reserve = 0, armor = 0 } = s.counts
+    // Chi sale o scende di proposito usa i motori; senza, o mentre dorme, resta il peso del corpo.
+    const effort = s.hull!.swim > 0 ? (s.climb ?? 0) * Math.min(1, command * 1.5) : 0
+    const speed = effort * D.climb + ((reserve - armor) / c.cells.length) * D.sink
+    c.z = Math.min(top, Math.max(low, c.z + speed / HZ))
+    return E.movementCost * D.cost * s.bulk * effort * effort
+  }
   private think(c: Animal) {
     const s = c[state],
       brain = s.brain
@@ -2159,8 +2254,9 @@ export class Simulation {
     // Dalle leggi 15 di notte e in profondità si vede meno lontano, e una forma si riconosce solo da più vicino.
     const seeing =
       this.laws >= 15
-        ? s.sight * clarity(light(this.tick), this.nocturnal(c), (s.biome ?? this.map.at(c.x, c.y)) === 0)
+        ? s.sight * clarity(light(this.tick), this.nocturnal(c), this.dim(c))
         : s.sight
+    input.fill(0, 44, 47)
     const threat = seeing
       ? (look(
           c,
@@ -2181,6 +2277,13 @@ export class Simulation {
           this.laws >= 4,
           this.laws >= 6 ? (animal) => this.heft(animal as Animal) : undefined,
           this.laws >= 15 ? sharpness(s.eyes.length) : 1,
+          this.laws >= 16
+            ? (target, animal) =>
+                animal
+                  ? ((target as Animal).z ?? c.z ?? 0) - (c.z ?? 0)
+                  : this.rise(c, target as Plant)
+            : undefined,
+          !!s.counts.meat,
         ) as Animal | undefined)
       : undefined
     mind.recall(c, c.angle, input)
@@ -2195,8 +2298,12 @@ export class Simulation {
     input[21] = s.counts.signal ? this.communicate(c) : 0
     this.feel(c, input)
     if (this.laws >= 9) this.smell(c, input)
+    const bed = this.laws >= 16 ? this.map.height(c.x, c.y) : 0
+    // Quanto è in fondo: 0 in superficie, 1 sul fondale.
+    if (bed < 0 && c.z !== undefined) input[44] = Math.min(1, c.z / bed)
     // Dalle leggi 6 il cervello vede il predatore anche quando non può seminarlo: che cosa fare lo decide lui.
     brain.decide(canFlee || this.laws >= 6)
+    if (this.laws >= 16) this.steer(c, bed)
     // La personalità modula le uscite. Lo sterzo perde precisione con la stanchezza.
     const social = (input[8] + input[9] - input[5] - input[6]) * C.socialSteer * personality.sociability
     const noise =
@@ -2279,7 +2386,7 @@ export class Simulation {
           const b = other[state]
           // Il raggio di ricerca comprende anche cellule lontane dal nucleo.
           const reach = BODY_SCALE * (a.motion.reach * c.growth + b.motion.reach * other.growth)
-          if (x * x + y * y >= reach * reach) continue
+          if (x * x + y * y >= reach * reach || this.apart(c, other)) continue
           const hit = contactImpulse(c.cells, a.motion, c.angle, c.growth, other, x, y)
           if (!hit.depth) continue
           // Anche l'altra membrana si deforma, dalla sua parte.
@@ -2499,11 +2606,13 @@ export class Simulation {
     const insulation = 1 + 0.5 * (s.counts.reserve ?? 0) + 0.05 * c.cells.length
     const heat = Math.max(0, zone.temperature - E.heatAbove)
     c.hydration -= (leak * E.heatThirst * heat) / HZ
+    const lifted = this.laws >= 16 ? this.float(c, biome, command) : 0
     const burned =
       ailing +
       mended +
       ((E.coldCost * chill) / insulation +
         (this.running(c, command) + s.upkeep) * rhythm +
+        lifted +
         (E.movementCost * moved.work * HZ) / E.workUnit) /
         HZ
     c.energy -= burned
@@ -3067,6 +3176,8 @@ export class Simulation {
     Simulation.upgrade(copy, internal, this.map.seed)
     copy.x = wrap(x, W)
     copy.y = wrap(y, H)
+    // Riparte dalla quota che preferisce, nel posto nuovo.
+    copy.z = undefined
     // Posata dal retino: parte da ferma.
     internal.vx = internal.vy = internal.omega = 0
     // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce. Una varietà in attesa ha

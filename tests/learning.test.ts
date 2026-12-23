@@ -40,7 +40,7 @@ test('Il rinforzo modifica le sinapsi espresse senza alterare quelle ereditate',
   assert.notDeepEqual(a.outputs, comparison.outputs)
   assert.notDeepEqual(a.outputs, out)
   assert.deepEqual(a.genome, genome)
-  const child = new Brain(1, () => 0.5, a)
+  const child = new Brain(1, () => 0.5, a, undefined, false, 0)
   assert.deepEqual(child.genome, genome)
   assert.ok(child.plastic.every((x) => x === 0))
   assert.equal(child.learned, 0)
@@ -51,7 +51,7 @@ test('Migrazione dei salvataggi con 23 ingressi e nessuna memoria', () => {
     const b = internal.brain
     b.senses = b.senses.slice(0, 23)
     b.genome = Float32Array.from(
-      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 51, i * 51 + 30))),
+      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 55, i * 55 + 30))),
     )
     for (const k of ['plastic', 'learned']) Reflect.deleteProperty(b, k)
     Reflect.deleteProperty(internal, 'experience')
@@ -59,8 +59,8 @@ test('Migrazione dei salvataggi con 23 ingressi e nessuna memoria', () => {
   const old = data.creatures[0].internal.brain.genome.slice()
   const sim = Simulation.restore(map, data)
   const b = sim.exportState().creatures[0].internal.brain
-  assert.equal(b.senses.length, 44)
-  assert.deepEqual(b.genome.slice(51, 81), old.slice(30, 60))
+  assert.equal(b.senses.length, 47)
+  assert.deepEqual(b.genome.slice(55, 85), old.slice(30, 60))
   for (let i = 0; i < 100; i++) sim.step()
   assert.ok(sim.creatures.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)))
 })
@@ -70,15 +70,15 @@ test('Migrazione dei salvataggi con 40 ingressi, senza la pelle', () => {
     const b = internal.brain
     b.senses = b.senses.slice(0, 40)
     b.genome = Float32Array.from(
-      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 51, i * 51 + 47))),
+      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 55, i * 55 + 47))),
     )
   }
   const old = data.creatures[0].internal.brain.genome.slice()
   const sim = Simulation.restore(map, data)
   const b = sim.exportState().creatures[0].internal.brain
-  assert.equal(b.senses.length, 44)
-  assert.deepEqual(b.genome.slice(51, 98), old.slice(47, 94))
-  assert.deepEqual([...b.genome.slice(98, 102)], [0, 0, 0, 0])
+  assert.equal(b.senses.length, 47)
+  assert.deepEqual(b.genome.slice(55, 102), old.slice(47, 94))
+  assert.deepEqual([...b.genome.slice(102, 106)], [0, 0, 0, 0])
   for (let i = 0; i < 100; i++) sim.step()
   assert.ok(sim.creatures.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)))
 })
@@ -88,15 +88,15 @@ test('Migrazione dei salvataggi con 42 ingressi, senza il fiuto', () => {
     const b = internal.brain
     b.senses = b.senses.slice(0, 42)
     b.genome = Float32Array.from(
-      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 51, i * 51 + 49))),
+      [...b.memory].flatMap((_, i) => Array.from(b.genome.slice(i * 55, i * 55 + 49))),
     )
   }
   const old = data.creatures[0].internal.brain.genome.slice()
   const sim = Simulation.restore(map, data)
   const b = sim.exportState().creatures[0].internal.brain
-  assert.equal(b.senses.length, 44)
-  assert.deepEqual(b.genome.slice(51, 100), old.slice(49, 98))
-  assert.deepEqual([...b.genome.slice(100, 102)], [0, 0])
+  assert.equal(b.senses.length, 47)
+  assert.deepEqual(b.genome.slice(55, 104), old.slice(49, 98))
+  assert.deepEqual([...b.genome.slice(104, 106)], [0, 0])
   for (let i = 0; i < 100; i++) sim.step()
   assert.ok(sim.creatures.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)))
 })

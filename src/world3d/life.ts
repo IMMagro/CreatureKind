@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { BODY_SCALE, radius, type Cell } from '../engine/body.ts'
-import { HZ } from '../engine/config.ts'
+import { ecology as E, HZ } from '../engine/config.ts'
 import { forms } from '../engine/flora.ts'
 import type { Creature, Simulation } from '../engine/simulation.ts'
 import { delta, H, W, type Terrain } from '../engine/terrain.ts'
@@ -70,7 +70,7 @@ export class Life {
   private tails: Batch
   private spikes: Batch
   private plants: Batch[]
-  private before = new Map<number, { x: number; y: number; angle: number }>()
+  private before = new Map<number, { x: number; y: number; angle: number; z?: number }>()
   private map: Terrain
 
   constructor(map: Terrain) {
@@ -97,15 +97,14 @@ export class Life {
   /** Da chiamare prima di ogni passo del motore: da qui si interpola. */
   remember(sim: Simulation) {
     this.before.clear()
-    for (const a of sim.creatures) this.before.set(a.id, { x: a.x, y: a.y, angle: a.angle })
+    for (const a of sim.creatures) this.before.set(a.id, { x: a.x, y: a.y, angle: a.angle, z: a.z })
   }
 
-  /** Quota di scena: chi è nell'acqua nuota fra fondo e superficie, chi è a terra poggia sul suolo. */
-  private altitude(a: Creature, x: number, y: number, time: number, size: number) {
-    const floor = this.map.height(x, y) + size * 0.75
-    if (floor > -size) return floor
-    const mid = 0.5 + 0.42 * Math.sin(a.id * 1.7 + time * (0.1 + (a.id % 7) * 0.02))
-    return floor + (-size - floor) * mid
+  /** Chi nuota sta alla quota del motore, chi è a terra poggia sul suolo. */
+  private altitude(a: Creature, before: number | undefined, blend: number, x: number, y: number, size: number) {
+    const floor = this.map.height(x, y) + size * 0.6
+    if (a.z === undefined) return floor
+    return Math.max(floor, (before ?? a.z) + (a.z - (before ?? a.z)) * blend)
   }
 
   draw(sim: Simulation, focus: THREE.Vector3, far: number, blend: number, time: number) {
@@ -124,7 +123,7 @@ export class Life {
       let reach = 0.5
       for (const cell of a.cells) reach = Math.max(reach, Math.hypot(cell.x, cell.y) + radius(cell))
       const size = reach * unit,
-        z = this.altitude(a, x, y, time, unit)
+        z = this.altitude(a, old.z, blend, x, y, unit)
       const at = new THREE.Vector3(focus.x + dx, z, focus.z + dy)
       this.placed.set(a.id, { id: a.id, at, size, creature: a })
       const cos = Math.cos(angle),
@@ -194,17 +193,20 @@ export class Life {
         dy = delta(f.y - focus.z, H)
       if (dx * dx + dy * dy > far * far) continue
       const h = this.map.height(f.x, f.y),
-        n = Math.abs(Math.sin(f.x * 12.9898 + f.y * 78.233) * 43758.5453) % 1
-      const wet = h < -3
-      // Il mondo di questa anteprima ha una pianta sola: qui prende la forma di una di quelle nuove.
-      const kind = wet ? (n < 0.45 ? 3 : 0) : h < 16 ? 0 : n < 0.5 ? 1 : n < 0.75 ? 2 : 0
-      const form = wet ? forms[n < 0.45 ? 0 : 1] : h < 16 ? forms[2] : (forms[3 + Math.floor(n * 97) % 3] ?? forms[2])
-      const age = f.born === undefined ? 1 : Math.min(1, 0.35 + (sim.tick - f.born) / (HZ * 60))
-      p.set(focus.x + dx, kind === 3 ? -1 : h, focus.z + dy)
+        n = Math.abs(Math.sin(f.x * 12.9898 + f.y * 78.233) * 43758.5453) % 1,
+        g = f.gene ?? forms[2].gene
+      const wet = h < 0,
+        floats = wet && g.size < E.depth.afloat && g.aquatic >= 0.5
+      // Forma dai tratti: foglioline a galla, arbusto se grande, rosetta se velenosa o spinosa, se no un ciuffo.
+      const kind = floats ? 3 : wet ? 0 : g.size > 0.45 ? 1 : g.toxin + g.thorns > 0.5 ? 2 : 0
+      const age = f.born === undefined ? 1 : Math.min(1, 0.35 + ((sim.tick - f.born) / HZ) * (g.grow / E.bushSeconds))
+      const whole = f.growing ? 1 : 1 - 0.6 * (f.grazed ?? 0)
+      p.set(focus.x + dx, floats ? -1 : h, focus.z + dy)
       q.setFromAxisAngle(up, n * 6.28)
-      s.setScalar((9 + 9 * ((n * 7) % 1)) * age)
-      if (wet && kind === 0) s.y *= Math.min(3.2, Math.max(0.8, -h / 30))
-      c.set(form.color)
+      s.setScalar((8 + 16 * g.size) * (0.85 + 0.3 * ((n * 7) % 1)) * age * whole)
+      // Le piante d'acqua arrivano dove il motore dice che si possono mangiare.
+      if (wet && !floats) s.y = (Math.min(-h, E.depth.plant[0] + E.depth.plant[1] * g.size) / 1.9) * age * whole
+      c.set(f.color ?? forms[2].color)
       this.plants[kind].add()
     }
     for (const b of this.plants) b.end()

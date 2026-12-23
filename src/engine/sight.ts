@@ -5,9 +5,10 @@ import { ecology as E } from './config.ts'
 const V = E.seeing
 const between = ([low, high]: readonly [number, number], v: number) => low + (high - low) * v
 
-/** Quota della portata degli occhi (0–1) con questa luce; `deep` nell'acqua profonda, dove ne arriva meno. */
-export function clarity(sky: number, night: number, deep: boolean) {
-  const lit = deep ? sky * V.deep : sky
+/** Quota della portata degli occhi (0–1) con questa luce; `deep` nell'acqua profonda, dove ne arriva meno. Dalle
+ * leggi 16 `deep` è la parte di luce che arriva alla quota di chi guarda. */
+export function clarity(sky: number, night: number, deep: boolean | number) {
+  const lit = sky * (typeof deep === 'number' ? deep : deep ? V.deep : 1)
   return lit * between(V.day, night) + (1 - lit) * between(V.night, night)
 }
 /** Parte della portata entro cui si riconosce un animale: sentire la luce basta per cibo e acqua, non per una forma. */

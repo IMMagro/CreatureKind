@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import '@fontsource/jersey-10/latin-400.css'
 import './preview.css'
-import { DAY, HZ, light } from '../engine/config.ts'
+import { DAY, HZ, light, UNITS_PER_MM } from '../engine/config.ts'
 import { Simulation } from '../engine/simulation.ts'
 import { Terrain } from '../engine/terrain.ts'
 import { Ground, sea } from './ground.ts'
@@ -12,14 +12,22 @@ const $ = (id: string) => document.getElementById(id)!
 const FAR = 1500
 
 function start() {
-  const renderer = new THREE.WebGLRenderer({ canvas: $('world') as HTMLCanvasElement, antialias: true })
+  const renderer = new THREE.WebGLRenderer({ canvas: $('world') as HTMLCanvasElement, antialias: false })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
 
   const map = new Terrain(42)
-  const sim = new Simulation(map, 'mature')
+  // Un mondo nuovo con le leggi più recenti, più un gruppo di creature già evolute: così si vedono subito corpi diversi.
+  const sim = new Simulation(map, 'primordial')
+  const guests = new Simulation(map, 'mature')
+  for (const a of [...guests.creatures].filter((_, i) => i % 3 === 0)) {
+    const taken = guests.capture(a.id)
+    if (taken) sim.release(taken, a.x, a.y)
+  }
+  // Un secondo di vita: ognuno prende la sua quota.
+  for (let i = 0; i < HZ; i++) sim.step()
   const scene = new THREE.Scene()
   const fog = new THREE.Fog(0xbfe6ee, 500, FAR)
   scene.fog = fog
@@ -55,13 +63,12 @@ function start() {
   camera.position.set(first.x + 170, 150, first.y + 260)
 
   let paused = false,
-    pixel = false,
     clock = 0,
     seconds = 0,
     planted = -1
   const last = new THREE.Vector3(Infinity)
   const size = () => {
-    renderer.setPixelRatio(pixel ? 0.3 : Math.min(devicePixelRatio, 2))
+    renderer.setPixelRatio(0.3)
     renderer.setSize(innerWidth, innerHeight)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -79,7 +86,7 @@ function start() {
     // Sott'acqua serve profondità: si va dalla creatura più vicina che nuota dove l'acqua è alta.
     const here = controls.target
     const place = [...sim.creatures]
-      .filter((a) => map.height(a.x, a.y) < -95)
+      .filter((a) => (a.z ?? 0) < -28 && map.height(a.x, a.y) < -60)
       .sort((a, b) => Math.hypot(a.x - here.x, a.y - here.z) - Math.hypot(b.x - here.x, b.y - here.z))[0]
     if (!place) return
     pick(place.id)
@@ -92,15 +99,14 @@ function start() {
       const depth = Math.max(...[60, 110].map((d) => map.height(place.x + Math.sin(a) * d, place.y + Math.cos(a) * d)))
       if (depth < deepest) [deepest, turn] = [depth, a]
     }
-    controls.target.set(place.x, -50, place.y)
-    camera.position.set(place.x + Math.sin(turn) * 105, -42, place.y + Math.cos(turn) * 105)
+    const depth = place.z ?? -50
+    controls.target.set(place.x, depth, place.y)
+    camera.position.set(place.x + Math.sin(turn) * 105, Math.min(-14, depth + 8), place.y + Math.cos(turn) * 105)
     goal = undefined
   }
   const show = () => {
     $('follow').setAttribute('aria-pressed', String(following))
     $('pause').setAttribute('aria-pressed', String(paused))
-    $('pixel').setAttribute('aria-pressed', String(pixel))
-    document.body.classList.toggle('pixel', pixel)
   }
   $('follow').onclick = () => {
     following = !following
@@ -108,11 +114,6 @@ function start() {
   }
   $('pause').onclick = () => {
     paused = !paused
-    show()
-  }
-  $('pixel').onclick = () => {
-    pixel = !pixel
-    size()
     show()
   }
   const pick = (id: number) => {
@@ -242,6 +243,8 @@ function start() {
       $('name').textContent = target.creature.species
       $('mood').textContent = target.creature.mood
       $('cells').textContent = `${target.creature.cells.length} cellule, energia ${Math.round(target.creature.energy)}%`
+      const z = target.creature.z ?? 0
+      $('depth').textContent = z < 0 ? `a ${(-z / UNITS_PER_MM).toFixed(1).replace('.', ',')} mm di profondità` : 'a terra'
     } else if (!sim.creatures.some((a) => a.id === selected)) selected = life.placed.keys().next().value ?? 0
     const hour = ((sim.tick / (HZ * DAY)) * 24 + 6) % 24
     $('hour').textContent = `${String(Math.floor(hour)).padStart(2, '0')}:00`

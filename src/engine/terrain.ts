@@ -9,7 +9,9 @@ const RELIEF = 4,
   RROWS = ROWS / RELIEF,
   STEEP = 620,
   // Le colline sono più dolci dei fondali: su un pendio troppo ripido nessuno camminerebbe.
-  GENTLE = 0.42
+  GENTLE = 0.42,
+  // Sotto l'acqua bassa il fondale scende più piano: le conche restano nuotabili da cima a fondo.
+  SHELF = 70
 export type Point = { x: number; y: number }
 
 export function wrap(x: number, size: number) {
@@ -88,7 +90,7 @@ export class Terrain {
       for (let x = 0; x < RCOLS; x++) {
         // Lo stesso rumore che decide i biomi: la riva cade dove l'acqua finisce.
         const h = (field[(y * COLS + x) * RELIEF] - mean + 0.102) * STEEP
-        this.relief[y * RCOLS + x] = h > 0 ? h * GENTLE : h
+        this.relief[y * RCOLS + x] = h > 0 ? h * GENTLE : h < -SHELF ? -SHELF + (h + SHELF) / 2 : h
       }
     for (let y = 0; y < ROWS; y += 3) {
       for (let x = 0; x < COLS; x += 3) {

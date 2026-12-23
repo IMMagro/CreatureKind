@@ -62,7 +62,7 @@ test('leggi 9: il fianco verso l’acqua più ricca sente di più; prima nessuno
   const before = new Simulation(map, 'primordial', 8)
   for (let i = 0; i < HZ; i++) before.step()
   for (const animal of before.creatures)
-    assert.deepEqual([...before.activity(animal.id)!.senses.slice(42)], [0, 0])
+    assert.deepEqual([...before.activity(animal.id)!.senses.slice(42, 44)], [0, 0])
 })
 
 test('leggi 9: i fondatori risalgono verso l’acqua più ricca più di quelli delle leggi 8', () => {

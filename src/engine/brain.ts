@@ -1,6 +1,6 @@
 import { biteReflex, ecology as E, cognition as C } from './config.ts'
 import { sector, type Grid, type Point } from './grid.ts'
-import { delta, H, W, type Terrain } from './terrain.ts'
+import { delta, H, rng, W, type Terrain } from './terrain.ts'
 
 // Cinque settori relativi al corpo: davanti (±18°), di lato (18°–54°) e
 // lontano di lato o dietro (oltre 54°). Ogni occhio vede una mezza
@@ -58,12 +58,18 @@ export function look(
   size?: (animal: Visible) => number,
   // Dalle leggi 15 un animale si riconosce solo entro questa parte della portata.
   sharp = 1,
+  // Dalle leggi 16 la distanza è in tre dimensioni: quanto più in alto (o in basso, se negativo) sta un bersaglio.
+  above?: (target: Visible, animal: boolean) => number,
+  carnivore = false,
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
   inputs.fill(0, 0, 15)
   inputs.fill(0, 23, 33)
   inputs[39] = 0
+  // Cibo e minaccia più evidenti: verso l'alto (+) o verso il basso (−).
+  let lure = 0,
+    dread = 0
   let threat: Visible | undefined,
     nearest = range * range,
     alarm = 0
@@ -80,8 +86,13 @@ export function look(
       for (const target of bucket) {
         const x = delta(target.x - p.x, W),
           y = delta(target.y - p.y, H)
-        const d2 = x * x + y * y
-        if (d2 > (channel ? animal2 : range2) || target === p) continue
+        const flat = x * x + y * y,
+          most = channel ? animal2 : range2
+        if (flat > most || target === p) continue
+        const z = above ? above(target, channel > 0) : 0
+        const d2 = flat + z * z
+        if (d2 > most) continue
+        const tilt = z ? z / Math.sqrt(d2) : 0
         // Le proprie uova non sono cibo.
         if (!channel && p.species && (target as Visible).species === p.species) continue
         const forward = cos * x + sin * y
@@ -104,12 +115,22 @@ export function look(
             const near = 1 - Math.sqrt(d2) / range,
               at = 2 + (lateral < 0 ? -index : index)
             const taste = aversion && animal.color !== undefined ? 1 - aversion(animal.color) : 1
-            inputs[23 + at] = Math.max(inputs[23 + at], taste * Math.min(1, 2 * (1 - share)) * near)
+            const prize = taste * Math.min(1, 2 * (1 - share)) * near
+            inputs[23 + at] = Math.max(inputs[23 + at], prize)
+            // Solo chi mangia carne segue una preda in verticale.
+            if (carnivore && prize > lure) {
+              lure = prize
+              inputs[45] = tilt * near
+            }
             if (!animal.armed) continue
             const danger = Math.min(1, 2 * share) * near
             inputs[28 + at] = Math.max(inputs[28 + at], danger)
             if (danger > alarm) {
               alarm = danger
+              if (above && danger > dread) {
+                dread = danger
+                inputs[46] = tilt * near
+              }
               threat = animal
             }
             continue
@@ -128,7 +149,12 @@ export function look(
           }
         }
         const i = base + 2 + (lateral < 0 ? -index : index)
-        inputs[i] = Math.max(inputs[i], appeal * (1 - Math.sqrt(d2) / range))
+        const near = appeal * (1 - Math.sqrt(d2) / range)
+        inputs[i] = Math.max(inputs[i], near)
+        if (above && !channel && near > lure) {
+          lure = near
+          inputs[45] = tilt * near
+        }
       }
     }
   }
@@ -149,7 +175,8 @@ export function look(
 }
 
 // Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
-// verso le uscite, poi 10 segnali visivi, 7 di memoria, 2 della pelle e 2 del fiuto per compatibilità.
+// verso le uscite, poi 10 segnali visivi, 7 di memoria, 2 della pelle 2 del fiuto e 3 della quota per compatibilità,
+// e per ultima la connessione verso il salire e scendere (leggi 16).
 const actions = ['turn', 'speed', 'eat', 'divide', 'bite', 'signal'] as const
 /** Le uscite che possono aver causato un evento: solo queste imparano da ciò che ne segue (reward). */
 export const causes = {
@@ -158,11 +185,14 @@ export const causes = {
   biting: [0, 1, 2, 4],
 } as const
 const legacyStride = 24 + actions.length
-const SENSES = 44
-const stride = legacyStride + SENSES - 23
-// Righe dei salvataggi precedenti, per numero di sensi: 23 (senza vista né memoria), 40 (senza pelle) e 42 (senza
-// fiuto).
-const strides: Record<number, number> = { 23: legacyStride, 40: legacyStride + 17, 42: legacyStride + 19 }
+const SENSES = 47
+const stride = legacyStride + SENSES - 23 + 1
+const CLIMB = stride - 1
+// Connessioni di prima delle leggi 16.
+const FLAT = stride - 4
+// Righe dei salvataggi precedenti, per numero di sensi: 23 (senza vista né memoria), 40 (senza pelle), 42 (senza
+// fiuto) e 44 (senza quota).
+const strides: Record<number, number> = { 23: legacyStride, 40: legacyStride + 17, 42: legacyStride + 19, 44: legacyStride + 21 }
 export function gaussian(random: () => number) {
   return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
 }
@@ -178,6 +208,8 @@ export class Brain {
   appetite = true
   turn = 0
   speed = 0
+  // Salire (+) o scendere (−), da −1 a 1: assente nei cervelli salvati prima delle leggi 16.
+  climb = 0
   eat = false
   divide = false
   constructor(
@@ -201,17 +233,23 @@ export class Brain {
           g[n * stride + Number(index)] = value
       })
     }
-    for (let j = 0; j < g.length; j++) {
+    const vary = (j: number, random: () => number) => {
       if (parent && j < parent.genome.length) {
         const source = mate && j < mate.genome.length && random() < 0.5 ? mate : parent
         g[j] = source.genome[j] + (random() < mutation ? gaussian(random) * E.weightSigma : 0)
       } else g[j] += gaussian(random) * E.initialSigma
     }
+    for (let j = 0; j < g.length; j++) if (j % stride < FLAT) vary(j, random)
+    // Le connessioni della quota hanno numeri casuali propri, ricavati dai pesi appena nati: così i mondi di prima
+    // delle leggi 16 restano identici.
+    const deep = rng(new Uint32Array(g.buffer, 0, FLAT).reduce((n, v) => Math.imul(n ^ v, 0x01000193), 0x811c9dc5))
+    for (let j = 0; j < g.length; j++) if (j % stride >= FLAT) vary(j, deep)
   }
   static restore(brain: Brain) {
     Object.setPrototypeOf(brain, Brain.prototype)
     brain.plastic ??= new Float32Array(brain.memory.length * actions.length)
     brain.learned ??= 0
+    brain.climb ??= 0
     const old = strides[brain.senses.length]
     if (old) {
       // I sensi nuovi stanno in fondo alla riga: le connessioni vecchie restano dove erano, le nuove valgono 0.
@@ -249,6 +287,7 @@ export class Brain {
     const out = this.outputs,
       g = this.genome
     out.fill(0)
+    let climb = 0
     for (let n = 0; n < this.memory.length; n++) {
       const offset = n * stride
       let sum = g[offset + 23] * this.memory[n]
@@ -259,10 +298,12 @@ export class Brain {
         sum += this.senses[i] * g[offset + i + 7]
       }
       const h = (this.memory[n] = Math.tanh(sum))
+      climb += h * g[offset + CLIMB]
       for (let k = 0; k < out.length; k++)
         out[k] += h * (g[offset + 24 + k] + this.plastic[n * actions.length + k])
     }
     for (let k = 0; k < out.length; k++) out[k] = Math.tanh(out[k])
+    this.climb = Math.tanh(climb)
     this.turn = out[0]
     this.speed = (out[1] + 1) / 2
     this.eat = out[2] > 0
