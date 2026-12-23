@@ -74,7 +74,8 @@ export function habitatYield(aquatic: number) {
   return { swim: E.swimGene[0] + E.swimGene[1] * aquatic, walk: E.walkGene[0] - E.walkGene[1] * aquatic }
 }
 
-export function hull(body: readonly Cell[], aquatic: number): Hull {
+/** Con `flow` (transport.ts) ogni motore spinge, e consuma, per quanto è nutrito. */
+export function hull(body: readonly Cell[], aquatic: number, flow?: readonly number[]): Hull {
   const { cells, mass, cu, cv, inertia } = mechanics(body)
   const fins = finsOf(cells, aquatic)
   const gene = habitatYield(aquatic)
@@ -109,7 +110,7 @@ export function hull(body: readonly Cell[], aquatic: number): Hull {
     drag[2] += m * d * d * d
     if (c.type === 'armor') armor++
     if (c.type !== 'motor') return
-    const force = c.x < 0 ? 1 : E.offAxis
+    const force = (c.x < 0 ? 1 : E.offAxis) * (flow?.[i] ?? 1)
     const fin = fins[i] ?? 0
     const s = force * (E.legSwim + (1 - E.legSwim) * fin) * gene.swim,
       w = force * (1 + (E.finWalk - 1) * fin) * gene.walk

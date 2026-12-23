@@ -65,6 +65,9 @@ export const ecology = {
   // `late`: quanto tardi si perde forza; `scar`: usura lasciata dal ricostruire un corpo intero; `oldest`: usura
   // massima di chi arriva da fuori.
   ageing: { steep: 8, late: 4, scar: 0.05, oldest: 1.5 },
+  // Leggi 17: trasporto interno (transport.ts), in unità del corpo (una cellula è larga circa 1). `free`: distanza da
+  // nucleo e stomaci fino a cui il cibo arriva tutto; `reach`: quanto lontano arriva oltre; `least`: minimo garantito.
+  transport: { free: 1.3, reach: 3, least: 0.2 },
   decaySeconds: 35,
   maxCells: 16,
   maxExtras: 3,
