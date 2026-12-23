@@ -49,6 +49,7 @@ type World = {
   floraLineages: { id: number; color: number; ref: Gene; form: number }[]
   floraCensus(): void
   vacancy: number[]
+  random: () => number
   climate: unknown
 }
 const open = (sim: Simulation) => sim as unknown as World
@@ -198,6 +199,8 @@ test('il frutto premia chi lo mangia e porta via i semi, più delle piante senza
       fruit = 0
     for (let trial = 0; trial < 120; trial++) {
       const sim = new Simulation(map, 'primordial')
+      // Ogni prova ha i suoi numeri casuali, altrimenti si ripete sempre lo stesso caso.
+      open(sim).random = rng(trial + 1)
       const c = herbivore(sim)
       const f = under(sim, c, g)
       const health = c.health
@@ -249,7 +252,7 @@ test('una stirpe si divide quando i tratti si allontanano, e le stirpi vive rest
 
 test('nel mondo la flora evolve: nascono stirpi, restano meno di 200 e la tabella le descrive', () => {
   const sim = new Simulation(map, 'primordial')
-  assert.equal(sim.laws, 8)
+  assert.equal(sim.laws, 9)
   assert.equal(sim.floraRows.length, forms.length)
   const revision = sim.floraRevision
   // Una stirpe nuova chiede molte generazioni di piante: si aspetta la prima, entro 30 minuti.

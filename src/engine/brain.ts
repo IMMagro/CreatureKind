@@ -146,7 +146,7 @@ export function look(
 }
 
 // Una riga per neurone: 22 sensi, bias, autoricorrenza e connessioni
-// verso le uscite, poi 10 segnali visivi, 7 di memoria e 2 della pelle per compatibilità.
+// verso le uscite, poi 10 segnali visivi, 7 di memoria, 2 della pelle e 2 del fiuto per compatibilità.
 const actions = ['turn', 'speed', 'eat', 'divide', 'bite', 'signal'] as const
 /** Le uscite che possono aver causato un evento: solo queste imparano da ciò che ne segue (reward). */
 export const causes = {
@@ -155,10 +155,11 @@ export const causes = {
   biting: [0, 1, 2, 4],
 } as const
 const legacyStride = 24 + actions.length
-const SENSES = 42
+const SENSES = 44
 const stride = legacyStride + SENSES - 23
-// Righe dei salvataggi precedenti, per numero di sensi: 23 (senza vista né memoria) e 40 (senza pelle).
-const strides: Record<number, number> = { 23: legacyStride, 40: legacyStride + 17 }
+// Righe dei salvataggi precedenti, per numero di sensi: 23 (senza vista né memoria), 40 (senza pelle) e 42 (senza
+// fiuto).
+const strides: Record<number, number> = { 23: legacyStride, 40: legacyStride + 17, 42: legacyStride + 19 }
 export function gaussian(random: () => number) {
   return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
 }

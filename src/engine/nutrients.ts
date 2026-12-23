@@ -56,6 +56,26 @@ export class Nutrients {
   at(x: number, y: number) {
     return this.amount[this.index(x, y)]
   }
+  /** Concentrazione nel punto esatto, interpolata fra i centri delle caselle bagnate vicine: senza salti da una casella
+   * all'altra. undefined se intorno non c'è acqua. */
+  sample(x: number, y: number) {
+    const u = x / NUTRIENT - 0.5,
+      v = y / NUTRIENT - 0.5
+    const i = Math.floor(u),
+      j = Math.floor(v)
+    let sum = 0,
+      weight = 0
+    for (let k = 0; k < 4; k++) {
+      const right = k & 1,
+        down = k >> 1
+      const cell = wrap(j + down, NUTRIENT_ROWS) * NUTRIENT_COLS + wrap(i + right, NUTRIENT_COLS)
+      if (!this.wet[cell]) continue
+      const share = (right ? u - i : 1 - u + i) * (down ? v - j : 1 - v + j)
+      sum += share * this.amount[cell]
+      weight += share
+    }
+    return weight > 0 ? sum / weight : undefined
+  }
   /** Versa `amount` nell'acqua in (x, y) e restituisce quanto si è disciolto: 0 sulla terra asciutta. */
   add(x: number, y: number, amount: number) {
     const i = this.index(x, y)

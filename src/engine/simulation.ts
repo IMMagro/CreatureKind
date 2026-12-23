@@ -552,7 +552,8 @@ export class Simulation {
    * flora è ereditaria (src/engine/flora.ts): ogni pianta ha tratti continui, stirpi e colori, e le piante d'acqua
    * dipendono dalla luce della profondità e dal disciolto. Dalla 5 morso, portata, sete e durata seguono la taglia.
    * Dalla 6 prede e minacce si riconoscono dalla taglia, e il cervello vede anche chi non può seminare. Dalla 7 il
-   * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). Dalla 8 la temperatura regola il ritmo dei corpi e della decomposizione (rhythm). */
+   * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). Dalla 8 la temperatura regola il ritmo dei corpi e della decomposizione (rhythm). Dalla 9 la pelle
+   * sente anche il cibo sciolto nell'acqua (smell). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -578,7 +579,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 8) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 9) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -1920,6 +1921,27 @@ export class Simulation {
       input[40 + k] = hostility(biome, c.aquatic, free)
     }
   }
+  /**
+   * Fiuto (leggi 9): gli stessi due punti della pelle sentono quanto cibo è sciolto nell'acqua che toccano. Ingressi 42
+   * (fianco verso +v) e 43. Un fianco all'asciutto non sente niente e non dice quindi da che parte girare. Come la
+   * pelle è solo un'informazione, e non richiede organi: chi assorbe dalla superficie sente già ciò che assorbe.
+   */
+  private smell(c: Animal, input: Float32Array) {
+    const at = (offset: number) => {
+      const x = wrap(c.x + Math.cos(c.angle + offset) * E.skinReach, W),
+        y = wrap(c.y + Math.sin(c.angle + offset) * E.skinReach, H)
+      return this.map.at(x, y) <= 1 ? this.nutrients.sample(x, y) : undefined
+    }
+    let left = at(E.skinAngle),
+      right = at(-E.skinAngle)
+    left ??= right ?? 0
+    right ??= left
+    const mean = (left + right) / 2
+    const strength = mean / (mean + E.smell.half)
+    const lean = mean ? Math.max(-1, Math.min(1, (E.smell.gain * (left - mean)) / mean)) : 0
+    input[42] = (strength * (1 + lean)) / 2
+    input[43] = (strength * (1 - lean)) / 2
+  }
   private think(c: Animal) {
     const s = c[state],
       brain = s.brain
@@ -1958,6 +1980,7 @@ export class Simulation {
     input[20] = c.pain / 100
     input[21] = s.counts.signal ? this.communicate(c) : 0
     this.feel(c, input)
+    if (this.laws >= 9) this.smell(c, input)
     // Dalle leggi 6 il cervello vede il predatore anche quando non può seminarlo: che cosa fare lo decide lui.
     brain.decide(canFlee || this.laws >= 6)
     // La personalità modula le uscite. Lo sterzo perde precisione con la stanchezza.

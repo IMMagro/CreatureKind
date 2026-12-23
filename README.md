@@ -65,7 +65,7 @@ Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidi
 
 ## Leggi del mondo
 
-Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 8. Dalle leggi 2 in poi:
+Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 9. Dalle leggi 2 in poi:
 
 - **Veleno** (`toxin`, da 0 a 1): compare e cambia per mutazione e costa energia. Chi mangia carne, uova o carcasse velenose si ammala nei secondi dopo. Chi ha cellule cerebrali collega il male al colore della preda e la evita finché la fame non vince: ogni cellula cerebrale ricorda una preda. Il disgusto non passa ai figli.
 - **Tasso di mutazione** (`mutability`): parte da 0,4 (un figlio mutato ogni 2,5), si eredita e muta. Vale in proporzione anche per i pesi del cervello. Copiare con precisione costa energia al figlio.
@@ -79,6 +79,7 @@ Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salv
 - **Preda e minaccia** (dalle leggi 6): il cervello vede ogni altra specie come preda e, se ha una bocca, anche come minaccia, in proporzione alla taglia. Prima una regola sulla forza sceglieva una delle due e nascondeva il predatore da cui non si può fuggire. Prove in `lab/leggi6`.
 - **Raccolto legato a suolo e clima** (dalle leggi 7): la luce diventa piante solo per la parte che il luogo permette. Il motore misura ogni secondo quanto prospera in media la vegetazione dove si trova, e sotto il valore di una buona stagione (`flora.thrive`) la crescita totale cala in proporzione. Una pianta brucata ricresce più piano su terreno povero o secco.
 - **Temperatura e ritmo** (dalle leggi 8): nessuna creatura scalda il proprio corpo. Metabolismo, digestione, assorbimento, crescita, guarigione e decomposizione raddoppiano ogni 10 °C (`rhythm` in `config.ts`), e col freddo anche i muscoli spingono meno. L'invecchiamento non cambia. Resti ed escrementi tengono il ritmo (`rot`) del punto e del momento in cui cadono.
+- **Fiuto** (dalle leggi 9): i due fianchi sentono quanto cibo è sciolto nell'acqua che toccano (`smell`), in proporzione alla differenza relativa come fanno i batteri. I fondatori nascono girandosi piano verso il lato più ricco; la selezione può rafforzare o perdere questo istinto.
 - **Zone energetiche**: il mondo è diviso in quattro, ognuna con la propria parte di energia per le piante. A separarle è solo la distanza.
 - **Cicli lunghi**: siccità ed epoche calde o fredde con periodi non allineati all'anno. Dipendono solo da seme e tempo e compaiono nel diario.
 

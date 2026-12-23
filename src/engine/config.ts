@@ -359,6 +359,9 @@ export const ecology = {
   // Pelle (simulation.ts feel): dove i due fianchi del muso toccano il mezzo, in unità del mondo e radianti.
   skinReach: 20,
   skinAngle: 0.8,
+  // Fiuto (leggi 9): i due fianchi sentono il cibo sciolto con la forza n / (n + half), divisa fra loro secondo la
+  // differenza relativa × gain. Come nei batteri conta il rapporto fra i due lati, non la differenza assoluta.
+  smell: { half: 0.5, gain: 4 },
   vision: 120,
   visionBonus: 10,
   maxVision: 149,
@@ -488,12 +491,14 @@ export const ecology = {
   // insieme e non fa girare, così qualcuno passa ancora da un'acqua all'altra (con pesi asimmetrici, su 6 semi,
   // il seme 42 restava chiuso nelle sue acque impoverite e quasi si estingueva). Sono pesi ereditari: la selezione
   // li rafforza, li cambia o li perde.
+  // 49 e 50 sono il fiuto (ingressi 42 e 43): i fondatori nascono girandosi piano verso il fianco dove c'è più cibo
+  // sciolto. Prima delle leggi 9 questi ingressi valgono sempre 0.
   // Nessuna soglia di fame scritta a mano decide il morso: lo decide l'uscita «morso» del cervello (vedi
   // biteReflex). Lo stesso impulso decide se mangiare un uovo, preda immobile.
   pursuit: { 30: -1.6, 31: -1, 33: 1, 34: 1.6, 24: 0.96, 25: 0.18 },
   evade: { 35: 1, 36: 1.3, 37: 0.9, 38: -1.3, 39: -1, 24: 0.46, 25: 0.18 },
   founderNetwork: [
-    { 0: -1.6, 1: -1, 3: 1, 4: 1.6, 23: 0.14, 24: 1.4, 40: 0.15, 44: -0.24, 47: -3, 48: 3 },
+    { 0: -1.6, 1: -1, 3: 1, 4: 1.6, 23: 0.14, 24: 1.4, 40: 0.15, 44: -0.24, 47: -3, 48: 3, 49: 1.2, 50: -1.2 },
     { 10: -1.5, 11: -1, 13: 1, 14: 1.5, 24: 0.18, 42: 0.65 },
     { 15: 4, 22: -3.48, 27: 1.5, 28: biteReflex.satiety },
     { 22: 2, 25: 0.87, 26: 1, 28: biteReflex.drive, 46: 0.22 },

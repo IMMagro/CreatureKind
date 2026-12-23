@@ -16,8 +16,9 @@ function encounter(toxin: number, brains = 1, tastes?: Experience['tastes']) {
   const hunter = data.creatures.find(
     (c) => c.internal.counts.meat && c.internal.counts.mouth && c.internal.counts.eye,
   )!
+  // Senza corazza: il morso, e quindi la dose di veleno, resta intero.
   const target = data.creatures.find(
-    (c) => c.internal.counts.gut && !c.internal.counts.meat && !c.internal.counts.mouth,
+    ({ internal: { counts } }) => counts.gut && !counts.meat && !counts.mouth && !counts.armor,
   )!
   const common = { y: 500, hydration: 100, aquatic: 0.12 }
   Object.assign(hunter.animal, common, { id: 3, x: 540, energy: 60, angle: Math.PI })
