@@ -125,9 +125,9 @@ export class Players {
   }
 
   /** Mette nel terrario e paga. Restituisce il numero della mossa registrata. */
-  keep(player: number, captive: Captive, population: number, world: number, move: Move, now = Date.now()) {
+  keep(player: number, captive: Captive, rescue: boolean, world: number, move: Move, now = Date.now()) {
     const p = this.state(player)
-    keep(p, captive, population, now)
+    keep(p, captive, rescue, now)
     return this.transaction(() => {
       this.db
         .prepare(

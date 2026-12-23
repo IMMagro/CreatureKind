@@ -4,7 +4,7 @@ import { randomInt } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { HZ } from '../src/engine/config.ts'
-import { discover, News } from '../src/catalog.ts'
+import { discover, housed, News, rescue, standing } from '../src/catalog.ts'
 import { Encoder } from '../src/delta.ts'
 import { family } from '../src/lineage.ts'
 import { freed, refusal as denied, type Supply } from '../src/habitat.ts'
@@ -124,13 +124,8 @@ export async function start(
     return players.encyclopedia().map((e) => {
       const n = population(e.name),
         captive = kept.get(e.name) ?? 0
-      const status = n
-        ? n <= rules.endangered
-          ? 'in pericolo'
-          : 'presente'
-        : captive
-          ? 'estinta in natura'
-          : 'estinta'
+      const { peak = n, eggs } = chronicle.catalog.species.get(e.name) ?? {}
+      const status = standing({ population: n, peak, eggs, captive })
       return { ...e, cells: JSON.parse(e.cells), wild: n, captive, status }
     })
   }
@@ -168,8 +163,10 @@ export async function start(
       unread: market.unread(c.player.id),
     })
   }
-  const catalog = (c: Client) =>
+  const catalog = (c: Client) => {
+    housed(chronicle.catalog, players.captive())
     send(c, { catalog: c.species.encode({ species: c.news.pick(chronicle.catalog) }, true) })
+  }
   // Gli scopritori sono nel database: il catalogo del mondo potrebbe essere più vecchio dopo un arresto brusco.
   const credit = () => {
     for (const e of players.encyclopedia()) discover(chronicle.catalog, e.name, e.tick, e.discoverer)
@@ -269,8 +266,9 @@ export async function start(
     const target = list.find((x) => x.id === id)
     if (!visible(c, target)) return no('gone', 'È troppo lontana per il retino.')
     const now = Date.now(),
-      n = population(target.species)
-    const refused = refusal(players.state(player.id), kind, n, now)
+      entry = chronicle.catalog.species.get(target.species),
+      free = !!entry && rescue({ ...entry, population: population(target.species) })
+    const refused = refusal(players.state(player.id), kind, free, now)
     if (refused) return no(refused, refusals[refused])
     const verb =
       kind === 'egg' ? ' ha raccolto col retino un uovo di ' : ' ha catturato col retino un esemplare di '
@@ -279,10 +277,9 @@ export async function start(
     const taken = host.perform(move) as Captured | undefined
     if (!taken) return no('gone', 'Scappata.')
     const guest = describe(kind, seen, taken, sim.tick)
-    settle(() => players.keep(player.id, guest, n, host.epoch, move, now))
+    settle(() => players.keep(player.id, guest, free, host.epoch, move, now))
     for (const other of clients) other.shown[kind === 'egg' ? 'eggs' : 'creatures'].delete(id)
-    const reason =
-      n <= rules.endangered ? 'Specie in pericolo: la cattura è gratis e non conta nel limite di oggi.' : ''
+    const reason = free ? 'Specie in pericolo: la cattura è gratis e non conta nel limite di oggi.' : ''
     reply(c, action, true, reason, { id, kind, captive: visit(guest) })
     wallet(c)
   }

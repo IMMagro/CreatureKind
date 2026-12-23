@@ -54,7 +54,7 @@ function fair(...names: string[]) {
   const ids = names.map((name) => (players.login(name) as { id: number }).id)
   // Di una specie in pericolo: la cattura è gratis e i crediti restano quelli di partenza.
   const give = (player: number, captive: Captive, now = T0) =>
-    players.keep(player, captive, 1, 1, { take: captive.id, kind: captive.kind, text: '' }, now)
+    players.keep(player, captive, true, 1, { take: captive.id, kind: captive.kind, text: '' }, now)
   const credits = (player: number) => players.state(player).credits
   const guests = (player: number) => players.state(player).terrarium.map((g) => g.id)
   const purse = (player: number, amount: number) =>
@@ -470,8 +470,9 @@ test('Una vendita attraverso il server resta tale anche dopo un arresto brusco',
     assert.equal((await bruno.ask({ market: { do: 'open' } }, result('login'))).result.ok, false)
     const a = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
     const b = (await bruno.ask({ login: { name: 'Bruno' } }, (m) => m.login)).login
-    // Una creatura in pericolo: la cattura è gratis.
+    // Una specie che era numerosa ed è ridotta a pochi individui: la cattura è gratis.
     const c = server.host.sim.creatures[0]
+    server.host.chronicle.catalog.species.get(c.species)!.peak = 50
     const view = { x: c.x - 100, y: c.y - 100, w: 200, h: 200 }
     anna.socket.send(JSON.stringify({ view }))
     assert.ok((await anna.ask({ capture: c.id }, result('capture'))).result.ok)

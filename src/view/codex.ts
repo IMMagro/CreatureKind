@@ -1,6 +1,6 @@
 import './codex.css'
 import { DAY, HZ } from '../engine/config.ts'
-import { createCatalog, type Entry, type Catalog } from '../catalog.ts'
+import { createCatalog, standing, type Entry, type Catalog, type Standing } from '../catalog.ts'
 import { drawPortrait } from './cells.ts'
 import { icon } from './icons.ts'
 import { bodyLength, millimetres } from './ruler.ts'
@@ -21,6 +21,7 @@ dialog.innerHTML = `
        <select id="cx-filter" aria-label="Filtra specie">
          <option value="all">Tutte</option>
          <option value="alive">Vive</option>
+         <option value="risk">A rischio</option>
          <option value="gone">Estinte</option>
          <option value="known">Catalogate</option>
          <option value="new">Da studiare</option>
@@ -37,6 +38,7 @@ dialog.innerHTML = `
         <div id="cx-status"></div>
         <h3 id="cx-name"></h3>
         <p id="cx-info"></p>
+        <p id="cx-standing"></p>
         <p id="cx-credit"></p>
       </div>
     </div>
@@ -79,6 +81,17 @@ function diet(e: Entry) {
   return gut ? (meat ? 'Onnivora' : 'Erbivora') : meat ? 'Carnivora' : 'Senza cellule digestive'
 }
 
+const outlook: Record<Standing, string> = {
+  emergente: 'Emergente: non ha mai superato 10 individui insieme.',
+  stabile: 'Stabile: ha almeno un quarto degli individui del suo picco.',
+  'in declino': 'In declino: ne resta meno di un quarto rispetto al picco.',
+  critica: 'Critica: era numerosa e ne restano 5 o meno. Catturarla per salvarla è gratis.',
+  'solo uova': 'Critica: in natura restano solo uova.',
+  'estinta in natura': 'Estinta in natura: sopravvive solo nei terrari.',
+  estinta: 'Estinta per sempre.',
+}
+const atRisk = new Set<Standing>(['in declino', 'critica', 'solo uova', 'estinta in natura'])
+
 function select(name: string) {
   selected = name
   dialog.classList.add('cx-reading')
@@ -104,7 +117,14 @@ function rowFor(e: Entry) {
   const active = String(selected === e.name)
   if (row.getAttribute('aria-pressed') !== active) row.setAttribute('aria-pressed', active)
   const amount = row.querySelector('span')!
-  const count = e.population ? String(e.population) : 'Estinta'
+  const state = standing(e)
+  const count = e.population
+    ? String(e.population)
+    : state === 'solo uova'
+      ? 'Solo uova'
+      : state === 'estinta in natura'
+        ? 'Nei terrari'
+        : 'Estinta'
   if (amount.textContent !== count) amount.textContent = count
   return row
 }
@@ -126,7 +146,8 @@ function chart(e: Entry) {
   el('dot').setAttribute('cx', String(last[0]))
   el('dot').setAttribute('cy', String(last[1]))
   el('start').textContent = date(e.first)
-  el('end').textContent = e.extinct !== undefined ? 'Estinta · ' + date(end) : date(end)
+  el('end').textContent =
+    e.extinct === undefined ? date(end) : (e.captive ? 'Estinta in natura · ' : 'Estinta · ') + date(end)
 }
 
 // Ogni nodo apre la sua scheda. La linea degli antenati si estende verso
@@ -165,9 +186,12 @@ function detail(e: Entry) {
   drawPortrait(el<HTMLCanvasElement>('photo'), e, 0, !e.discoverer)
   el('info').textContent = e.discoverer
     ? diet(e) + ' · ' + e.cells.length + ' cellule · ' + millimetres(bodyLength(e.cells)) + ' da adulta'
-    : e.population
+    : e.extinct === undefined
       ? 'Seleziona un individuo nel mondo e premi Cataloga.'
-      : 'La specie si è estinta prima dello studio.'
+      : 'La specie è scomparsa dalla natura prima dello studio.'
+  const state = standing(e)
+  el('standing').textContent = outlook[state]
+  el('standing').classList.toggle('risk', atRisk.has(state))
   el('credit').textContent = e.discoverer ? 'Scoperta da ' + e.discoverer + ' · ' + day(e.discovered!) : ''
   el('count').textContent = String(e.population)
   el('peak').textContent = String(e.peak)
@@ -185,7 +209,8 @@ function refresh() {
     const hidden =
       !e.name.toLowerCase().includes(term) ||
       (filter.value === 'alive' && !e.population) ||
-      (filter.value === 'gone' && !!e.population) ||
+      (filter.value === 'risk' && !atRisk.has(standing(e))) ||
+      (filter.value === 'gone' && e.extinct === undefined) ||
       (filter.value === 'known' && !e.discoverer) ||
       (filter.value === 'new' && !!e.discoverer)
     if (row.hidden !== hidden) row.hidden = hidden

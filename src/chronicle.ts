@@ -62,7 +62,7 @@ export class Chronicle {
     const { tick, creatures, births, bites, hatches, eggs, eggsEaten, hybrids, speciations } = this.sim
     const names = new Set(creatures.map((c) => c.species))
     const { previous, known } = this
-    updateCatalog(this.catalog, creatures, tick)
+    updateCatalog(this.catalog, creatures, tick, eggs)
     record(this.lineage, creatures, tick)
     if (tick % (60 * HZ) === 0) {
       this.archive?.()

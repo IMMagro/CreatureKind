@@ -1,5 +1,5 @@
 import './market.css'
-import type { Catalog } from '../catalog.ts'
+import { standing, type Catalog } from '../catalog.ts'
 import type { Ancestor } from '../lineage.ts'
 import { fee, priced, trade, type Board, type Deal, type Listing, type Mode, type Ware } from '../market.ts'
 import { createPlayer, rules, type Player } from '../player.ts'
@@ -120,6 +120,10 @@ function span(ms: number) {
   return h < 48 ? h + ' h' : Math.round(h / 24) + ' giorni'
 }
 const ago = (at: number) => (Date.now() - at < 60_000 ? 'ora' : span(Date.now() - at) + ' fa')
+const state = (species: string) => {
+  const entry = catalog?.species.get(species)
+  return entry && standing(entry)
+}
 const wild = (species: string) => catalog?.species.get(species)?.population ?? 0
 const cost = (l: Listing) => (l.mode === 'fixed' ? l.price : Math.max(l.price, l.best))
 const full = () => player.terrarium.length >= rules.capacity
@@ -191,10 +195,12 @@ function sheet(w: Ware) {
         'p',
         'mk-dim',
         !n
-          ? 'Estinta in natura'
+          ? state(w.species) === 'solo uova'
+            ? 'In natura restano solo uova'
+            : 'Estinta in natura'
           : n +
               (n === 1 ? ' libera nel mondo' : ' libere nel mondo') +
-              (n <= rules.endangered ? ' · in pericolo' : ''),
+              (state(w.species) === 'critica' ? ' · in pericolo' : ''),
       ),
       traits(w),
     ),

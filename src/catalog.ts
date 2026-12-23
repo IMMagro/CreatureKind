@@ -9,12 +9,48 @@ export type Entry = {
   color: number
   first: number
   extinct?: number
+  /** Uova ancora nel mondo e ospiti nei terrari: finché ce ne sono la specie non è persa. */
+  eggs?: number
+  captive?: number
   discoverer?: string
   discovered?: number
   population: number
   peak: number
   history: [number, number][]
   interval: number
+}
+
+export type Standing =
+  | 'emergente'
+  | 'stabile'
+  | 'in declino'
+  | 'critica'
+  | 'solo uova'
+  | 'estinta in natura'
+  | 'estinta'
+
+// Una specie appena nata è piccola, non in pericolo: conta quanti individui ha avuto insieme al massimo.
+export const thresholds = {
+  // Fino a questo picco una specie si sta ancora affermando.
+  emerging: 10,
+  // Sotto questa parte del picco è in declino.
+  decline: 0.25,
+  // Con così pochi individui, dopo un passato più numeroso, è critica.
+  critical: 5,
+}
+
+export function standing(e: Pick<Entry, 'population' | 'peak' | 'eggs' | 'captive'>): Standing {
+  const { population: n, peak } = e
+  if (!n) return e.eggs ? 'solo uova' : e.captive ? 'estinta in natura' : 'estinta'
+  if (peak <= thresholds.emerging) return 'emergente'
+  if (n <= thresholds.critical) return 'critica'
+  return n < peak * thresholds.decline ? 'in declino' : 'stabile'
+}
+/** Le ultime di una specie che stava crescendo: salvarle col retino è gratis e non conta nel limite. */
+export function rescue(e?: Pick<Entry, 'population' | 'peak' | 'eggs' | 'captive'>) {
+  if (!e) return false
+  const s = standing(e)
+  return s === 'critica' || s === 'solo uova'
 }
 
 export type Catalog = {
@@ -44,7 +80,12 @@ function record(entry: Entry, tick: number) {
 
 type Specimen = Pick<Creature, 'species' | 'origin' | 'genome' | 'color'>
 
-export function updateCatalog(catalog: Catalog, creatures: readonly Specimen[], tick: number) {
+export function updateCatalog(
+  catalog: Catalog,
+  creatures: readonly Specimen[],
+  tick: number,
+  eggs: readonly { species: string }[] = [],
+) {
   catalog.tick = tick
   const counts = new Map<string, number>()
   for (const c of creatures) {
@@ -63,32 +104,48 @@ export function updateCatalog(catalog: Catalog, creatures: readonly Specimen[], 
     }
     counts.set(c.species, (counts.get(c.species) ?? 0) + 1)
   }
+  const laid = new Map<string, number>()
+  for (const e of eggs) laid.set(e.species, (laid.get(e.species) ?? 0) + 1)
   for (const e of catalog.species.values()) {
-    const n = counts.get(e.name) ?? 0
-    if (!n && !e.population) continue
-    if (n === 0) e.extinct = tick
-    else if (e.extinct !== undefined) {
-      // Il genoma può riapparire, ad esempio dopo la schiusa di un uovo.
-      if (tick > e.extinct + HZ) record(e, tick - HZ)
-      delete e.extinct
-    }
+    const n = counts.get(e.name) ?? 0,
+      left = laid.get(e.name) ?? 0
+    if (!n && !left && e.extinct !== undefined) continue
+    if (left) e.eggs = left
+    else delete e.eggs
+    if (!n && !left) e.extinct = tick
+    else delete e.extinct
+    // La specie torna da un uovo che si schiude o da un ospite liberato: il grafico risale da zero solo adesso.
+    const last = e.history.at(-1)
+    if (n && last && !last[1] && tick > last[0] + HZ) record(e, tick - HZ)
     e.population = n
     e.peak = Math.max(e.peak, n)
-    record(e, tick)
+    // A popolazione zero basta il primo campione.
+    if (n || last?.[1] || last?.[0] === tick) record(e, tick)
+  }
+}
+
+/** Segna quanti individui di ogni specie vivono nei terrari. */
+export function housed(catalog: Catalog, kept: ReadonlyMap<string, number>) {
+  for (const e of catalog.species.values()) {
+    const n = kept.get(e.name)
+    if (n) e.captive = n
+    else if (e.captive) delete e.captive
   }
 }
 
 /** Sceglie le specie da mandare a chi ha già ricevuto le altre. Il catalogo cresce per tutta la vita del mondo,
- * ma una specie estinta non cambia più finché non ricompare: basta averla mandata una volta dopo la scomparsa. */
+ * ma una specie estinta cambia solo se un ospite torna in natura o muore: basta averla mandata una volta. */
 export class News {
-  private settled = new Map<string, number | undefined>()
+  private settled = new Map<string, string>()
 
   pick(catalog: Catalog) {
     const fresh: Entry[] = []
     for (const e of catalog.species.values()) {
-      const gone = !e.population
-      if (gone && this.settled.has(e.name) && this.settled.get(e.name) === e.extinct) continue
-      if (gone) this.settled.set(e.name, e.extinct)
+      if (e.extinct !== undefined) {
+        const key = e.extinct + ':' + (e.captive ?? 0)
+        if (this.settled.get(e.name) === key) continue
+        this.settled.set(e.name, key)
+      }
       fresh.push(e)
     }
     return fresh

@@ -156,18 +156,10 @@ async function player(port: number, headers = {}) {
 }
 const result = (action: string) => (m: Record<string, any>) => m.result?.action === action
 
-// All'inizio ogni stirpe ha pochi individui ed è «in pericolo»: catturarla è gratis.
-// Per provare i prezzi serve una specie comune.
-function common(sim: Simulation) {
-  for (const c of sim.creatures) c.species = sim.creatures[0].species
-  assert.ok(sim.creatures.length > rules.endangered)
-}
-
 test('Naturalisti, enciclopedia comune, retino con limiti e rilascio', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
   const server = await start(0, join(dir, 'w.bin'), 42)
   const sim = server.host.sim
-  common(sim)
   const anna = await player(server.port)
   // Senza nome non si entra; poi il token riapre lo stesso account.
   assert.equal((await anna.ask({ capture: 1 }, result('login'))).result.ok, false)
@@ -269,7 +261,6 @@ test('Un uovo raccolto dal server riprende l’attesa dove era e costa meno di u
   while (!(laid = nursery.eggs.find((e) => nursery.tick - e.born > 40)) && nursery.tick < HZ * 600)
     nursery.step()
   while (sim.tick < HZ * 120) sim.step()
-  common(sim)
   const before = new Set(sim.eggs.map((e) => e.id))
   // Di una specie comune, altrimenti la cattura sarebbe gratuita.
   const taken = nursery.captureEgg(laid!.id)!
@@ -309,7 +300,6 @@ test('La serra sul server: riempire le ciotole, morte in assenza e genealogia do
   const dir = await mkdtemp(join(tmpdir(), 'ck-'))
   const file = join(dir, 'w.bin')
   let server = await start(0, file, 42)
-  common(server.host.sim)
   const anna = await player(server.port)
   const { token, id } = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
   const c = server.host.sim.creatures[0]
@@ -688,7 +678,7 @@ test('Dalla copia precedente del mondo le mosse riportano allo stesso stato, mer
     const seen = structuredClone(target)
     const move = { take: target.id, kind: 'creature' as const, text: 'presa' }
     const guest = captive('creature', seen, host.perform(move) as Captured, sim.tick)
-    host.applied = players.keep(player, guest, 1, T, move, now)
+    host.applied = players.keep(player, guest, true, T, move, now)
     return guest
   }
   await persist()

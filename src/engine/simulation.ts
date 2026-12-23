@@ -547,7 +547,8 @@ export class Simulation {
    * mutazione ereditabile, zone energetiche, cicli lunghi, acqua e terra senza soglie. Dalla 3 ci sono i nutrienti
    * disciolti: i fondatori nascono senza stomaco e assorbono dall'acqua attraverso la superficie esposta. Dalla 4 la
    * flora è ereditaria (src/engine/flora.ts): ogni pianta ha tratti continui, stirpi e colori, e le piante d'acqua
-   * dipendono dalla luce della profondità e dal disciolto. */
+   * dipendono dalla luce della profondità e dal disciolto. Dalla 5 morso, portata, sete e durata seguono la taglia.
+   * Dalla 6 prede e minacce si riconoscono dalla taglia, e il cervello vede anche chi non può seminare. */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -699,6 +700,12 @@ export class Simulation {
     return lineage
   }
 
+  private survives(lineage: Lineage) {
+    if (lineage.pending || this.creatures.some((c) => c[state].lineage === lineage)) return true
+    for (const c of this.young.values()) if (c[state].lineage === lineage) return true
+    return false
+  }
+
   // Una volta al secondo: le varietà con abbastanza individui da abbastanza
   // tempo diventano specie, quelle estinte vengono dimenticate.
   private census() {
@@ -812,7 +819,10 @@ export class Simulation {
       ? Math.min(E.speciesDistance, lineage.cells.length + E.simpleDistance)
       : E.speciesDistance
     if (distance(cells, lineage.cells) >= apart) {
-      lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.variety(cells, lineage)
+      // Una specie estinta non torna: un corpo identico al suo comincia una stirpe nuova.
+      lineage =
+        this.families.find((f) => distance(f.cells, cells) === 0 && this.survives(f)) ??
+        this.variety(cells, lineage)
     }
     const color = lineage.color
     const longevity = this.inherit(parent, mate)
@@ -1895,6 +1905,7 @@ export class Simulation {
           s.eyes,
           mind.tastes?.length ? (color) => mind.aversion(color) : undefined,
           this.laws >= 4,
+          this.laws >= 6 ? (animal) => this.heft(animal as Animal) : undefined,
         ) as Animal | undefined)
       : undefined
     mind.recall(c, c.angle, input)
@@ -1908,7 +1919,8 @@ export class Simulation {
     input[20] = c.pain / 100
     input[21] = s.counts.signal ? this.communicate(c) : 0
     this.feel(c, input)
-    brain.decide(canFlee)
+    // Dalle leggi 6 il cervello vede il predatore anche quando non può seminarlo: che cosa fare lo decide lui.
+    brain.decide(canFlee || this.laws >= 6)
     // La personalità modula le uscite. Lo sterzo perde precisione con la stanchezza.
     const social = (input[8] + input[9] - input[5] - input[6]) * C.socialSteer * personality.sociability
     const noise =
