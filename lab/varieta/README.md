@@ -1,6 +1,7 @@
 # Perché i mondi perdono sesso, carnivori e varietà
 
-Solo diagnosi (22-23 dicembre 2026, base 3ea6ebe): nessun file di `src/` o `server/` è cambiato.
+Diagnosi del 22-23 dicembre 2026 sulla base 3ea6ebe. La correzione scelta (`restingShare`, organi che consumano
+per intero solo mentre lavorano) è poi entrata nel motore: vedi «Prova in mondi nuovi».
 
 **Causa più probabile.** Ogni organo consuma energia in ogni istante, che lavori o no, e quasi mai rende quanto costa.
 I corpi piccoli e semplici muoiono meno di fame e vincono; le cellule del sesso e della carne spariscono con i corpi
@@ -35,6 +36,25 @@ Mondi maturi (solo nelle prove, il gioco non li usa), dall'inizio per 60 minuti,
 
 Bilancio (nascite meno morti per individuo all'ora) nel controllo primordiale: corpi fino a 6 cellule +0,35, da 7 in su
 −1,27 e −0,74; morti di fame 3,6 contro 5,2 e 6,5. Chi ha la cellula del sesso: −0,95; con l'accoppiamento spento −1,10.
+
+## Prova in mondi nuovi
+
+Otto semi (5 1 2 3 7 9 42 817), mondi primordiali nuovi da tre ore, stesso codice con `restingShare` 1 (gioco com'era) e
+0,3 (regola nuova). Medie dei minuti 135-180; fra parentesi i semi in cui il valore sale.
+
+| | Com'era | Regola nuova |
+|---|---|---|
+| Specie eff. | 7,7 | 11,3 (7 su 8) |
+| Quota della specie più comune % | 48 | 30 (1 su 8) |
+| Cellula del sesso % | 19,5 | 33,7 (5 su 8) |
+| Carne % | 14,4 | 29,0 (6 su 8) |
+| Cibo animale % | 4,9 | 7,3 (6 su 8) |
+| Cellule per corpo | 6,9 | 8,6 (6 su 8) |
+| Creature | 475 | 471 (5 su 8) |
+
+Nessuna estinzione. Il seme 5, che prima finiva con una sola specie, ne tiene circa otto. Nei semi 1, 9 e 42 il sesso
+scende un poco e in 1 e 42 anche la carne: il miglioramento è della media, non di ogni mondo. Un corpo di 6 cellule
+consuma in media 0,180 al secondo invece di 0,216, e 0,134 quando dorme a digiuno (`python3 lungo.py`).
 
 ## Limiti
 
