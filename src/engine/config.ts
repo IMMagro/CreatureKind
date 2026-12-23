@@ -225,6 +225,10 @@ export const ecology = {
   // Freddo: sotto coldBelow °C si spende energia per scaldarsi (meno con riserve e taglia).
   coldBelow: 6,
   coldCost: 0.02,
+  // Ritmo dei corpi a sangue freddo (leggi 8): metabolismo, digestione, assorbimento, crescita, guarigione e
+  // decomposizione vanno come q10^((T − reference) / 10), entro range; i muscoli come il ritmo^limbs, mai oltre 1.
+  // Un q10 fra 2 e 3 è quello misurato in quasi tutti gli animali a sangue freddo. Sostituisce coldCost.
+  rhythm: { reference: 16, q10: 2, range: [0.25, 1.6], limbs: 0.5 },
   // Caldo: sopra heatAbove °C la sete cresce.
   heatAbove: 28,
   heatThirst: 0.05,

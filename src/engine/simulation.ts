@@ -131,6 +131,8 @@ export type Remains = Point & {
   born: number
   toxin?: number
   color?: number
+  /** Ritmo della decomposizione, fissato dalla temperatura del punto quando il resto cade (leggi 8; senza, 1). */
+  rot?: number
 }
 /** Escremento. Dimensione: `initial`; composizione: `plant` (quota vegetale, il resto è carne) e `seeds`;
  * decomposizione: da 0 (fresco) a 1 con 1 − energy / initial. */
@@ -141,6 +143,7 @@ export type Dropping = Point & {
   born: number
   plant: number
   seeds: number
+  rot?: number
 }
 /** Una pianta. Dalle leggi 4 porta i propri tratti (`gene`), la stirpe e il suo colore (che chi mangia impara a
  * riconoscere), l'energia della pianta intera, la parte già brucata (0–1) e il tick in cui morirà di vecchiaia. */
@@ -549,7 +552,7 @@ export class Simulation {
    * flora è ereditaria (src/engine/flora.ts): ogni pianta ha tratti continui, stirpi e colori, e le piante d'acqua
    * dipendono dalla luce della profondità e dal disciolto. Dalla 5 morso, portata, sete e durata seguono la taglia.
    * Dalla 6 prede e minacce si riconoscono dalla taglia, e il cervello vede anche chi non può seminare. Dalla 7 il
-   * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). */
+   * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). Dalla 8 la temperatura regola il ritmo dei corpi e della decomposizione (rhythm). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -575,7 +578,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 7) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 8) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -1386,13 +1389,14 @@ export class Simulation {
       born: this.tick,
       plant: plant / energy,
       seeds,
+      ...this.rotting(c),
     })
     c[state].waste = { energy: 0, plant: 0, seeds: 0 }
   }
   // Una volta al secondo: l'energia persa torna disponibile per le piante e concima il punto; alla fine restano i semi.
   private decompose() {
     this.droppings = this.droppings.filter((d) => {
-      const left = d.initial * Math.max(0, 1 - (this.tick - d.born) / (E.dungSeconds * HZ))
+      const left = d.initial * Math.max(0, 1 - ((d.rot ?? 1) * (this.tick - d.born)) / (E.dungSeconds * HZ))
       // In acqua una parte di ciò che si decompone si scioglie: nutre chi assorbe dalla superficie.
       const lost = d.energy - left
       const solute = this.soak(d.x, d.y, lost * E.decayDissolve)
@@ -1509,7 +1513,7 @@ export class Simulation {
     }
     this.absorb(c, eaten, digests(s, true), true)
     // Un boccone piccolo si digerisce prima: la pausa è quella di un'alga intera (flora.bite) in proporzione.
-    s.digestUntil = this.tick + (E.digestionSeconds * HZ * eaten) / F.bite / s.guts
+    s.digestUntil = this.tick + (E.digestionSeconds * HZ * eaten) / F.bite / s.guts / this.rhythm(c)
     if (hurt > 0) {
       // Le spine feriscono come le punture degli animali: sulla cellula verso la pianta, con dolore legato al mangiare.
       const thorny = tastes.reduce((a, b) => (b[2] > a[2] ? b : a))[0]
@@ -1576,7 +1580,7 @@ export class Simulation {
     const room = 100 - c.energy + (s.counts.reserve ?? 0) * E.reserveCapacity - c.reserve
     if (room <= 0) return
     const i = this.nutrients.index(c.x, c.y)
-    const want = (E.nutrientUptake * s.surface * c.growth * this.nutrients.amount[i]) / HZ
+    const want = (E.nutrientUptake * s.surface * c.growth * this.rhythm(c) * this.nutrients.amount[i]) / HZ
     const got = this.nutrients.take(i, Math.min(want, room))
     const into = Math.max(0, Math.min(got, 100 - c.energy))
     c.energy += into
@@ -1624,6 +1628,7 @@ export class Simulation {
             initial: energy - amount,
             born: this.tick,
             ...this.flesh(young),
+            ...this.rotting(egg),
           }
           this.remains.push(r)
           this.remainsGrid.add(r)
@@ -1683,6 +1688,21 @@ export class Simulation {
   private heft(c: Animal) {
     return this.laws < 5 ? 1 : c[state].bulk
   }
+  /** Ritmo della vita nel punto `p`, secondo la temperatura (leggi 8): 1 a rhythm.reference gradi, la metà dieci gradi
+   * sotto. Nessuno qui scalda il proprio corpo: il freddo non costa energia, rallenta tutto tranne l'invecchiamento. */
+  private rhythm(p: Point) {
+    if (this.laws < 8) return 1
+    const { reference, q10, range } = E.rhythm
+    const pace = q10 ** ((this.weather.at(p.x, p.y).temperature - reference) / 10)
+    return Math.min(range[1], Math.max(range[0], pace))
+  }
+  /** Forza dei muscoli al ritmo dato: il freddo li intorpidisce, il caldo non li rafforza. */
+  private limber(rhythm: number) {
+    return Math.min(1, rhythm) ** E.rhythm.limbs
+  }
+  private rotting(p: Point) {
+    return this.laws < 8 ? {} : { rot: Math.round(this.rhythm(p) * 100) / 100 }
+  }
   /** Quanto si allungano vita e maturità con la massa adulta (leggi 5): la radice quarta osservata negli animali. */
   private tempo(adult: number) {
     return this.laws < 5 ? 1 : adult ** E.size.tempo
@@ -1696,7 +1716,7 @@ export class Simulation {
   }
   /** Passi per digerire un pasto di carne: dalle leggi 5 più tessuto lavora in parallelo, come gli stomaci. */
   private gutting(c: Animal) {
-    return (E.digestionSeconds * HZ) / (this.laws < 5 ? 1 : Math.max(1, c[state].counts.meat ?? 1))
+    return (E.digestionSeconds * HZ) / (this.laws < 5 ? 1 : Math.max(1, c[state].counts.meat ?? 1)) / this.rhythm(c)
   }
   /** Vero se `c` arriva a mangiare ciò che sta in `p`: prima delle leggi 5 si misura dal nucleo, poi da ogni cellula
    * dell'organo che mangia. */
@@ -1851,7 +1871,11 @@ export class Simulation {
   private reach(c: Animal, command: number) {
     const s = c[state]
     s.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic)
-    return terminal(s.hull, s.biome ?? this.map.at(c.x, c.y), command * c.vigor * c.fitness)
+    return terminal(
+      s.hull,
+      s.biome ?? this.map.at(c.x, c.y),
+      command * c.vigor * c.fitness * this.limber(this.rhythm(c)),
+    )
   }
   // Fuggire ha senso se a tutta forza si corre abbastanza rispetto all'inseguitore, ciascuno nel proprio mezzo:
   // un nuotatore che a terra si trascina non scappa, in acqua sì.
@@ -2095,14 +2119,14 @@ export class Simulation {
     return spent
   }
   /** Guarigione per un passo: ricostruisce salute e chiude le ferite. Restituisce l'energia spesa. */
-  private recover(c: Animal) {
+  private recover(c: Animal, rhythm: number) {
     if (this.laws < 2) {
       c.health = Math.min(100, c.health + E.healRate / HZ)
       return 0
     }
     if (c.health >= 100 && !c[state].condition.wounds.length) return 0
     const k = c[state].condition
-    const amount = healing(k, c.cells.length, c.energy, c.hydration)
+    const amount = rhythm * healing(k, c.cells.length, c.energy, c.hydration)
     c.health = Math.min(100, c.health + amount)
     mend(k, amount)
     return healCost(amount, c.cells.length)
@@ -2116,7 +2140,8 @@ export class Simulation {
     // L'acqua bassa ghiacciata si attraversa come la sabbia e non si beve;
     // chi è acquatico nuota sotto il ghiaccio.
     // Dalle leggi 2 non decide un numero ma da dove si arriva: chi nuotava resta sotto, chi viene da terra sopra.
-    const free = this.laws >= 2
+    const free = this.laws >= 2,
+      rhythm = this.rhythm(c)
     // Chi non è mai stato in nessuno dei due posti (appena liberata) si comporta come chi nuota.
     const above = free ? s.under === false : c.aquatic < 0.5
     const biome = ground === 1 && zone.ice && above ? 2 : ground
@@ -2160,7 +2185,7 @@ export class Simulation {
         ? Math.min(100, c.hydration + E.drinkPerSecond / HZ)
         : c.hydration - (leak * E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * drying(aquatic, free))) / HZ
     if (c.growth < 1 && c.energy > E.growthReserve) {
-      c.growth = Math.min(1, c.growth + 0.5 / (HZ * E.growSeconds))
+      c.growth = Math.min(1, c.growth + (0.5 * rhythm) / (HZ * E.growSeconds))
       const size = Math.ceil(c.genome.length * c.growth)
       if (size !== c.cells.length) {
         growBody(c.cells, c.genome, size, c.angle, s.motion)
@@ -2169,7 +2194,7 @@ export class Simulation {
     }
     c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
     c.pain = Math.max(0, c.pain - E.painRecovery / HZ)
-    const mended = c.health > 0 && !fear && (free || !breathless) ? this.recover(c) : 0
+    const mended = c.health > 0 && !fear && (free || !breathless) ? this.recover(c, rhythm) : 0
     c.biting = s.biteAt - this.tick > (E.biteInterval - E.biteDuration) * HZ
     c.fatigue = Math.max(
       0,
@@ -2183,7 +2208,7 @@ export class Simulation {
       c.energy += amount
     }
     // Velocità desiderata, come frazione della velocità di regime nel mezzo: diventa una spinta in locomote().
-    const command = drink || s.sleeping ? 0 : c.vigor * c.fitness * (fear ? E.flightSpeed : brain.speed)
+    const command = drink || s.sleeping ? 0 : c.vigor * c.fitness * this.limber(rhythm) * (fear ? E.flightSpeed : brain.speed)
     s.hull ??= hull(c.genome.slice(0, c.cells.length), aquatic)
     const velocity = { vx: s.vx, vy: s.vy }
     const phase = c.id * 2.39996323 + (2 * Math.PI * E.gaitHz * this.tick) / HZ
@@ -2200,9 +2225,9 @@ export class Simulation {
     s.vx = velocity.vx
     s.vy = velocity.vy
     s.omega = spin.omega
-    // Il freddo costa energia (meno a chi ha riserve di grasso e un corpo grande);
-    // il caldo fa venire sete.
-    const chill = Math.max(0, E.coldBelow - zone.temperature)
+    // Fino alle leggi 7 il freddo costa energia (meno a chi ha riserve di grasso e un corpo grande), poi rallenta il
+    // consumo di chi vive (rhythm). Il caldo fa venire sete.
+    const chill = this.laws >= 8 ? 0 : Math.max(0, E.coldBelow - zone.temperature)
     const insulation = 1 + 0.5 * (s.counts.reserve ?? 0) + 0.05 * c.cells.length
     const heat = Math.max(0, zone.temperature - E.heatAbove)
     c.hydration -= (leak * E.heatThirst * heat) / HZ
@@ -2210,8 +2235,7 @@ export class Simulation {
       ailing +
       mended +
       ((E.coldCost * chill) / insulation +
-        this.running(c, command) +
-        s.upkeep +
+        (this.running(c, command) + s.upkeep) * rhythm +
         (E.movementCost * moved.work * HZ) / E.workUnit) /
         HZ
     c.energy -= burned
@@ -2293,7 +2317,7 @@ export class Simulation {
     }
     for (let i = this.remains.length - 1; i >= 0; i--) {
       const r = this.remains[i]
-      const fraction = 1 - (this.tick - r.born) / (E.decaySeconds * HZ)
+      const fraction = 1 - ((r.rot ?? 1) * (this.tick - r.born)) / (E.decaySeconds * HZ)
       const before = r.energy
       r.energy = r.initial * Math.max(0, fraction)
       // Dalle leggi 3 parte di ciò che la carcassa perde si scioglie nell'acqua; il resto è calore.
@@ -2316,7 +2340,7 @@ export class Simulation {
         // La carcassa vale esattamente ciò che restava: l'ultimo passo di metabolismo può aver portato l'energia
         // sotto zero, e quel debito si paga con le riserve e le cellule invece di nascere dal nulla.
         const energy = c.energy + c.reserve + E.cellEnergy * c.genome.length
-        const r = { x: c.x, y: c.y, energy, initial: energy, born: this.tick, ...this.flesh(c) }
+        const r = { x: c.x, y: c.y, energy, initial: energy, born: this.tick, ...this.flesh(c), ...this.rotting(c) }
         this.remains.push(r)
         this.remainsGrid.add(r)
         this.animalGrid.remove(c)

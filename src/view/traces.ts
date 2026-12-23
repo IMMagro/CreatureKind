@@ -47,7 +47,7 @@ const octant = (angle: number) => ((Math.round(angle / (Math.PI / 4)) % 4) + 4) 
 // Di notte le tracce chiare non devono brillare.
 const glow = (tick: number) => 0.45 + 0.55 * light(tick)
 
-type Memory = Corpse & { whole: number; born: number; reach: number }
+type Memory = Corpse & { whole: number; born: number; lasts: number; reach: number }
 const place = (r: Remains) => r.x + ',' + r.y + ',' + r.born
 /** Corpo generico, per chi non si è visto morire. L'energia di un resto dice poco della taglia: nelle prove i corpi
  * hanno 3 o 4 cellule a qualunque energia e crescono appena con lei. */
@@ -74,6 +74,7 @@ export class Corpses {
       seed: hash(r) % 997,
       whole: r.initial,
       born: r.born,
+      lasts: (ecology.decaySeconds * HZ) / (r.rot ?? 1),
       reach: (far + 1) * BODY_SCALE * body.growth + 20,
     }
     this.known.set(place(r), memory)
@@ -87,7 +88,7 @@ export class Corpses {
     this.last = s.tick
     const nest = this.nest
     this.nest = s.eggs ?? []
-    for (const [key, m] of this.known) if (s.tick - m.born > ecology.decaySeconds * HZ) this.known.delete(key)
+    for (const [key, m] of this.known) if (s.tick - m.born > m.lasts) this.known.delete(key)
     const fresh = since < 0 ? [] : s.remains.filter((r) => r.born > since && !this.known.has(place(r)))
     if (!fresh.length) return []
     const alive = new Set(s.creatures.map((c) => c.id))
