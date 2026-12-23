@@ -24,8 +24,8 @@ import {
 import { farTerrain } from './terrain.ts'
 import { Water } from './water.ts'
 import { skyTint } from './light.ts'
-import { drawEgg } from './eggs.ts'
-import { Traces, drawShadow, drawRemains, drawDroppings } from './traces.ts'
+import { drawEgg, drawTorn, eggRadius } from './eggs.ts'
+import { Traces, drawShadow, drawRemains, drawDroppings, wet } from './traces.ts'
 import { pruneFlora, type Flora } from './flora.ts'
 import { calm } from './motion.ts'
 
@@ -298,7 +298,7 @@ export class Scene {
     return target
   }
   hitEgg(x: number, y: number) {
-    let d = (this.reach || Math.max(10, this.cam.z * 6)) ** 2,
+    let d = (this.reach || Math.max(10, this.cam.z * eggRadius)) ** 2,
       id = 0
     for (const p of this.eggHits) {
       const dist = (x - p.x) ** 2 + (y - p.y) ** 2
@@ -456,17 +456,19 @@ export class Scene {
       }
     if (this.env && this.map)
       drawEnvironment(this.draw, this.env, cam, this.map, time, w, h, this.current.storms, live)
-    this.traces.draw(this.draw, cam, tick, w, h)
+    this.traces.draw(this.draw, cam, tick, w, h, plantTint)
     drawDroppings(this.draw, this.current.droppings ?? [], cam, w, h, plantTint)
-    drawRemains(this.draw, this.current.remains, cam, w, h, plantTint)
+    const water = (p: Point) => !!this.map && wet(p, this.map.at(p.x, p.y))
+    drawRemains(this.draw, this.current.remains, cam, w, h, plantTint, this.traces.corpses, water)
     if (this.map) drawPlants(this.draw, food, cam, this.map, tick, w, h, plantTint, this.flora)
     this.eggHits.length = 0
     this.marker.hidden = true
     for (const egg of this.current.eggs) {
       const { x, y } = cam.screen(egg)
-      if (x < -6 * z || y < -6 * z || x > w + 6 * z || y > h + 6 * z) continue
+      const margin = 18 * z
+      if (x < -margin || y < -margin || x > w + margin || y > h + margin) continue
       const progress = Math.min(1, (tick - egg.born) / (egg.hatch - egg.born))
-      drawEgg(this.draw, egg, progress, x, y, z, time, plantTint)
+      drawEgg(this.draw, egg, progress, x, y, z, time, plantTint, water(egg))
       this.eggHits.push({ x, y, id: egg.id })
       const chosen = egg.id === (this.egg || this.hoverEgg)
       // Cinque tacche sotto l'uovo: si accendono con l'avanzare della schiusa.
@@ -474,12 +476,12 @@ export class Scene {
         for (let i = 0; i < 5; i++) {
           const lit = progress * 5 >= i + 1
           const blink = Math.floor(progress * 5) === i && Math.sin(time * 6) > 0
-          this.draw('pixel', x + (i - 2) * 2 * z, y + 8 * z, 2 * z, 0x0c1320)
-          this.draw('pixel', x + (i - 2) * 2 * z, y + 8 * z, z, blink ? 0xffe994 : lit ? 0x76edbd : 0x405465)
+          this.draw('pixel', x + (i - 2) * 2 * z, y + 15 * z, 2 * z, 0x0c1320)
+          this.draw('pixel', x + (i - 2) * 2 * z, y + 15 * z, z, blink ? 0xffe994 : lit ? 0x76edbd : 0x405465)
         }
       if (chosen) {
         this.marker.hidden = false
-        this.marker.style.width = Math.max(22, z * 20) + 'px'
+        this.marker.style.width = Math.max(22, z * 28) + 'px'
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
     }
@@ -559,26 +561,17 @@ export class Scene {
             )
           }
         }
-        if (f.guest.kind === 'egg') this.draw('egg', cx, cy, 4 * size)
-        else drawCreature(this.draw, f.guest, cx, cy, 2 * size, time, true)
+        if (f.guest.kind === 'egg') {
+          const { egg } = f.guest.source as { egg?: Egg }
+          const grown = egg ? (f.guest.caught - egg.born) / (egg.hatch - egg.born) : 0
+          drawEgg(this.draw, f.guest, grown, cx, cy, 2 * size, time)
+        } else drawCreature(this.draw, f.guest, cx, cy, 2 * size, time, true)
         this.draw('netArt', cx - 18 * size + 72 * (1 - close), cy + 6 * size + 60 * (1 - close), 6 * size)
         continue
       }
       if (f.kind === 'shell') {
-        // Frammenti di guscio che schizzano via e ricadono, più qualche goccia del colore della specie.
-        const u = (now - f.time) / 800
-        for (let i = 0; i < 12; i++) {
-          const angle = i * 2.4 + f.x
-          const reach = (9 + (i % 4) * 6) * z * (1 - (1 - u) ** 2)
-          this.draw(
-            i % 3 === 0 ? 'shard' : 'pixel',
-            x + Math.cos(angle) * reach,
-            y + Math.sin(angle) * reach * 0.8 + (16 * u * u - 12 * u) * z,
-            (i % 3 ? 2 : 1) * z,
-            i % 3 === 0 ? 0xffffff : i % 4 === 3 ? f.color : i % 2 ? 0xfffce5 : 0xbee9ec,
-            Math.min(1, 2 * (1 - u)),
-          )
-        }
+        // Mangiato: il guscio si strappa e il contenuto si sparge in goccioline.
+        drawTorn(this.draw, f.color, x, y, z, (now - f.time) / 800, f.x, true, plantTint, water(f))
         continue
       }
       const u = (now - f.time) / 550
