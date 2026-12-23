@@ -1,0 +1,56 @@
+--- a/src/engine/brain.ts	2026-12-22 19:37:04.086300607 +0000
++++ b/src/engine/brain.ts	2026-12-22 22:05:59.947007461 +0000
+@@ -1,3 +1,4 @@
++import { kin } from './kin.ts'
+ import { biteReflex, ecology as E, cognition as C } from './config.ts'
+ import { sector, type Grid, type Point } from './grid.ts'
+ import { delta, H, W, type Terrain } from './terrain.ts'
+@@ -86,7 +87,7 @@
+         if (channel) {
+           const animal: Visible = target
+           if (animal.id && recognize) inputs[39] = Math.max(inputs[39], recognize(animal.id))
+-          if (animal.species !== p.species) {
++          if (!kin((animal as any).genome, (p as any).genome)) {
+             if ((animal.power ?? 0) < (p.power ?? 0)) {
+               base = 23
+               if (aversion && animal.color !== undefined) appeal = 1 - aversion(animal.color)
+--- a/src/engine/kin.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/src/engine/kin.ts	2026-12-22 22:05:59.946938872 +0000
+@@ -0,0 +1,13 @@
++const V = new WeakMap<object, Int8Array>(), K: Record<string, number> = {}
++let n = 0
++const vec = (g: any) => {
++  let v = V.get(g)
++  if (!v) { v = new Int8Array(16); for (const c of g) v[(K[c.type] ??= n++)]++; V.set(g, v) }
++  return v
++}
++export const kin = (a: any, b: any) => {
++  const x = vec(a), y = vec(b)
++  let d = 0
++  for (let i = 0; i < n; i++) d += Math.abs(x[i] - y[i])
++  return d < 3
++}
+--- a/src/engine/simulation.ts	2026-12-22 19:37:44.806246755 +0000
++++ b/src/engine/simulation.ts	2026-12-22 22:05:59.946827643 +0000
+@@ -1,3 +1,4 @@
++import { kin } from './kin.ts'
+ import { Brain, causes, gaussian, look, strength } from './brain.ts'
+ import { Experience } from './experience.ts'
+ import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
+@@ -231,6 +232,7 @@
+     armed: c.armed,
+     id: c.id,
+     species: c.species,
++    genome: c.genome,
+     color: c.color,
+     cells: c.cells,
+     genome: c.genome,
+@@ -1114,7 +1116,7 @@
+     const long = BODY_SCALE * s.motion.reach * c.growth > 50
+     for (const bucket of long ? [...near, ...this.animalGrid.beyond(c)] : near)
+       for (const prey of bucket) {
+-        if (prey.species === c.species || prey.health <= 0) continue
++        if (kin(c.genome, prey.genome) || prey.health <= 0) continue
+         if (c.power <= prey.power || prey.energy <= E.biteCost) continue
+         if (d2(c, prey) > E.biteReach ** 2 && !this.touches(c, prey)) continue
+         if (this.disgusted(c, prey.color)) continue
