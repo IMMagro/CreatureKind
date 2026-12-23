@@ -4,6 +4,7 @@ import { H, W, wrap, type Point, type Terrain } from '../engine/terrain.ts'
 import type { Draw } from './cells.ts'
 import { skyTint } from './light.ts'
 import { calm } from './motion.ts'
+import { onLeaf } from './terrain-pond.ts'
 import { WaterClock } from './water-field.ts'
 
 export type { Zone }
@@ -242,7 +243,7 @@ function onTile(map: Terrain, p: Point, rx: number, ry: number, only?: number) {
 
 function onWater(map: Terrain, env: Environment, p: Point) {
   const tile = map.at(p.x, p.y)
-  return tile < 1 || (tile === 1 && !zoneAt(env, p).ice)
+  return (tile < 1 || (tile === 1 && !zoneAt(env, p).ice)) && !onLeaf(map, p)
 }
 
 // Ciò che è già a terra o sull'acqua, sotto le creature: anelli, perle, terra bagnata, fiocchi posati.
@@ -337,7 +338,7 @@ function drawFallen(
     }
     // A terra: alone bagnato, goccioline intorno e la perla che si assorbe.
     // Sulla riva la perla scivola subito in acqua.
-    const life = onTile(map, at, r * 2.6, r * 2.6) ? 6.5 : 0.9
+    const life = onTile(map, at, r * 2.6, r * 2.6) || onLeaf(map, at) ? 6.5 : 0.9
     if (t > life) return
     const left = 1 - t / life
     const damp = DROPS.findIndex((d) => d * half >= r * 1.2)

@@ -27,6 +27,7 @@ import { drawEgg, drawTorn, eggRadius } from './eggs.ts'
 import { Traces, drawShadow, drawRemains, drawDroppings, wet } from './traces.ts'
 import { pruneFlora, type Flora } from './flora.ts'
 import { calm } from './motion.ts'
+import { onLeaf } from './terrain-pond.ts'
 
 // Un'unica texture condivisa: l'intensità influisce sulla seconda onda,
 // senza assegnare ai richiami significati convenzionali.
@@ -463,7 +464,7 @@ export class Scene {
       const margin = 18 * z
       if (x < -margin || y < -margin || x > w + margin || y > h + margin) continue
       const progress = Math.min(1, (tick - egg.born) / (egg.hatch - egg.born))
-      drawEgg(this.draw, egg, progress, x, y, z, time, plantTint, water(egg))
+      drawEgg(this.draw, egg, progress, x, y, z, time, plantTint, water(egg) && !onLeaf(this.map!, egg))
       this.eggHits.push({ x, y, id: egg.id })
       const chosen = egg.id === (this.egg || this.hoverEgg)
       // Cinque tacche sotto l'uovo: si accendono con l'avanzare della schiusa.

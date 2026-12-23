@@ -1,4 +1,4 @@
-import { COLS as W, ROWS as H, rng } from '../engine/terrain.ts'
+import { COLS as W, ROWS as H, rng, TILE, wrap, type Terrain } from '../engine/terrain.ts'
 import type { Shape } from './terrain-flora.ts'
 import { waterLevel, waterMask, waterRamp } from './water-field.ts'
 
@@ -53,6 +53,13 @@ export function pondOf(tiles: Uint8Array): Pond {
   }
   return pond
 }
+
+/** Vero sopra una fronda o un fusto a galla: lì una goccia resta appoggiata. */
+export const onLeaf = (map: Terrain, p: { x: number; y: number }) =>
+  !!map.tiles &&
+  pondOf(map.tiles).plants[
+    Math.floor(wrap(p.y, H * TILE) / TILE) * W + Math.floor(wrap(p.x, W * TILE) / TILE)
+  ] >= EMERGED
 
 type Point = readonly [number, number]
 /** Fusto: curva da `from` a `to` piegata di `bend`, raggio e quota del centro sull'acqua lungo la lunghezza. */
