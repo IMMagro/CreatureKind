@@ -51,6 +51,8 @@ test('un pasto si divide fra corpo e intestino senza creare né perdere energia'
 test('l’escremento si decompone, concima il punto e libera i semi', () => {
   const sim = new Simulation(new Terrain(42), 'primordial')
   const c = sim.creatures[0]
+  // Alla temperatura di riferimento la decomposizione dura dungSeconds (leggi 8).
+  for (const z of sim.weather.zones) z.temperature = E.rhythm.reference
   sim.soil.change(c.x, c.y, -1)
   open(sim).absorb(c, 60, 0.1, true)
   inner(c).waste!.seeds = 2

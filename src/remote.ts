@@ -298,10 +298,10 @@ export class Remote {
       return
     }
     // Resti ed escrementi si consumano con l'età: il server non ritrasmette la loro energia.
-    const aged = <T extends { initial: number; born: number }>(name: string, seconds: number) =>
+    const aged = <T extends { initial: number; born: number; rot?: number }>(name: string, seconds: number) =>
       this.world.list<T>(name).map((r) => ({
         ...r,
-        energy: r.initial * Math.max(0, 1 - (this.tick - r.born) / (seconds * HZ)),
+        energy: r.initial * Math.max(0, 1 - ((r.rot ?? 1) * (this.tick - r.born)) / (seconds * HZ)),
       }))
     const remains = aged<Remains>('remains', ecology.decaySeconds)
     const droppings = aged<Dropping>('droppings', ecology.dungSeconds)
