@@ -1,3 +1,4 @@
+import { customary, habits, inheritNature, type Nature } from './nature.ts'
 import { Brain, causes, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
@@ -98,6 +99,8 @@ export type Creature = Point & {
   lungs?: number
   // Leggi 11: difese ereditate contro i parassiti (parasites.ts) e quanto è malata (0–1). Assenti se non servono.
   guard?: Strain
+  /** Indole ereditata (leggi 14, nature.ts). */
+  nature?: Nature
   illness?: number
   // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
   stage: string
@@ -227,6 +230,16 @@ type State = {
   under?: boolean
   // Veleno e ferite (condition.ts).
   condition: Condition
+  // Leggi 14: soglie ricavate dall'indole, salute all'ultimo pensiero e acqua che aveva quando si è messa a bere.
+  habits?: ReturnType<typeof habits>
+  felt?: number
+  sip?: number
+}
+const fixedHabits = {
+  drinkBelow: E.drinkBelow as number,
+  sleepAt: E.sleepAt as number,
+  fearSeconds: E.fearSeconds as number,
+  mateReserve: E.mateReserve as number,
 }
 // I Symbol non entrano nello structured clone del messaggio dal worker.
 const state = Symbol('metabolism')
@@ -285,6 +298,9 @@ function uniform(c: Creature, s: State): Animal {
     waste: s.waste,
     under: s.under,
     condition: s.condition,
+    habits: s.habits,
+    felt: s.felt,
+    sip: s.sip,
   }
   const body: Uniform<Creature> & { [state]: State } = {
     x: c.x,
@@ -317,6 +333,7 @@ function uniform(c: Creature, s: State): Animal {
     gills: c.gills,
     lungs: c.lungs,
     guard: c.guard,
+    nature: c.nature,
     illness: c.illness,
     stage: c.stage,
     vigor: c.vigor,
@@ -582,7 +599,8 @@ export class Simulation {
    * sente anche il cibo sciolto nell'acqua (smell). Dalla 10 l'acqua può restare senza ossigeno e branchie e polmoni
    * sono geni separati (oxygen.ts, breathless). Dalla 11 ci sono parassiti che passano per contatto ed escrementi
    * (parasites.ts). Dalla 12 le piante nascono piccole e crescono con la luce, e quelle grandi e mature sono fibrose. Dalla
-   * 13 ogni cellula si paga quando cresce, e chi muore di fame consuma prima il proprio corpo (tissue, dwindle). */
+   * 13 ogni cellula si paga quando cresce, e chi muore di fame consuma prima il proprio corpo (tissue, dwindle). Dalla
+   * 14 il carattere si eredita per metà e le soglie di bere, dormire, scappare e accoppiarsi sono geni (nature.ts). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -608,7 +626,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 13) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 14) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -840,6 +858,25 @@ export class Simulation {
     return drift(inherited, E.parasite.guardSigma, () => gaussian(this.random))
   }
 
+  /** Indole di chi nasce (leggi 14). Ha i suoi numeri casuali, come il carattere. */
+  private nature(id: number, parent?: Animal, mate?: Animal) {
+    if (this.laws < 14) return
+    const random = rng(this.map.seed ^ Math.imul(id, 0x85ebca6b))
+    const of = (c: Animal) => c.nature ?? customary(c[state].experience.personality)
+    const founder = () =>
+      customary({ boldness: random(), sociability: random(), curiosity: random(), aggression: random() })
+    return inheritNature(parent ? of(parent) : founder(), mate && of(mate), random, () => gaussian(random))
+  }
+  /** Soglie di bere, dormire, scappare e accoppiarsi: fisse fino alle leggi 13, poi ereditate. */
+  private habits(c: Animal) {
+    if (this.laws < 14) return fixedHabits
+    return (c[state].habits ??= habits(c.nature ?? customary(c[state].experience.personality)))
+  }
+  /** Quanto conta un evento per l'apprendimento: tutto fino alle leggi 13, poi in proporzione (`full` = premio intero). */
+  private weight(amount: number, full: number) {
+    return this.laws < 14 ? 1 : Math.min(1, amount / full)
+  }
+
   // Le spine si ereditano da un genitore; di rado compaiono o si perdono. I mondi già evoluti
   // non le sviluppano e non consumano numeri casuali: la loro storia resta la stessa.
   private thorns(parent?: Animal, mate?: Animal) {
@@ -888,6 +925,7 @@ export class Simulation {
     const aquatic = this.habitat(lineage, parent, mate)
     const breath = this.breath(aquatic, parent, mate)
     const guard = this.guard(color, parent, mate)
+    const nature = this.nature(this.nextId, parent, mate)
     const spines = this.thorns(parent, mate)
     const toxin = this.venom(parent, mate)
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
@@ -925,6 +963,7 @@ export class Simulation {
       aquatic,
       ...breath,
       ...(guard && { guard }),
+      ...(nature && { nature }),
       ...(mutability !== undefined && { mutability }),
       ...(spines && { spines }),
       ...(toxin && { toxin, venom: toxin >= E.toxinVisible }),
@@ -963,7 +1002,7 @@ export class Simulation {
           E.basalCost * E.longevityCost * (longevity - 1) + (spines ? E.spineCost : 0) + E.toxinCost * toxin +
           E.breathCost * ((breath.gills ?? 0) + (breath.lungs ?? 0)),
         ...traits(visible, aquatic),
-        experience: new Experience(this.map.seed ^ Math.imul(this.nextId - 1, 0x9e3779b1)),
+        experience: new Experience(this.map.seed ^ Math.imul(this.nextId - 1, 0x9e3779b1), nature),
         escaping: false,
         drinking: false,
         sleeping: false,
@@ -1622,7 +1661,8 @@ export class Simulation {
       const thorny = tastes.reduce((a, b) => (b[2] > a[2] ? b : a))[0]
       c.health = Math.max(0, c.health - this.wound(c, hurt, thorny))
       c.pain = Math.min(100, c.pain + hurt)
-      s.brain.reward(C.painReward, causes.eating)
+      s.brain.reward(C.painReward * this.weight(hurt, C.fullHarm), causes.eating)
+      s.felt = c.health
       this.scratches++
     }
     // Il male di ogni pianta si lega al suo colore.
@@ -1668,7 +1708,7 @@ export class Simulation {
       if (plant) waste.plant += meal - amount
     } else this.ledger.wasted.digestion += meal - amount
     c[state].experience.remember('food', c)
-    c[state].brain.reward(C.foodReward, cause)
+    c[state].brain.reward(C.foodReward * this.weight(amount, C.fullMeal), cause)
     const available = c.energy + amount
     const stored = c.reserve + Math.max(0, available - 100)
     c.reserve = Math.min((c[state].counts.reserve ?? 0) * E.reserveCapacity, stored)
@@ -1885,9 +1925,14 @@ export class Simulation {
         prey.pain = Math.min(100, prey.pain + damage)
         prey[state].experience.remember('attacker', c, c.id)
         prey[state].experience.remember('danger', prey)
-        prey[state].brain.reward(C.painReward, causes.moving)
-        if (this.canEscape(prey, c)) {
-          prey[state].fleeUntil = this.tick + E.fearSeconds * HZ
+        prey[state].brain.reward(C.painReward * this.weight(damage, C.fullHarm), causes.moving)
+        // Il danno del morso è già imparato: al prossimo pensiero non conta di nuovo.
+        prey[state].felt = prey.health
+        const scare = this.habits(prey).fearSeconds
+        // Un morso sveglia anche chi non ha il riflesso di scappare.
+        if (this.laws >= 14) prey[state].sleeping = false
+        if (scare > 0 && this.canEscape(prey, c)) {
+          prey[state].fleeUntil = this.tick + scare * HZ
           // Direzione opposta a chi morde: la preda vi sterza coi propri motori (advance).
           prey[state].flee = Math.atan2(delta(prey.y - c.y, H), delta(prey.x - c.x, W))
         }
@@ -1905,7 +1950,8 @@ export class Simulation {
           wound = E.spineWound / this.heft(c) / (1 + E.armorShield * (s.counts.armor ?? 0))
           c.health = Math.max(0, c.health - this.wound(c, wound, prey))
           c.pain = Math.min(100, c.pain + wound)
-          s.brain.reward(C.painReward, causes.biting)
+          s.brain.reward(C.painReward * this.weight(wound, C.fullHarm), causes.biting)
+          s.felt = c.health
           this.pricks++
         }
         this.suffer(c, prey, meal, wound)
@@ -1935,7 +1981,7 @@ export class Simulation {
   private pair(c: Animal) {
     if (
       !c[state].counts.repro ||
-      c.energy < E.mateReserve ||
+      c.energy < this.habits(c).mateReserve ||
       this.creatures.length + this.eggs.length + 2 > E.safetyLimit
     )
       return false
@@ -1945,7 +1991,7 @@ export class Simulation {
           c === other ||
           !other[state].counts.repro ||
           other.age < other[state].matureAt ||
-          other.energy < E.mateReserve ||
+          other.energy < this.habits(other).mateReserve ||
           other.health <= 0 ||
           other[state].sleeping
         )
@@ -2094,6 +2140,13 @@ export class Simulation {
   private think(c: Animal) {
     const s = c[state],
       brain = s.brain
+    if (this.laws >= 14) {
+      // Si impara anche da ciò che non è un pasto né un morso: veleno, asfissia, malattia, guarigione.
+      const change = c.health - (s.felt ?? c.health)
+      if (Math.abs(change) >= C.noticed)
+        brain.reward(Math.max(-1, Math.min(1, change / C.fullHarm)), causes.moving)
+      if (Math.abs(change) >= C.noticed || s.felt === undefined) s.felt = c.health
+    }
     const input = brain.senses
     const mind = s.experience,
       personality = mind.personality
@@ -2340,11 +2393,21 @@ export class Simulation {
     const leak = this.leak(c)
     if (free && wet)
       c.hydration = Math.min(100, c.hydration + (leak * E.drinkPerSecond * gills ** E.soakPower) / HZ)
-    const drink = biome === 1 && !soak && c.hydration < E.drinkBelow && !fear
+    const habit = this.habits(c)
+    // Dalle leggi 14 chi vede un pericolo da cui guardarsi non si ferma a bere né si addormenta, finché regge.
+    const wary = this.laws >= 14 && s.escaping
+    const drink =
+      biome === 1 && !soak && c.hydration < habit.drinkBelow && !fear && (!wary || c.hydration < E.nature.parched)
     if (drink && !s.drinking) {
       s.experience.remember('water', c)
-      s.brain.reward(C.drinkReward, causes.moving)
-    }
+      if (this.laws < 14) s.brain.reward(C.drinkReward, causes.moving)
+      s.sip = c.hydration
+    } else if (this.laws >= 14 && s.drinking && !drink)
+      // Il premio arriva a sete placata e vale l'acqua bevuta: un sorso ripetuto non insegna più di una bevuta.
+      s.brain.reward(
+        C.drinkReward * this.weight(Math.max(0, c.hydration - (s.sip ?? c.hydration)), C.fullDrink),
+        causes.moving,
+      )
     s.drinking = drink
     const breathless = this.breathless(c, biome, c)
     if (breathless > 0) {
@@ -2382,7 +2445,7 @@ export class Simulation {
       (this.tick + c.id) % HZ === 0
     )
       this.dwindle(c)
-    c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
+    c.fear = Math.max(0, Math.min(100, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ)))
     c.pain = Math.max(0, c.pain - E.painRecovery / HZ)
     const mended = c.health > 0 && !fear && (free || !breathless) ? this.recover(c, rhythm) : 0
     c.biting = s.biteAt - this.tick > (E.biteInterval - E.biteDuration) * HZ
@@ -2390,8 +2453,9 @@ export class Simulation {
       0,
       Math.min(100, c.fatigue + (s.sleeping ? -E.sleepRecovery : E.fatigueRate * brain.speed) / HZ),
     )
-    if (!fear && !s.sleeping && c.fatigue >= E.sleepAt) s.experience.sleep()
-    s.sleeping = !fear && (s.sleeping ? c.fatigue > E.wakeAt : c.fatigue >= E.sleepAt)
+    const drowsy = !fear && c.fatigue >= habit.sleepAt && (!wary || c.fatigue >= 100)
+    if (drowsy && !s.sleeping) s.experience.sleep()
+    s.sleeping = s.sleeping ? !fear && c.fatigue > E.wakeAt : drowsy
     if (c.energy < E.reserveAt && c.reserve > 0) {
       const amount = Math.min(c.reserve, 100 - c.energy)
       c.reserve -= amount
@@ -2452,7 +2516,7 @@ export class Simulation {
                     ? 'Affamata'
                     : s.counts.meat && brain.eat
                       ? 'In caccia'
-                      : s.counts.repro && c.age >= s.matureAt && c.energy >= E.mateReserve
+                      : s.counts.repro && c.age >= s.matureAt && c.energy >= this.habits(c).mateReserve
                         ? 'In cerca di partner'
                         : Math.hypot(velocity.vx, velocity.vy) < 1
                           ? 'Riposa'

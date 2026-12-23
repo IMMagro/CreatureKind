@@ -1,4 +1,4 @@
-import { cognition as C } from './config.ts'
+import { cognition as C, ecology as E } from './config.ts'
 import { delta, H, rng, W, wrap, type Point } from './terrain.ts'
 
 export type MemoryKind = keyof typeof C.initial
@@ -16,7 +16,8 @@ export class Experience {
   // Assente nei salvataggi precedenti al veleno.
   tastes?: Taste[]
 
-  constructor(seed: number) {
+  /** `nature`: carattere ereditato (leggi 14), che pesa per E.nature.shared; senza, il carattere è solo individuale. */
+  constructor(seed: number, nature?: Personality) {
     const random = rng(seed)
     this.personality = {
       boldness: random(),
@@ -24,6 +25,9 @@ export class Experience {
       curiosity: random(),
       aggression: random(),
     }
+    if (!nature) return
+    for (const k of Object.keys(this.personality) as (keyof Personality)[])
+      this.personality[k] += (nature[k] - this.personality[k]) * E.nature.shared
   }
 
   remember(kind: MemoryKind, point: Point, id = 0) {
