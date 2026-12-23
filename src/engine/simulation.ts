@@ -518,9 +518,8 @@ export class Simulation {
   /** Varietà diventate specie durante la simulazione (i fondatori esclusi). */
   speciations = 0
   private map: Terrain
-  // Parte del mondo coperta d'acqua (bassa o profonda) e umidità del suolo per casella del campo disciolto (flora.ts
-  // moisture), dalla distanza dall'acqua: si ricavano dalla mappa.
-  private waterShare: number
+  // Umidità del suolo per casella del campo disciolto (flora.ts moisture), dalla distanza dall'acqua: si ricava dalla
+  // mappa.
   private moisture: Float32Array
   private random: ReturnType<typeof rng>
   private foodGrid = new Grid<Alga>()
@@ -554,7 +553,6 @@ export class Simulation {
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
   constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 4) {
     this.map = map
-    this.waterShare = map.tiles.reduce((n, t) => n + Number(t <= 1), 0) / map.tiles.length
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
     this.moisture = dampness(this.nutrients.wet)
@@ -626,8 +624,8 @@ export class Simulation {
       const lineage = this.floraLineages[tries % forms.length],
         gene = lineage.ref
       const p = { x: this.random() * W, y: this.random() * H }
-      if (this.random() >= this.fitness(gene, p) || this.foodGrid.nearby[sector(p)][4].length >= E.crowding)
-        continue
+      const fit = this.fitness(gene, p)
+      if (this.random() >= fit || this.crowded(p, plantEnergy(gene), fit)) continue
       // Età a caso lungo tutta la vita, così le piante non muoiono tutte insieme; chi è ancora giovane è già germoglio.
       const plant = this.addPlant(p, { gene, lineage: lineage.id }, true)
       const age = Math.round(this.random() * (plant.dies! - this.tick))
@@ -978,22 +976,12 @@ export class Simulation {
     for (const f of this.food) sum += f.energy! * (1 - (f.grazed ?? 0))
     return sum
   }
-  /** Leggi 4: energia che la vegetazione può ancora aggiungere, entro il suo limite (maxAlgae piante medie) e
-   * entro energyBudget per il mondo intero (`extra` è energia che sta per entrare). */
+  /** Leggi 4: energia che la vegetazione può ancora aggiungere entro energyBudget per il mondo intero (`extra` è
+   * energia che sta per entrare). Non c'è un limite globale delle piante: la luce cade su ogni punto, e quanta
+   * vegetazione regge un punto lo decide il suo settore (crowded). Con un limite comune, ciò che si mangia in un
+   * lago ricrescerebbe in un prato lontano, e le piante che nessuno raggiunge terrebbero la luce di tutte le altre. */
   private floraRoom(extra = 0) {
-    const plants = this.vegetation()
-    return Math.min(
-      E.maxAlgae * E.algaeEnergy - plants,
-      E.energyBudget - this.storedEnergy() - extra - plants,
-    )
-  }
-  /** Leggi 4: posto per la vegetazione d'acqua e per quella di terra. La luce cade su ogni punto: il limite della
-   * vegetazione si divide fra acqua e terra secondo la loro superficie, così le une non tolgono la luce alle altre. */
-  private media() {
-    const used = [0, 0]
-    for (const f of this.food) used[this.map.at(f.x, f.y) <= 1 ? 1 : 0] += this.stock(f)
-    const cap = E.maxAlgae * E.algaeEnergy
-    return [cap * (1 - this.waterShare) - used[0], cap * this.waterShare - used[1]]
+    return E.energyBudget - this.storedEnergy() - extra - this.vegetation()
   }
   /** Vero se `extra` non sta nel bilancio del mondo. */
   private full(extra: number) {
@@ -1026,10 +1014,8 @@ export class Simulation {
     // Dalle leggi 4 il posto si conta in energia, perché le piante non valgono tutte uguale.
     if (this.laws >= 4) {
       for (const f of this.food) plants[region(f)] += this.stock(f)
-      this.vacancy = used.map(
-        (energy, i) =>
-          Math.min((E.maxAlgae * E.algaeEnergy) / count, E.energyBudget / count - energy) - plants[i],
-      )
+      // Il limite delle piante è nei settori (crowded): per zona resta solo la sua parte del bilancio dell'energia.
+      this.vacancy = used.map((energy, i) => E.energyBudget / count - energy - plants[i])
       return
     }
     for (const f of this.food) plants[region(f)]++
@@ -1099,7 +1085,7 @@ export class Simulation {
    * figli secondo la sua fecondità e la sua massa (le grandi raccolgono più luce, le brucate meno) e li disperde secondo i suoi pesi (spread). Il seme
    * attecchisce secondo quanto i suoi tratti si adattano al punto (fitness) e se il posto non è affollato; il figlio
    * può mutare (offspring). Restituisce l'energia della pianta nata, 0 se non ne è nata nessuna. */
-  private sprout(room: number, media: number[]) {
+  private sprout(room: number) {
     if (!this.food.length) return this.refound(room)
     for (let attempt = 0; attempt < E.flora.attempts; attempt++) {
       const waiting =
@@ -1115,7 +1101,9 @@ export class Simulation {
         p = this.scatter(this.climate, E.climateRadius)
         seed = this.seedOf(this.pick(this.food))
       } else {
-        const parent = this.pick(this.food)
+        // Solo le piante adulte fanno semi: le occasioni della luce vanno a loro, non si perdono sulle giovani.
+        let parent = this.pick(this.food)
+        for (let look = 0; look < 8 && !this.ripe(parent); look++) parent = this.pick(this.food)
         if (!this.ripe(parent)) continue
         // I semi vengono dalla luce raccolta: una pianta grande ne fa di più, una brucata di meno.
         const biomass = Math.sqrt(Math.min(1, this.stock(parent) / (E.flora.seedBiomass * E.algaeEnergy)))
@@ -1126,13 +1114,12 @@ export class Simulation {
         seed = this.seedOf(parent)
       }
       const fit = this.fitness(seed.gene, p)
-      if (this.random() >= fit) continue
-      const wet = this.map.at(p.x, p.y) <= 1 ? 1 : 0
+      // Nemici e ombra si contano solo per il seme che il luogo accetterebbe (stesso esito, molti meno conti).
+      const luck = this.random()
+      if (luck >= fit || luck >= fit * this.escape(seed.gene, p)) continue
       const child = this.offspring(seed)
       const energy = plantEnergy(child.gene)
-      if (this.crowded(p, energy, fit) || energy > room || energy > media[wet] || !this.settle(p, energy))
-        continue
-      media[wet] -= energy
+      if (this.crowded(p, energy, fit) || energy > room || !this.settle(p, energy)) continue
       this.addPlant(p, child)
       if (waiting >= 0) this.sprouted++
       return energy
@@ -1140,13 +1127,31 @@ export class Simulation {
     return 0
   }
   /** Leggi 4: la luce cade su ogni punto, e un punto regge tanta vegetazione quanto vi si cresce bene. Nel settore del
-   * seme (circa 160 × 150 unità) l'energia delle piante non supera crowding alghe dove il seme prospera al meglio
+   * seme (circa 160 × 150 unità) l'energia delle piante non supera flora.crowding alghe dove il seme prospera al meglio
    * (fitness flora.lush o più), meno dove prospera poco: così la luce va dove c'è posto, per esempio dove si è
    * brucato, e non dove la vegetazione è già al completo. */
   private crowded(p: Point, energy: number, fit: number) {
     let used = energy
     for (const f of this.foodGrid.nearby[sector(p)][4]) used += this.stock(f)
-    return used > E.crowding * E.algaeEnergy * Math.min(1, fit / E.flora.lush)
+    return used > E.flora.crowding * E.algaeEnergy * Math.min(1, fit / E.flora.lush)
+  }
+  /** Leggi 4: parte dei semenzali che sfugge ai nemici specializzati (funghi, insetti, semivori) delle piante vicine
+   * e all'ombra di quelle più alte.
+   * Ogni nemico vive su piante simili: dove nel settore c'è molta vegetazione con tratti vicini a quelli del seme ce
+   * ne sono molti e il semenzale muore spesso; lontano dai suoi parenti sfugge (effetto Janzen-Connell). Così una
+   * forma comune si frena da sola e una rara attecchisce meglio, senza che nessuna sia protetta per nome. */
+  private escape(gene: Gene, p: Point) {
+    const F = E.flora
+    let kin = 0,
+      taller = 0
+    for (const f of this.foodGrid.nearby[sector(p)][4]) {
+      kin += this.stock(f) * Math.exp(-geneDistance(gene, f.gene!) / F.enemyRange)
+      taller += this.stock(f) * Math.min(1, Math.max(0, (f.gene!.size - gene.size) / F.shadeSpan))
+    }
+    // La luce arriva prima alle piante più alte: sotto una chioma fitta il semenzale piccolo resta all'ombra (tanto più
+    // quanto più è bassa rispetto alle vicine, del tutto da shadeSpan di taglia in giù), e
+    // attecchisce soprattutto nelle radure (dove si è brucato o una pianta grande è morta).
+    return Math.exp((-F.enemies * kin - F.shade * taller) / (F.crowding * E.algaeEnergy))
   }
   /** Leggi 4, nessuna pianta rimasta: dal fondo e dal vento torna una forma di partenza a caso, dove può vivere. */
   private refound(room: number) {
@@ -1231,7 +1236,7 @@ export class Simulation {
    * sulla terra concima il suolo. */
   private wither(f: Plant) {
     const left = this.stock(f)
-    const solute = this.nutrients.add(f.x, f.y, left * E.decayDissolve)
+    const solute = this.soak(f.x, f.y, left * E.decayDissolve)
     this.nutrients.flows.dissolved += solute
     this.ledger.rotted += left - solute
     if (!solute) this.soil.change(f.x, f.y, E.manure * left)
@@ -1305,7 +1310,7 @@ export class Simulation {
       const left = d.initial * Math.max(0, 1 - (this.tick - d.born) / (E.dungSeconds * HZ))
       // In acqua una parte di ciò che si decompone si scioglie: nutre chi assorbe dalla superficie.
       const lost = d.energy - left
-      const solute = this.nutrients.add(d.x, d.y, lost * E.decayDissolve)
+      const solute = this.soak(d.x, d.y, lost * E.decayDissolve)
       this.nutrients.flows.excreted += solute
       this.ledger.rotted += lost - solute
       this.soil.change(d.x, d.y, E.dungManure * lost)
@@ -1364,7 +1369,9 @@ export class Simulation {
       for (const f of bucket) {
         if (d2(c, f) > E.biteRadius ** 2) continue
         // Più ha fame, più è disposta a mangiare ciò che l'ha fatta star male (come disgusted, contato una volta).
-        if (s.experience.aversion(f.color!) > 1 - c.energy / 100) refused = true
+        // Anche senza cervello il gusto amaro si sente al contatto: chi non resiste al veleno lo scarta d'istinto.
+        const bitter = F.bitter * effective(f.gene!.toxin) * (1 - (c.toxin ?? 0))
+        if (Math.max(bitter, s.experience.aversion(f.color!)) > 1 - c.energy / 100) refused = true
         else reach.push(f)
       }
     if (refused) this.refusals++
@@ -1378,8 +1385,13 @@ export class Simulation {
       if (room <= 1e-9) break
       const g = f.gene!,
         whole = f.energy!,
-        rest = (1 - (f.grazed ?? 0)) * whole,
+        // Radici e fusti sotto terra (o nel fondale) non si brucano: una pianta grande ne tiene flora.roots × taglia e
+        // ricresce da lì; della piccola non resta nulla che valga un boccone.
+        roots = F.roots * g.size * whole >= F.rootless ? F.roots * g.size * whole : 0,
+        rest = (1 - (f.grazed ?? 0)) * whole - roots,
         ripe = this.ripe(f)
+      // Brucata fino alle radici: per ora non c'è niente da mangiare.
+      if (rest <= 1e-9 * whole) continue
       const fruit = Math.min(rest, ripe ? Math.max(0, fruitShare(g) - (f.grazed ?? 0)) * whole : 0)
       // Prima il frutto, poi il corpo. Le spine rallentano: ogni unità del corpo costa 1 / (1 − thornGuard × spine)
       // del morso, e feriscono in proporzione al tempo del morso passato fra le spine.
@@ -1394,8 +1406,9 @@ export class Simulation {
         : 0
       if (rest - sweet - body <= 1e-9 * whole) {
         body = rest - sweet
-        this.removePlant(f)
-      } else f.grazed = 1 - (rest - sweet - body) / whole
+        if (roots) f.grazed = 1 - roots / whole
+        else this.removePlant(f)
+      } else f.grazed = 1 - (rest + roots - sweet - body) / whole
       const meal = sweet + body
       eaten += meal
       hurt += wound
@@ -2121,7 +2134,7 @@ export class Simulation {
       r.energy = r.initial * Math.max(0, fraction)
       // Dalle leggi 3 parte di ciò che la carcassa perde si scioglie nell'acqua; il resto è calore.
       const lost = Math.max(0, before - r.energy)
-      const solute = this.laws >= 3 ? this.nutrients.add(r.x, r.y, lost * E.decayDissolve) : 0
+      const solute = this.laws >= 3 ? this.soak(r.x, r.y, lost * E.decayDissolve) : 0
       this.nutrients.flows.dissolved += solute
       this.ledger.rotted += lost - solute
       if (fraction <= 0 || r.energy <= 0) {
@@ -2174,9 +2187,8 @@ export class Simulation {
       this.growth = Math.min(this.growth + rate / HZ, rate * E.flora.store)
       if (this.growth < E.algaeEnergy) return
       let room = this.floraRoom()
-      const media = this.media()
       while (this.growth >= E.algaeEnergy && this.food.length < E.flora.maxPlants && room > 0) {
-        const born = this.sprout(room, media)
+        const born = this.sprout(room)
         if (!born) break
         room -= born
         this.growth -= born
@@ -2240,19 +2252,26 @@ export class Simulation {
       // Dalle leggi 4 essuda in proporzione alla sua energia (un'alga delle leggi 3 vale algaeEnergy).
       const amount = this.laws < 4 ? each : (each * E.flora.exudation * this.stock(f)) / E.algaeEnergy
       if (room < amount) break
-      const added = this.nutrients.add(f.x, f.y, amount)
+      const added = this.soak(f.x, f.y, amount)
       this.nutrients.flows.exuded += added
       room -= added
     }
     this.nutrients.decay(E.nutrientLoss)
     this.nutrients.diffuse(E.nutrientDiffusion)
   }
+  /** Versa `amount` nel campo disciolto in (x, y): 0 se non si scioglie. Il campo ha caselle di 40 unità e una casella
+   * con un po' d'acqua prende tutto ciò che vi cade; dalle leggi 4 si scioglie solo ciò che cade proprio nell'acqua
+   * (acqua profonda o bassa), così una pianta di terra sulla riva non concima il lago con i suoi essudati. */
+  private soak(x: number, y: number, amount: number) {
+    if (this.laws >= 4 && this.map.at(x, y) > 1) return 0
+    return this.nutrients.add(x, y, amount)
+  }
   /** Aggancio per escrementi e altri scarti: scioglie `amount` di energia nell'acqua in (x, y) e restituisce quanto
    * si è disciolto, 0 sulla terra asciutta o nei mondi nati prima delle leggi 3. Chi chiama ha già tolto quell'energia
    * da dove stava e decide lui del resto (per esempio lasciarlo sul terreno). */
   dissolve(x: number, y: number, amount: number) {
     if (this.laws < 3) return 0
-    const added = this.nutrients.add(x, y, amount)
+    const added = this.soak(x, y, amount)
     this.nutrients.flows.excreted += added
     this.ledger.added += added
     return added

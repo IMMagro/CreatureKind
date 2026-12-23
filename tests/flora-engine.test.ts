@@ -38,7 +38,7 @@ type Inner = {
 // Accesso alle parti private del motore che le prove usano.
 type World = {
   graze(c: Creature): void
-  sprout(room: number, media: number[]): number
+  sprout(room: number): number
   offspring(seed: { gene: Gene; lineage: number }): { gene: Gene; lineage: number }
   addPlant(p: { x: number; y: number }, seed: { gene: Gene; lineage: number }, given?: boolean): Plant
   removePlant(f: Plant): void
@@ -133,7 +133,7 @@ test('in acqua la luce cala con la profondità e il disciolto limita chi gallegg
     const flora = E.flora as { attempts: number }
     const attempts = flora.attempts
     flora.attempts = 1
-    for (let i = 0; i < 4000; i++) if (open(sim).sprout(1e9, [1e9, 1e9])) born++
+    for (let i = 0; i < 4000; i++) if (open(sim).sprout(1e9)) born++
     flora.attempts = attempts
     return { born, uptake: sim.nutrients.flows.uptake, used: before - sim.nutrients.total() }
   }
@@ -146,9 +146,10 @@ test('in acqua la luce cala con la profondità e il disciolto limita chi gallegg
 })
 
 test('le spine pungono e tolgono parte del boccone, il veleno fa ammalare e si impara dal colore', () => {
-  const meal = (g: Gene) => {
+  const meal = (g: Gene, hunger = 30) => {
     const sim = new Simulation(map, 'primordial')
     const c = herbivore(sim)
+    c.energy = hunger
     const f = under(sim, c, g)
     const energy = c.energy,
       before = sim.totalEnergy()
@@ -159,7 +160,10 @@ test('le spine pungono e tolgono parte del boccone, il veleno fa ammalare e si i
   }
   const plain = meal({ ...base, size: 1 }),
     thorny = meal({ ...base, size: 1, thorns: 1 }),
-    toxic = meal({ ...base, size: 1, toxin: 0.9 })
+    // Il gusto amaro si sente d'istinto: solo chi è affamato mangia la pianta velenosa.
+    toxic = meal({ ...base, size: 1, toxin: 0.9 }, 5),
+    picky = meal({ ...base, size: 1, toxin: 0.9 })
+  assert.ok(picky.f.grazed === undefined && picky.sim.refusals === 1 && picky.sim.poisonings === 0)
   // Una pianta grande non finisce in un morso: resta brucata.
   assert.ok(plain.f.grazed! > 0 && plain.f.grazed! < 1 && plain.sim.food.includes(plain.f))
   assert.equal(plain.c.health, 100)
@@ -264,4 +268,48 @@ test('nel mondo la flora evolve: nascono stirpi, restano meno di 200 e la tabell
   const old = new Simulation(map, 'primordial', 3)
   assert.equal(old.floraRows.length, 0)
   assert.deepEqual(Object.keys(plant(old.food[0])), ['x', 'y', 'born'])
+})
+
+test('dalle leggi 4 si scioglie solo ciò che cade proprio nell’acqua, non sulla riva della stessa casella', () => {
+  type Soaking = { soak(x: number, y: number, amount: number): number }
+  const shore = (sim: Simulation) => {
+    for (let y = 0; y < map.tiles.length; y += 7) {
+      const p = { x: ((y * 37) % 6400) + 0.5, y: (y % 3600) + 0.5 }
+      if (map.at(p.x, p.y) > 1 && sim.nutrients.wet[sim.nutrients.index(p.x, p.y)]) return p
+    }
+    throw new Error('nessuna riva')
+  }
+  const now = new Simulation(map, 'primordial'),
+    before = new Simulation(map, 'primordial', 3)
+  const p = shore(now)
+  assert.equal((now as unknown as Soaking).soak(p.x, p.y, 5), 0)
+  assert.equal((before as unknown as Soaking).soak(p.x, p.y, 5), 5)
+})
+
+test('i semenzali muoiono vicino a piante uguali e all’ombra di quelle più alte', () => {
+  type Escaping = { escape(gene: Gene, p: { x: number; y: number }): number }
+  const sim = new Simulation(map, 'primordial')
+  clear(sim)
+  const p = { x: 1000, y: 1000 },
+    lineage = open(sim).floraLineages[0].id
+  const fill = (g: Gene) => {
+    clear(sim)
+    for (let i = 0; i < 10; i++) open(sim).addPlant({ x: p.x + i, y: p.y }, { gene: g, lineage }, true)
+  }
+  const escape = (g: Gene) => (sim as unknown as Escaping).escape(g, p)
+  const grass = gene('erba'),
+    shrub = gene('spinoso'),
+    plankton = gene('plancton')
+  // Fra le proprie simili i nemici specializzati ne uccidono di più che fra piante diverse e della stessa taglia.
+  fill(grass)
+  const amongKin = escape(grass)
+  fill({ ...plankton, size: grass.size })
+  assert.ok(amongKin < 0.8 * escape(grass), `${amongKin}`)
+  // Sotto i cespugli l'erba resta all'ombra; il cespuglio fra l'erba no.
+  fill(shrub)
+  const shaded = escape(grass)
+  fill(grass)
+  assert.ok(shaded < 0.8 * escape(shrub))
+  clear(sim)
+  assert.equal(escape(grass), 1)
 })

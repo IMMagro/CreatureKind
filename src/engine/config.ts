@@ -147,8 +147,15 @@ export const ecology = {
     sigma: 0.05,
     split: 0.3,
     maxLineages: 180,
-    // Occasioni per ogni unità del bilancio della luce: la fecondità decide chi fa figli, non quanti ne nascono.
-    attempts: 30,
+    // Occasioni (semi) per ogni unità del bilancio della luce: la fecondità decide chi fa figli, non quanti ne nascono.
+    // Una pianta fa molti semi e quasi tutti muoiono: dove la vegetazione è rada (brucata) la luce torna a essere il
+    // limite, come per le alghe delle leggi 3; con 30 solo un quinto della luce diventava piante e gli erbivori
+    // restavano la metà.
+    attempts: 120,
+    // Parte di una pianta grande (per unità di taglia) che resta sotto terra quando la si bruca; se vale meno di
+    // rootless di energia la pianta, brucata tutta, muore.
+    roots: 0.5,
+    rootless: 1,
     // Massa (in alghe delle leggi 3) da cui una pianta fa tutti i semi della sua fecondità; sotto ne fa in proporzione
     // alla radice della massa (le piccole e le brucate ne fanno meno).
     seedBiomass: 1,
@@ -156,14 +163,31 @@ export const ecology = {
     maxPlants: 4500,
     // Secondi di luce che si possono accumulare quando nessun seme attecchisce.
     store: 5,
-    // Prosperità (fitness) da cui un settore regge la vegetazione piena (crowding alghe).
+    // Prosperità (fitness) da cui un settore regge la vegetazione piena: flora.crowding alghe. La somma sui 960
+    // settori, dove crescono al meglio, è circa maxAlgae alghe: la vegetazione intera resta quella delle leggi 3, ma
+    // ogni luogo ha la sua luce.
     lush: 0.5,
+    crowding: 6,
     // Essudati di una pianta in acqua per unità di energia, rispetto a un'alga delle leggi 3 (nutrientExudation).
-    exudation: 1,
+    // Nelle leggi 3 quasi tutte le alghe stanno in acqua o sulla riva ed essudano tutte; qui essuda solo ciò che sta
+    // davvero in acqua: con 1,5 il flusso nel disciolto (essudati più piante morte) resta quello delle leggi 3, di cui
+    // vivono i primi organismi senza stomaco. Con 1 ne arrivava la metà e i fondatori crescevano a stento.
+    exudation: 1.5,
     // Sotto questa soglia spine e veleno non fanno effetto (flora.ts: il costo si paga lo stesso).
     defence: 0.1,
     // Umidità del suolo: moisture[0] lontano dall'acqua, 1 sulla riva, a metà strada dopo moisture[1] × ln 2 unità.
-    moisture: [0.5, 200],
+    moisture: [0.2, 200],
+    // Repulsione innata per il gusto amaro (chemiorecezione al contatto, senza bisogno di imparare): vale
+    // bitter × veleno della pianta × (1 − resistenza di chi mangia), e si confronta con la fame come il disgusto.
+    bitter: 1,
+    // Nemici specializzati dei semenzali: con un settore pieno (crowding alghe) di piante uguali al seme ne sopravvive
+    // e^−enemies; la somiglianza cala come e^(−distanza / enemyRange) fra i tratti (geneDistance).
+    enemies: 1.5,
+    enemyRange: 0.3,
+    // Ombra: sotto un settore pieno (crowding alghe) di piante più alte di almeno shadeSpan di taglia arriva e^−shade
+    // della luce; con una differenza minore l'ombra è in proporzione.
+    shade: 2,
+    shadeSpan: 0.3,
   },
   // Vita media di una pianta di taglia e crescita medie (secondi, si allunga col ritmo della biologia); ogni secondo
   // una pianta brucata ricresce di regrowRate × grow della sua energia; sotto lo zero le piante muoiono con

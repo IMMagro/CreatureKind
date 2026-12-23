@@ -52,7 +52,9 @@ test('la vita semplice sopravvive di ciò che assorbe e acquista cellule e vista
     eyes += (sight() - before.sight) / seeds.length
   }
   assert.ok(cells > 0.15, String(cells))
-  assert.ok(eyes > 0.1, String(eyes))
+  // Dalle leggi 4 i fondatori si moltiplicano più in fretta (il disciolto delle piante d'acqua): in 14 minuti la vista
+  // si diluisce fra più nati e cresce meno; che diventi di tutti lo controlla la prova primordiale di due ore.
+  assert.ok(eyes > 0.05, String(eyes))
 })
 
 test('il salvataggio ricorda l’origine; i mondi precedenti tengono le loro regole', () => {
