@@ -65,7 +65,7 @@ Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidi
 
 ## Leggi del mondo
 
-Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 14. Dalle leggi 2 in poi:
+Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 15. Dalle leggi 2 in poi:
 
 - **Veleno** (`toxin`, da 0 a 1): compare e cambia per mutazione e costa energia. Chi mangia carne, uova o carcasse velenose si ammala nei secondi dopo. Chi ha cellule cerebrali collega il male al colore della preda e la evita finché la fame non vince: ogni cellula cerebrale ricorda una preda. Il disgusto non passa ai figli.
 - **Tasso di mutazione** (`mutability`): parte da 0,4 (un figlio mutato ogni 2,5), si eredita e muta. Vale in proporzione anche per i pesi del cervello. Copiare con precisione costa energia al figlio.
@@ -85,6 +85,7 @@ Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salv
 - **Piante che maturano** (dalle leggi 12): una pianta nasce con il 30% della sua energia e il resto lo fissa crescendo con la luce. Chi mangia i germogli ricava poco e li uccide. Il corpo delle piante grandi e mature è fibroso (`fiber`): un intestino corto ne digerisce meno, più cellule digestive ne recuperano una parte. Fibra e cibo mangiato oltre il bisogno finiscono negli escrementi.
 - **Un corpo che costa** (dalle leggi 13): la madre paga solo le cellule con cui il figlio nasce, e ogni altra si paga quando cresce. Un corpo grande quindi costa di più. Chi finisce energia e riserve riassorbe una alla volta le ultime cellule cresciute, fino a metà corpo, e ne perde le funzioni; se torna a mangiare le ricresce. La carcassa vale le cellule rimaste.
 - **Carattere ereditario e meno automatismi** (dalle leggi 14, `src/engine/nature.ts`): metà del carattere si eredita, l'altra metà è individuale. Anche la sete a cui si beve, la stanchezza a cui si dorme, la durata della fuga dopo un morso (fino a nessun riflesso) e l'energia che si pretende per accoppiarsi sono geni. Chi vede un pericolo da cui guardarsi non si ferma a bere né si addormenta, finché regge. Si impara in proporzione a quanto si guadagna o si perde, compresa la salute persa per veleno, asfissia e malattia.
+- **Luce che conta per i sensi** (dalle leggi 15, `src/engine/sight.ts`): di notte e nell'acqua profonda gli occhi arrivano meno lontano. Un gene (`nature.night`) sceglie fra occhi da giorno e da notte: chi vede bene al buio vede meno alla luce piena, e si addormenta prima nelle ore sbagliate per i suoi occhi. Riconoscere un animale chiede occhi migliori che sentire cibo e acqua: con un occhio solo ci si riesce fino al 60% della portata, con due all'80%, con tre a tutta.
 - **Zone energetiche**: il mondo è diviso in quattro, ognuna con la propria parte di energia per le piante. A separarle è solo la distanza.
 - **Cicli lunghi**: siccità ed epoche calde o fredde con periodi non allineati all'anno. Dipendono solo da seme e tempo e compaiono nel diario.
 

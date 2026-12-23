@@ -56,6 +56,8 @@ export function look(
   tasteFood = false,
   // Dalle leggi 6 nessuna regola sceglie chi è preda e chi è minaccia: conta quanto è grande l'altro rispetto a sé.
   size?: (animal: Visible) => number,
+  // Dalle leggi 15 un animale si riconosce solo entro questa parte della portata.
+  sharp = 1,
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
@@ -67,7 +69,8 @@ export function look(
     alarm = 0
   const own = size?.(p) ?? 0
   const area = sector(p),
-    range2 = range * range
+    range2 = range * range,
+    animal2 = range2 * sharp * sharp
   for (let channel = 0; channel <= 5; channel += 5) {
     for (const bucket of channel
       ? others.nearby[area]
@@ -78,7 +81,7 @@ export function look(
         const x = delta(target.x - p.x, W),
           y = delta(target.y - p.y, H)
         const d2 = x * x + y * y
-        if (d2 > range2 || target === p) continue
+        if (d2 > (channel ? animal2 : range2) || target === p) continue
         // Le proprie uova non sono cibo.
         if (!channel && p.species && (target as Visible).species === p.species) continue
         const forward = cos * x + sin * y

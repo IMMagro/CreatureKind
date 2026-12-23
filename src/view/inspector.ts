@@ -42,6 +42,8 @@ function tags(c: Creature) {
           ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda le manca il respiro' + organs]
           : ['both', 'Anfibia', 'Se la cava sia in acqua sia sulla terra' + organs],
     )
+  if (c.nature?.night !== undefined && c.nature.night > 0.6)
+    list.push(['night', 'Notturna', 'Vede meglio al buio che in piena luce e dorme più volentieri di giorno'])
   if (c.hybrid)
     list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])
   if (c.spines)

@@ -12,10 +12,12 @@ export type Nature = Personality & {
   fright: number
   /** Energia che pretende prima di accoppiarsi. */
   patience: number
+  /** Occhi e attività (leggi 15): 0 tutto per il giorno, 1 tutto per la notte. */
+  night: number
 }
 const N = E.nature
 export const traits = ['boldness', 'sociability', 'curiosity', 'aggression'] as const
-const habitNames = ['thirst', 'wake', 'fright', 'patience'] as const
+const habitNames = ['thirst', 'wake', 'fright', 'patience', 'night'] as const
 const between = ([low, high]: readonly [number, number], v: number) => low + (high - low) * v
 
 /** Le soglie che corrispondono a un'indole. */
@@ -34,7 +36,9 @@ export function customary(p: Personality): Nature {
 /** Indole di chi nasce: ogni tratto viene da un genitore a caso e varia un poco. `noise` ha media 0 e scarto 1. */
 export function inheritNature(mother: Nature, father: Nature | undefined, random: () => number, noise: () => number) {
   const child = { ...mother }
+  // Un'indole delle leggi 14 non ha ancora tutti i tratti.
+  const of = (n: Nature, k: keyof Nature) => n[k] ?? (N.founder as Partial<Nature>)[k]!
   for (const k of [...traits, ...habitNames])
-    child[k] = Math.min(1, Math.max(0, (father && random() < 0.5 ? father : mother)[k] + noise() * N.sigma))
+    child[k] = Math.min(1, Math.max(0, of(father && random() < 0.5 ? father : mother, k) + noise() * N.sigma))
   return child
 }

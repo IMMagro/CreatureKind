@@ -53,9 +53,14 @@ export const ecology = {
     sleep: [50, 100],
     fear: [0, 2],
     mate: [40, 100],
-    founder: { thirst: 0.9, wake: 0.9, fright: 0.5, patience: 0.47 },
+    founder: { thirst: 0.9, wake: 0.9, fright: 0.5, patience: 0.47, night: 0.25 },
     parched: 20,
   },
+  // Leggi 15: quanto lontano si vede con la luce che c'è (sight.ts). `day` e `night`: quota della portata di giorno e
+  // di notte, per chi ha occhi da giorno e per chi li ha da notte; `deep`: luce che arriva nell'acqua profonda;
+  // `sharp`: parte della portata entro cui si riconosce un animale con uno, due, tre o più occhi; `rest`: quanta
+  // stanchezza in meno basta per dormire nelle ore in cui i propri occhi rendono poco.
+  seeing: { day: [1, 0.65], night: [0.35, 0.9], deep: 0.6, sharp: [0.6, 0.8, 1], rest: 25 },
   decaySeconds: 35,
   maxCells: 16,
   maxExtras: 3,
