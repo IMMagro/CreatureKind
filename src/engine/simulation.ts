@@ -1,4 +1,5 @@
 import { clarity, drowsiness, sharpness } from './sight.ts'
+import { decline, hazard, remaining, upkept, wornBy } from './ageing.ts'
 import { customary, habits, inheritNature, type Nature } from './nature.ts'
 import { Brain, causes, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
@@ -22,6 +23,7 @@ import {
   visibleWounds,
   type Condition,
   type Wound,
+  supply,
 } from './condition.ts'
 import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 import {
@@ -106,7 +108,8 @@ export type Creature = Point & {
   // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
   stage: string
   vigor: number
-  // Vita massima di questo individuo in secondi (gene della longevità compreso).
+  // Vita massima di questo individuo in secondi (gene della longevità compreso). Dalle leggi 16 è la vita attesa: si
+  // allunga per chi supera la media e si accorcia con fame e ferite.
   maxAge: number
   mood: string
   // Porta il seme di una pianta mangiata: lo lascerà dove si trova tra qualche secondo.
@@ -235,6 +238,8 @@ type State = {
   habits?: ReturnType<typeof habits>
   felt?: number
   sip?: number
+  // Leggi 16: usura accumulata (ageing.ts). Assente nei mondi più vecchi.
+  wear?: number
 }
 const fixedHabits = {
   drinkBelow: E.drinkBelow as number,
@@ -302,6 +307,7 @@ function uniform(c: Creature, s: State): Animal {
     habits: s.habits,
     felt: s.felt,
     sip: s.sip,
+    wear: s.wear,
   }
   const body: Uniform<Creature> & { [state]: State } = {
     x: c.x,
@@ -602,7 +608,8 @@ export class Simulation {
    * (parasites.ts). Dalla 12 le piante nascono piccole e crescono con la luce, e quelle grandi e mature sono fibrose. Dalla
    * 13 ogni cellula si paga quando cresce, e chi muore di fame consuma prima il proprio corpo (tissue, dwindle). Dalla
    * 14 il carattere si eredita per metà e le soglie di bere, dormire, scappare e accoppiarsi sono geni (nature.ts). Dalla
-   * 15 la vista dipende dalla luce, e un gene sceglie fra occhi da giorno e da notte (sight.ts). */
+   * 15 la vista dipende dalla luce, e un gene sceglie fra occhi da giorno e da notte (sight.ts). Dalla 16 l'usura si accumula, ripararla
+   * costa e la morte di vecchiaia non ha una data (ageing.ts). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -628,7 +635,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 15) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 16) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -2188,7 +2195,7 @@ export class Simulation {
 
     input[15] = c.energy / 100
     input[16] = 1 - c.hydration / 100
-    input[17] = ((1 - c.age / s.life) * c.health) / 100
+    input[17] = ((1 - Math.min(1, s.wear ?? c.age / s.life)) * c.health) / 100
     input[18] = brain.speed
     input[19] = this.tick < s.fleeUntil ? 1 : 0
     input[20] = c.pain / 100
@@ -2372,10 +2379,32 @@ export class Simulation {
     }
     if (c.health >= 100 && !c[state].condition.wounds.length) return 0
     const k = c[state].condition
-    const amount = rhythm * healing(k, c.cells.length, c.energy, c.hydration)
+    const s = c[state]
+    const amount =
+      rhythm * healing(k, c.cells.length, c.energy, c.hydration) * (s.wear === undefined ? 1 : decline(s.wear))
+    if (s.wear !== undefined) s.wear += (E.ageing.scar * Math.min(amount, 100 - c.health)) / 100
     c.health = Math.min(100, c.health + amount)
     mend(k, amount)
     return healCost(amount, c.cells.length)
+  }
+
+  /** Leggi 16: un passo di usura. Restituisce la spesa di riparazione risparmiata (negativa, al secondo) da chi non ha
+   * abbastanza cibo o acqua per ripararsi. */
+  private wearOut(c: Animal) {
+    const s = c[state]
+    // Chi arriva da un altro mondo o dal terrario ha l'usura che corrisponde alla vita che gli resta.
+    s.wear ??= c.age ? wornBy((c.maxAge - c.age) / s.life) : 0
+    const fed = supply(c.energy, E.hungerWeak) * supply(c.hydration, E.thirstWeak)
+    const real = upkept(c.longevity, fed)
+    s.wear += c.longevity / (real * s.life * HZ)
+    if ((this.tick + c.id) % HZ === 0) c.maxAge = Math.ceil(c.age + s.life * remaining(s.wear))
+    return E.basalCost * E.longevityCost * (real - c.longevity)
+  }
+  /** Se è arrivata la morte di vecchiaia: una data fissa, o dalle leggi 16 un rischio che cresce con l'usura. */
+  private expired(c: Animal) {
+    const s = c[state]
+    if (s.wear === undefined) return c.age >= s.life
+    return (this.tick + c.id) % HZ === 0 && this.random() < hazard(s.wear, 1 / s.life)
   }
 
   private advance(c: Animal) {
@@ -2435,8 +2464,9 @@ export class Simulation {
     if (s.seeds) this.shedSeeds(c)
     if (s.waste && s.waste.energy >= E.dungPerCell * c.cells.length) this.defecate(c)
     if ((this.tick + c.id) % HZ === 0) this.brush(c)
-    const fraction = c.age / s.life
-    c.vigor = vigor(fraction)
+    const repair = this.laws >= 16 ? this.wearOut(c) : 0
+    const fraction = s.wear ?? c.age / s.life
+    c.vigor = s.wear === undefined || fraction < E.youthUntil ? vigor(fraction) : decline(fraction)
     c.stage = stage(fraction)
     c.hydration =
       drink || soak
@@ -2503,12 +2533,12 @@ export class Simulation {
       ailing +
       mended +
       ((E.coldCost * chill) / insulation +
-        (this.running(c, command) + s.upkeep) * rhythm +
+        (this.running(c, command) + s.upkeep + repair) * rhythm +
         (E.movementCost * moved.work * HZ) / E.workUnit) /
         HZ
     c.energy -= burned
     this.ledger.metabolized += burned
-    if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || c.age >= s.life) return false
+    if (c.health <= 0 || c.energy <= 0 || c.hydration <= 0 || this.expired(c)) return false
     this.assess(c)
     // Sfalsare il pensiero riduce il carico per tick senza alterare la fisica.
     if (!s.sleeping && (this.tick + c.id) % E.thinkEvery === 0) this.think(c)
@@ -3069,6 +3099,9 @@ export class Simulation {
     copy.y = wrap(y, H)
     // Posata dal retino: parte da ferma.
     internal.vx = internal.vy = internal.omega = 0
+    // Dalle leggi 16 l'usura si ricalcola dalla vita che le resta; prima conta la data, che può essere cambiata.
+    internal.wear = undefined
+    if (this.laws < 16) internal.life = copy.maxAge
     // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce. Una varietà in attesa ha
     // il nome della specie madre: si riconosce dal corpo.
     const lineage =

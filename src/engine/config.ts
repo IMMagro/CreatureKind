@@ -61,6 +61,10 @@ export const ecology = {
   // `sharp`: parte della portata entro cui si riconosce un animale con uno, due, tre o più occhi; `rest`: quanta
   // stanchezza in meno basta per dormire nelle ore in cui i propri occhi rendono poco.
   seeing: { day: [1, 0.65], night: [0.35, 0.9], deep: 0.6, sharp: [0.6, 0.8, 1], rest: 25 },
+  // Leggi 16: invecchiamento graduale (ageing.ts). `steep`: quanto in fretta il rischio di morire cresce con l'usura;
+  // `late`: quanto tardi si perde forza; `scar`: usura lasciata dal ricostruire un corpo intero; `oldest`: usura
+  // massima di chi arriva da fuori.
+  ageing: { steep: 8, late: 4, scar: 0.05, oldest: 1.5 },
   decaySeconds: 35,
   maxCells: 16,
   maxExtras: 3,
