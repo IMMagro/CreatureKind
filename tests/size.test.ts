@@ -164,9 +164,12 @@ test('le punture feriscono meno un corpo grande', () => {
 })
 
 test('vita attesa: cresce con la radice quarta della massa adulta, solo dalle leggi 5', () => {
+  // La durata varia del 10% fra un individuo e l'altro: la media si fa su più mondi.
+  const maps = Array.from({ length: 12 }, (_, i) => new Terrain(i + 1))
   const mean = (laws: number, large: boolean) => {
-    const sim = new Simulation(map, 'primordial', laws)
-    const grown = sim.creatures.filter((c) => c.genome.length === (large ? 4 : 3))
+    const grown = maps
+      .flatMap((m) => new Simulation(m, 'primordial', laws).creatures)
+      .filter((c) => c.genome.length === (large ? 4 : 3))
     return (
       grown.reduce(
         (s, c) => s + inner(c).life / c.longevity / (laws < 5 ? 1 : inner(c).adult ** E.size.tempo),
