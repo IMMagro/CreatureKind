@@ -66,7 +66,7 @@ test('mondo primordiale (leggi 9): il bilancio chiude con tutte le forme di pian
   Simulation.checkRoom = true
   t.after(() => (Simulation.checkRoom = false))
   const sim = new Simulation(new Terrain(42), 'primordial')
-  assert.equal(sim.laws, 14)
+  assert.equal(sim.laws, 15)
   assert.ok(
     Object.values(sim.floraForms()).every((n) => n > 50),
     JSON.stringify(sim.floraForms()),

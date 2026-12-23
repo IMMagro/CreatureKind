@@ -1,3 +1,4 @@
+import { clarity, drowsiness, sharpness } from './sight.ts'
 import { customary, habits, inheritNature, type Nature } from './nature.ts'
 import { Brain, causes, gaussian, look, strength } from './brain.ts'
 import { Experience } from './experience.ts'
@@ -600,7 +601,8 @@ export class Simulation {
    * sono geni separati (oxygen.ts, breathless). Dalla 11 ci sono parassiti che passano per contatto ed escrementi
    * (parasites.ts). Dalla 12 le piante nascono piccole e crescono con la luce, e quelle grandi e mature sono fibrose. Dalla
    * 13 ogni cellula si paga quando cresce, e chi muore di fame consuma prima il proprio corpo (tissue, dwindle). Dalla
-   * 14 il carattere si eredita per metà e le soglie di bere, dormire, scappare e accoppiarsi sono geni (nature.ts). */
+   * 14 il carattere si eredita per metà e le soglie di bere, dormire, scappare e accoppiarsi sono geni (nature.ts). Dalla
+   * 15 la vista dipende dalla luce, e un gene sceglie fra occhi da giorno e da notte (sight.ts). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -626,7 +628,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 14) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 15) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -871,6 +873,10 @@ export class Simulation {
   private habits(c: Animal) {
     if (this.laws < 14) return fixedHabits
     return (c[state].habits ??= habits(c.nature ?? customary(c[state].experience.personality)))
+  }
+  /** Occhi e attività: da giorno (0) o da notte (1), leggi 15. */
+  private nocturnal(c: Animal) {
+    return c.nature?.night ?? E.nature.founder.night
   }
   /** Quanto conta un evento per l'apprendimento: tutto fino alle leggi 13, poi in proporzione (`full` = premio intero). */
   private weight(amount: number, full: number) {
@@ -2150,11 +2156,16 @@ export class Simulation {
     const input = brain.senses
     const mind = s.experience,
       personality = mind.personality
-    const threat = s.sight
+    // Dalle leggi 15 di notte e in profondità si vede meno lontano, e una forma si riconosce solo da più vicino.
+    const seeing =
+      this.laws >= 15
+        ? s.sight * clarity(light(this.tick), this.nocturnal(c), (s.biome ?? this.map.at(c.x, c.y)) === 0)
+        : s.sight
+    const threat = seeing
       ? (look(
           c,
           c.angle,
-          s.sight,
+          seeing,
           this.map,
           // Ciascuno sente ciò che sa digerire: chi ha stomaco e carne, tutto.
           !s.guts
@@ -2169,6 +2180,7 @@ export class Simulation {
           mind.tastes?.length ? (color) => mind.aversion(color) : undefined,
           this.laws >= 4,
           this.laws >= 6 ? (animal) => this.heft(animal as Animal) : undefined,
+          this.laws >= 15 ? sharpness(s.eyes.length) : 1,
         ) as Animal | undefined)
       : undefined
     mind.recall(c, c.angle, input)
@@ -2453,7 +2465,9 @@ export class Simulation {
       0,
       Math.min(100, c.fatigue + (s.sleeping ? -E.sleepRecovery : E.fatigueRate * brain.speed) / HZ),
     )
-    const drowsy = !fear && c.fatigue >= habit.sleepAt && (!wary || c.fatigue >= 100)
+    // Dalle leggi 15 ci si addormenta prima nelle ore in cui i propri occhi rendono poco.
+    const early = this.laws >= 15 ? drowsiness(light(this.tick), this.nocturnal(c)) : 0
+    const drowsy = !fear && c.fatigue >= habit.sleepAt - early && (!wary || c.fatigue >= 100)
     if (drowsy && !s.sleeping) s.experience.sleep()
     s.sleeping = s.sleeping ? !fear && c.fatigue > E.wakeAt : drowsy
     if (c.energy < E.reserveAt && c.reserve > 0) {
