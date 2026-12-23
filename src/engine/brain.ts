@@ -54,6 +54,8 @@ export function look(
   aversion?: (color: number) => number,
   // Dalle leggi 4 il disgusto vale anche per il cibo che ha un colore (piante, carcasse, uova).
   tasteFood = false,
+  // Dalle leggi 6 nessuna regola sceglie chi è preda e chi è minaccia: conta quanto è grande l'altro rispetto a sé.
+  size?: (animal: Visible) => number,
 ) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
@@ -61,7 +63,9 @@ export function look(
   inputs.fill(0, 23, 33)
   inputs[39] = 0
   let threat: Visible | undefined,
-    nearest = range * range
+    nearest = range * range,
+    alarm = 0
+  const own = size?.(p) ?? 0
   const area = sector(p),
     range2 = range * range
   for (let channel = 0; channel <= 5; channel += 5) {
@@ -90,6 +94,23 @@ export function look(
         if (channel) {
           const animal: Visible = target
           if (animal.id && recognize) inputs[39] = Math.max(inputs[39], recognize(animal.id))
+          if (animal.species !== p.species && size) {
+            const other = size(animal),
+              share = other / (own + other)
+            // Più è piccolo più attira; se ha una bocca, più è grande più allarma. Un pari grado fa entrambe le cose.
+            const near = 1 - Math.sqrt(d2) / range,
+              at = 2 + (lateral < 0 ? -index : index)
+            const taste = aversion && animal.color !== undefined ? 1 - aversion(animal.color) : 1
+            inputs[23 + at] = Math.max(inputs[23 + at], taste * Math.min(1, 2 * (1 - share)) * near)
+            if (!animal.armed) continue
+            const danger = Math.min(1, 2 * share) * near
+            inputs[28 + at] = Math.max(inputs[28 + at], danger)
+            if (danger > alarm) {
+              alarm = danger
+              threat = animal
+            }
+            continue
+          }
           if (animal.species !== p.species) {
             if ((animal.power ?? 0) < (p.power ?? 0)) {
               base = 23

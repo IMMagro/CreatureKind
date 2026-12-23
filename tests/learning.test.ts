@@ -163,3 +163,21 @@ test('Mangiare piante non cambia mai la voglia di mordere o di dividersi', () =>
   assert.ok(eaters.length > 20)
   for (const { animal } of eaters) for (const k of trained(sim, animal.id)) assert.ok(k < 3, String(k))
 })
+
+test('leggi 6: la taglia dice quanto un altro attira e quanto allarma, senza un confine scritto', () => {
+  const see = (size: number, armed: boolean) => {
+    const senses = new Float32Array(42)
+    const others = new Grid<Visible>()
+    const me = { x: 500, y: 500, id: 1, species: 'a' }
+    others.add({ x: 550, y: 500, id: 2, species: 'b', armed })
+    const mass = (a: Visible) => (a.id === 1 ? 1 : size)
+    const threat = look(me, 0, 100, map, new Grid(), others, senses, undefined, [0], undefined, false, mass)
+    return { prey: senses[25], danger: senses[30], threat: threat?.id }
+  }
+  const [small, equal, large] = [0.25, 1, 4].map((s) => see(s, true))
+  assert.ok(small.danger < equal.danger && equal.danger <= large.danger)
+  assert.ok(small.prey >= equal.prey && equal.prey > large.prey && large.prey > 0)
+  assert.equal(large.threat, 2)
+  // Senza bocca non fa paura, per quanto sia grande.
+  assert.deepEqual([see(4, false).danger, see(4, false).threat], [0, undefined])
+})
