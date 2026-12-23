@@ -24,6 +24,7 @@ import {
 import { farTerrain } from './terrain.ts'
 import { Water } from './water.ts'
 import { skyTint } from './light.ts'
+import { drawEgg } from './eggs.ts'
 import { Traces, drawShadow, drawRemains, drawDroppings } from './traces.ts'
 import { pruneFlora, type Flora } from './flora.ts'
 import { calm } from './motion.ts'
@@ -465,13 +466,7 @@ export class Scene {
       const { x, y } = cam.screen(egg)
       if (x < -6 * z || y < -6 * z || x > w + 6 * z || y > h + 6 * z) continue
       const progress = Math.min(1, (tick - egg.born) / (egg.hatch - egg.born))
-      const shake = progress > 0.8 ? Math.round(Math.sin(time * 16 + egg.id)) * z * 0.55 : 0
-      const size = Math.max(0.55, z)
-      this.draw('far', x, y + size * 3, size * 1.2, 0x0e1420, 0.48)
-      // Il guscio si incrina a metà dell'attesa e si spacca poco prima della schiusa.
-      this.draw(progress > 0.8 ? 'shell' : progress > 0.5 ? 'crack' : 'egg', x + shake, y, size)
-      this.draw('pixel', x + shake - size, y + size, size * 2, egg.color)
-      this.draw('pixel', x + shake - size, y - 2 * size, size, egg.color)
+      drawEgg(this.draw, egg, progress, x, y, z, time, plantTint)
       this.eggHits.push({ x, y, id: egg.id })
       const chosen = egg.id === (this.egg || this.hoverEgg)
       // Cinque tacche sotto l'uovo: si accendono con l'avanzare della schiusa.

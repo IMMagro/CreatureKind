@@ -4,7 +4,7 @@ import type { Random } from './terrain-fields.ts'
 export type Shape = { w: number; h: number; dots: Uint8Array }
 
 // Cifre = tinte dal buio (0) alla luce (4), punto = ombra portata.
-function shape(rows: string[]): Shape {
+export function shape(rows: string[]): Shape {
   const w = Math.max(...rows.map((r) => r.length))
   const dots = new Uint8Array(w * rows.length)
   rows.forEach((row, y) =>
@@ -85,31 +85,6 @@ export const flowers = [
   [' 44', ' 34', ' 1', '  .'],
   ['4 4', ' 3', ' 1'],
 ].map(shape)
-
-// La tinta 4 è la spiga bruna, non una luce.
-export const reeds = [
-  [
-    '      4',
-    '   4  4',
-    '   4  4  4',
-    '   1  1  4',
-    ' 3 1 31  1 3',
-    '  321 23 23',
-    '3 221322322 3',
-    ' 32212232123',
-    '  112112112',
-    '  ...1.11...',
-  ],
-  ['  4', '  4  4', '  1  4', ' 31 31 3', '3 2123 2', ' 2212212', '  11211', '  .....'],
-  ['   3', ' 3 2  3', ' 2 23 2', '  212 2', ' 121211', '  ....'],
-].map(shape)
-
-export const lilies = [
-  ['   2333', ' 233 3332', ' 2333 2221', ' 22333221', '  122211.', '    ....'],
-  ['  333', ' 33322', ' 2 221', '  111.', '   ..'],
-  [' 33', '3222', ' 11.'],
-].map(shape)
-export const lotus = shape(['  4 4', ' 43434', '  434', '   4'])
 
 export const stones = [
   [

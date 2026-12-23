@@ -2,6 +2,7 @@ import { COLS as W, ROWS as H, rng, type Terrain } from '../engine/terrain.ts'
 import { contours, depth, moisture, noise, type Random } from './terrain-fields.ts'
 import * as flora from './terrain-flora.ts'
 import type { Shape } from './terrain-flora.ts'
+import { plantPond } from './terrain-pond.ts'
 
 // Rampe dal buio alla luce: ombre verso il blu, luci verso il giallo.
 const grass = [
@@ -15,8 +16,6 @@ const deep = [0x1f7698, 0x1b668c, 0x19577f, 0x184a72]
 const rock = [0x3c4a58, 0x54636c, 0x758284, 0x9aa29a, 0xbfc1ac]
 const pebble = [0x80685a, 0x9a8069, 0xb59b7e, 0xd2bb98, 0xeedcb6]
 const sunken = [0x23808f, 0x2a8b96, 0x389b9f, 0x52adaa, 0x6cbdb3]
-const rush = [0x24564b, 0x2f6b4a, 0x4b8650, 0x7ba359, 0x7d4c38]
-const pad = [0x1e6a62, 0x27775c, 0x388a5b, 0x55a064, 0x7db56f]
 const blooms = [
   [0xf3ead0, 0xd9a94c],
   [0xd98fa0, 0xf0d9b0],
@@ -184,9 +183,7 @@ function plant(
     sands = packed(sand)
   const rocks = packed(rock),
     pebbles = packed(pebble),
-    stonesUnder = packed(sunken),
-    rushes = packed(rush),
-    pads = packed(pad)
+    stonesUnder = packed(sunken)
   const stamps: Stamp[] = []
   const put = (x: number, y: number, shape: Shape, colors: Uint32Array) =>
     stamps.push({ x, y, shape, colors, flip: random() < 0.5 })
@@ -309,20 +306,7 @@ function plant(
       if (tiles[i] === 1 && distance[i] > 5) put(px, py, flora.stones[int(3) ? 2 : 1], stonesUnder)
     }
   })
-  // Canneti lungo tratti di riva, ninfee poco più al largo.
-  spots(1300, 1, (x, y, home) => {
-    if (other[home] < 2 || distance[home] > 8) return
-    for (let n = 6 + int(14); n > 0; n--) {
-      const [px, py] = around(x, y, 24)
-      const i = index(px, py)
-      if (tiles[i] !== 1 || (distance[i] < 9 && other[i] < 2)) continue
-      if (distance[i] > 1 && distance[i] < 6) put(px, py, pick(flora.reeds), rushes)
-      else if (distance[i] > 6 && int(3)) {
-        put(px, py, pick(flora.lilies), pads)
-        if (int(6) === 0) put(px, py - 2, flora.lotus, packed([0, 0, 0, 0xf2c9cf, 0xf4ece4]))
-      }
-    }
-  })
+  plantPond({ spots, around, put, int, pick, index, tiles, distance, other })
 
   // Dal fondo al davanti: chi sta più in basso copre chi sta dietro.
   stamps.sort((a, b) => a.y - b.y)
