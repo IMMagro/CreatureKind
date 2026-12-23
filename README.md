@@ -65,7 +65,7 @@ Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidi
 
 ## Leggi del mondo
 
-Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 5. Dalle leggi 2 in poi:
+Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 6. Dalle leggi 2 in poi:
 
 - **Veleno** (`toxin`, da 0 a 1): compare e cambia per mutazione e costa energia. Chi mangia carne, uova o carcasse velenose si ammala nei secondi dopo. Chi ha cellule cerebrali collega il male al colore della preda e la evita finché la fame non vince: ogni cellula cerebrale ricorda una preda. Il disgusto non passa ai figli.
 - **Tasso di mutazione** (`mutability`): parte da 0,4 (un figlio mutato ogni 2,5), si eredita e muta. Vale in proporzione anche per i pesi del cervello. Copiare con precisione costa energia al figlio.
@@ -76,6 +76,7 @@ Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salv
   - *Sete*: l'acqua passa dalla pelle e si conserva nel corpo, quindi i corpi piccoli o sottili seccano prima. La corazza non perde acqua.
   - *Durata*: vita, maturità e attesa fra due figli crescono con la radice quarta della massa adulta.
   - La scorta di energia resta uguale per tutte: proporzionale alla massa premiava i corpi piccoli e svuotava un mondo su otto (`lab/taglia/uso`).
+- **Preda e minaccia** (dalle leggi 6): il cervello vede ogni altra specie come preda e, se ha una bocca, anche come minaccia, in proporzione alla taglia. Prima una regola sulla forza sceglieva una delle due e nascondeva il predatore da cui non si può fuggire. Prove in `lab/leggi6`.
 - **Zone energetiche**: il mondo è diviso in quattro, ognuna con la propria parte di energia per le piante. A separarle è solo la distanza.
 - **Cicli lunghi**: siccità ed epoche calde o fredde con periodi non allineati all'anno. Dipendono solo da seme e tempo e compaiono nel diario.
 
