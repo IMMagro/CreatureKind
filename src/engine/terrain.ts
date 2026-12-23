@@ -3,6 +3,13 @@ export const W = 6400,
 export const COLS = 2560,
   ROWS = 1440,
   TILE = W / COLS
+/** Rilievo: un'altezza ogni `RELIEF` caselle. Quota 0 è il pelo dell'acqua, in unità del mondo. */
+const RELIEF = 4,
+  RCOLS = COLS / RELIEF,
+  RROWS = ROWS / RELIEF,
+  STEEP = 620,
+  // Le colline sono più dolci dei fondali: su un pendio troppo ripido nessuno camminerebbe.
+  GENTLE = 0.42
 export type Point = { x: number; y: number }
 
 export function wrap(x: number, size: number) {
@@ -53,6 +60,7 @@ export class Terrain {
   seed: number
   tiles = new Uint8Array(COLS * ROWS)
   shore: Point[] = []
+  relief = new Float32Array(RCOLS * RROWS)
 
   constructor(seed: number) {
     this.seed = seed
@@ -76,6 +84,12 @@ export class Terrain {
       const v = field[i] - mean
       this.tiles[i] = v < -0.215 ? 0 : v < -0.102 ? 1 : v < -0.038 ? 2 : 3
     }
+    for (let y = 0; y < RROWS; y++)
+      for (let x = 0; x < RCOLS; x++) {
+        // Lo stesso rumore che decide i biomi: la riva cade dove l'acqua finisce.
+        const h = (field[(y * COLS + x) * RELIEF] - mean + 0.102) * STEEP
+        this.relief[y * RCOLS + x] = h > 0 ? h * GENTLE : h
+      }
     for (let y = 0; y < ROWS; y += 3) {
       for (let x = 0; x < COLS; x += 3) {
         const i = y * COLS + x
@@ -90,6 +104,18 @@ export class Terrain {
         }
       }
     }
+  }
+
+  /** Altezza del suolo (negativa sott'acqua), interpolata. */
+  height(x: number, y: number) {
+    const u = wrap(x, W) / TILE / RELIEF,
+      v = wrap(y, H) / TILE / RELIEF
+    const i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      b = v - j
+    const at = (p: number, q: number) => this.relief[(q % RROWS) * RCOLS + (p % RCOLS)]
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b
   }
 
   at(x: number, y: number) {

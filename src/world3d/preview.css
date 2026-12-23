@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe6ee; color: #f6fbff; font: 20px/1.15 'Jersey 10', monospace; }
+#world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#world:active { cursor: grabbing; }
+.pixel #world { image-rendering: pixelated; }
+.panel { position: fixed; background: #16263af0; border: 2px solid #3c5a78; border-radius: 6px; padding: 8px 12px; }
+#title { top: 12px; left: 12px; }
+#title b { font-size: 26px; font-weight: 400; display: block; }
+#card { top: 12px; right: 12px; text-align: right; max-width: 46vw; }
+#card b { font-size: 24px; font-weight: 400; font-style: italic; display: block; color: #ffe36b; }
+#bar { bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; width: max-content; }
+button { font: inherit; color: inherit; background: #24405c; border: 2px solid #3c5a78; border-radius: 4px; min-height: 44px; padding: 4px 14px; cursor: pointer; }
+button:hover { background: #31577b; }
+button:focus-visible { outline: 3px solid #ffe36b; }
+button[aria-pressed='true'] { background: #ffe36b; border-color: #ffe36b; color: #16263a; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; background: #16263a; font-size: 28px; }
+#help { bottom: 86px; left: 50%; transform: translateX(-50%); position: fixed; text-shadow: 0 1px 3px #0008; width: max-content; max-width: 94vw; text-align: center; }
+@media (max-width: 700px) { body { font-size: 18px; } button { padding: 4px 10px; } #help { bottom: 132px; } }
