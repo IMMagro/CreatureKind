@@ -252,7 +252,7 @@ test('una stirpe si divide quando i tratti si allontanano, e le stirpi vive rest
 
 test('nel mondo la flora evolve: nascono stirpi, restano meno di 200 e la tabella le descrive', () => {
   const sim = new Simulation(map, 'primordial')
-  assert.equal(sim.laws, 16)
+  assert.equal(sim.laws, 17)
   assert.equal(sim.floraRows.length, forms.length)
   const revision = sim.floraRevision
   // Una stirpe nuova chiede molte generazioni di piante: si aspetta la prima, entro 30 minuti.

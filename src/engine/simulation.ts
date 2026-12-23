@@ -1,4 +1,5 @@
 import { clarity, drowsiness, sharpness } from './sight.ts'
+import { transport } from './transport.ts'
 import { decline, hazard, remaining, upkept, wornBy } from './ageing.ts'
 import { customary, habits, inheritNature, type Nature } from './nature.ts'
 import { Brain, causes, gaussian, look, strength } from './brain.ts'
@@ -240,6 +241,8 @@ type State = {
   sip?: number
   // Leggi 16: usura accumulata (ageing.ts). Assente nei mondi più vecchi.
   wear?: number
+  // Leggi 17: quanto è nutrita ogni cellula espressa (transport.ts). Assente nei mondi più vecchi.
+  flow?: number[]
 }
 const fixedHabits = {
   drinkBelow: E.drinkBelow as number,
@@ -308,6 +311,7 @@ function uniform(c: Creature, s: State): Animal {
     felt: s.felt,
     sip: s.sip,
     wear: s.wear,
+    flow: s.flow,
   }
   const body: Uniform<Creature> & { [state]: State } = {
     x: c.x,
@@ -443,10 +447,11 @@ function digests(s: { guts: number; counts: Partial<Record<string, number>> }, p
   const meat = s.counts.meat ?? 0
   return s.guts + meat ? (plant ? s.guts : meat) / (s.guts + meat) : 1
 }
-function traits(cells: Cell[], aquatic: number) {
+function traits(cells: Cell[], aquatic: number, laws: number) {
   const counts: State['counts'] = {}
   for (const { type } of cells) counts[type] = (counts[type] ?? 0) + 1
-  const { range, eyes } = anatomy(cells)
+  const flow = laws >= 17 ? transport(cells) : undefined
+  const { range, eyes } = anatomy(cells, flow)
   return {
     counts,
     sight: range,
@@ -454,7 +459,8 @@ function traits(cells: Cell[], aquatic: number) {
     guts: counts.gut ?? 0,
     surface: exposure(cells),
     bulk: bulk(cells),
-    hull: hull(cells, aquatic),
+    hull: hull(cells, aquatic, flow),
+    flow,
     cost: E.basalCost + cells.reduce((s, c) => s + E.cellCost[c.type], 0),
   }
 }
@@ -609,7 +615,8 @@ export class Simulation {
    * 13 ogni cellula si paga quando cresce, e chi muore di fame consuma prima il proprio corpo (tissue, dwindle). Dalla
    * 14 il carattere si eredita per metà e le soglie di bere, dormire, scappare e accoppiarsi sono geni (nature.ts). Dalla
    * 15 la vista dipende dalla luce, e un gene sceglie fra occhi da giorno e da notte (sight.ts). Dalla 16 l'usura si accumula, ripararla
-   * costa e la morte di vecchiaia non ha una data (ageing.ts). */
+   * costa e la morte di vecchiaia non ha una data (ageing.ts). Dalla 17 il cibo arriva meno alle cellule lontane dagli
+   * stomaci (transport.ts). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -635,7 +642,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 16) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 17) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -1014,7 +1021,7 @@ export class Simulation {
         upkeep:
           E.basalCost * E.longevityCost * (longevity - 1) + (spines ? E.spineCost : 0) + E.toxinCost * toxin +
           E.breathCost * ((breath.gills ?? 0) + (breath.lungs ?? 0)),
-        ...traits(visible, aquatic),
+        ...traits(visible, aquatic, this.laws),
         experience: new Experience(this.map.seed ^ Math.imul(this.nextId - 1, 0x9e3779b1), nature),
         escaping: false,
         drinking: false,
@@ -1912,7 +1919,7 @@ export class Simulation {
     const x = delta(prey.x - c.x, W),
       y = delta(prey.y - c.y, H)
     const far = BODY_SCALE * (c[state].motion.reach * c.growth + prey[state].motion.reach * prey.growth)
-    return x * x + y * y > (far + E.size.lunge) ** 2 ? 0 : mouthsOn(c, prey, x, y, E.size.lunge)
+    return x * x + y * y > (far + E.size.lunge) ** 2 ? 0 : mouthsOn(c, prey, x, y, E.size.lunge, c[state].flow)
   }
   private bite(c: Animal) {
     const s = c[state]
@@ -2038,7 +2045,7 @@ export class Simulation {
    */
   private reach(c: Animal, command: number) {
     const s = c[state]
-    s.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic)
+    s.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic, s.flow)
     return terminal(
       s.hull,
       s.biome ?? this.map.at(c.x, c.y),
@@ -2342,8 +2349,8 @@ export class Simulation {
   private bump(c: Animal, other: Animal, nx: number, ny: number, bias = 0) {
     const a = c[state],
       b = other[state]
-    a.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic)
-    b.hull ??= hull(other.genome.slice(0, other.cells.length), other.aquatic)
+    a.hull ??= hull(c.genome.slice(0, c.cells.length), c.aquatic, a.flow)
+    b.hull ??= hull(other.genome.slice(0, other.cells.length), other.aquatic, b.flow)
     collide(a, a.hull.mass, b, b.hull.mass, nx, ny, bias)
   }
 
@@ -2478,7 +2485,7 @@ export class Simulation {
       if (size !== c.cells.length) {
         if (this.laws >= 13) c.energy -= E.body.tissue * (size - c.cells.length)
         growBody(c.cells, c.genome, size, c.angle, s.motion)
-        Object.assign(s, traits(c.genome.slice(0, size), aquatic))
+        Object.assign(s, traits(c.genome.slice(0, size), aquatic, this.laws))
       }
     } else if (
       this.laws >= 13 &&
@@ -2507,7 +2514,7 @@ export class Simulation {
     }
     // Velocità desiderata, come frazione della velocità di regime nel mezzo: diventa una spinta in locomote().
     const command = drink || s.sleeping ? 0 : c.vigor * c.fitness * this.limber(rhythm) * (fear ? E.flightSpeed : brain.speed)
-    s.hull ??= hull(c.genome.slice(0, c.cells.length), aquatic)
+    s.hull ??= hull(c.genome.slice(0, c.cells.length), aquatic, s.flow)
     const velocity = { vx: s.vx, vy: s.vy }
     const phase = c.id * 2.39996323 + (2 * Math.PI * E.gaitHz * this.tick) / HZ
     // Velocità angolare chiesta ai motori: quella del cervello (sterzo × turnSpeed); nella fuga verso la direzione
@@ -2713,7 +2720,7 @@ export class Simulation {
     shrinkBody(c.cells, s.motion, size)
     s.condition.wounds = s.condition.wounds.filter((w) => w.cell < size)
     c.growth = (size - 0.5) / c.genome.length
-    Object.assign(s, traits(c.genome.slice(0, size), c.aquatic))
+    Object.assign(s, traits(c.genome.slice(0, size), c.aquatic, this.laws))
     const gained = E.body.tissue * E.body.reclaim
     c.energy += gained
     this.ledger.metabolized += E.body.tissue - gained
@@ -2920,7 +2927,7 @@ export class Simulation {
     if (!internal.experience) {
       internal.experience = new Experience(seed ^ Math.imul(animal.id, 0x9e3779b1))
       internal.drinking = internal.escaping = false
-      Object.assign(internal, traits(animal.cells, animal.aquatic ?? 0.12))
+      Object.assign(internal, traits(animal.cells, animal.aquatic ?? 0.12, 1))
     } else Object.setPrototypeOf(internal.experience, Experience.prototype)
     animal.longevity ??= 1
     animal.aquatic ??= 0.12
@@ -3102,6 +3109,9 @@ export class Simulation {
     // Dalle leggi 16 l'usura si ricalcola dalla vita che le resta; prima conta la data, che può essere cambiata.
     internal.wear = undefined
     if (this.laws < 16) internal.life = copy.maxAge
+    // Dalle leggi 17 gli organi rendono secondo dove stanno: fra un mondo vecchio e uno nuovo si rifanno i conti.
+    if (this.laws >= 17 || internal.flow)
+      Object.assign(internal, traits(copy.genome.slice(0, copy.cells.length), copy.aquatic, this.laws))
     // La stirpe torna quella del mondo, se la specie esiste ancora; altrimenti rinasce. Una varietà in attesa ha
     // il nome della specie madre: si riconosce dal corpo.
     const lineage =

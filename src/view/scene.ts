@@ -481,7 +481,8 @@ export class Scene {
         this.marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       }
     }
-    // Stessi raggi e stessa portata del cervello: uno per settore coperto da un occhio.
+    // Stessi raggi del cervello, uno per settore coperto da un occhio, con la portata piena: il buio (leggi 15) e il
+    // trasporto interno (leggi 17) possono accorciarla.
     if (this.rays && target) {
       // Raggi dalla forma a riposo: la deformazione non fa tremare la vista.
       const body = anatomy(target.genome.slice(0, target.cells.length))

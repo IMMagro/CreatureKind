@@ -65,7 +65,7 @@ Il clima (`climate.ts`) divide il mondo in 32 × 18 zone con temperatura e umidi
 
 ## Leggi del mondo
 
-Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 16. Dalle leggi 2 in poi:
+Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salvati non cambiano, le novità di questa sezione valgono per quelli nuovi. I mondi nuovi nascono con le leggi 17. Dalle leggi 2 in poi:
 
 - **Veleno** (`toxin`, da 0 a 1): compare e cambia per mutazione e costa energia. Chi mangia carne, uova o carcasse velenose si ammala nei secondi dopo. Chi ha cellule cerebrali collega il male al colore della preda e la evita finché la fame non vince: ogni cellula cerebrale ricorda una preda. Il disgusto non passa ai figli.
 - **Tasso di mutazione** (`mutability`): parte da 0,4 (un figlio mutato ogni 2,5), si eredita e muta. Vale in proporzione anche per i pesi del cervello. Copiare con precisione costa energia al figlio.
@@ -87,6 +87,7 @@ Ogni mondo tiene le leggi con cui è nato (`laws` nel motore): i mondi già salv
 - **Carattere ereditario e meno automatismi** (dalle leggi 14, `src/engine/nature.ts`): metà del carattere si eredita, l'altra metà è individuale. Anche la sete a cui si beve, la stanchezza a cui si dorme, la durata della fuga dopo un morso (fino a nessun riflesso) e l'energia che si pretende per accoppiarsi sono geni. Chi vede un pericolo da cui guardarsi non si ferma a bere né si addormenta, finché regge. Si impara in proporzione a quanto si guadagna o si perde, compresa la salute persa per veleno, asfissia e malattia.
 - **Luce che conta per i sensi** (dalle leggi 15, `src/engine/sight.ts`): di notte e nell'acqua profonda gli occhi arrivano meno lontano. Un gene (`nature.night`) sceglie fra occhi da giorno e da notte: chi vede bene al buio vede meno alla luce piena, e si addormenta prima nelle ore sbagliate per i suoi occhi. Riconoscere un animale chiede occhi migliori che sentire cibo e acqua: con un occhio solo ci si riesce fino al 60% della portata, con due all'80%, con tre a tutta.
 - **Invecchiamento graduale** (dalle leggi 16, `src/engine/ageing.ts`): l'usura del corpo cresce a ogni istante e la morte di vecchiaia non ha più una data. Il rischio di morire cresce sempre più in fretta con l'usura: metà di una stirpe muore prima della vita attesa, qualcuno la supera di parecchio. Il gene della longevità è quanto un corpo si ripara, e ripararsi costa energia; chi non ha cibo o acqua smette di farlo e invecchia prima. Guarire una ferita lascia un po' di usura. La forza e la guarigione calano poco alla volta.
+- **Trasporto interno** (dalle leggi 17, `src/engine/transport.ts`): il cibo parte dal nucleo e dagli organi che digeriscono e passa da una cellula alla vicina. Alle prime arriva tutto, a quelle lontane sempre meno: motori, occhi e bocche mal nutriti rendono meno e costano uguale da mantenere. Un corpo piccolo non se ne accorge, uno grande deve distribuire gli stomaci o restare compatto.
 - **Zone energetiche**: il mondo è diviso in quattro, ognuna con la propria parte di energia per le piante. A separarle è solo la distanza.
 - **Cicli lunghi**: siccità ed epoche calde o fredde con periodi non allineati all'anno. Dipendono solo da seme e tempo e compaiono nel diario.
 

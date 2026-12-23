@@ -233,21 +233,22 @@ export function touching(a: Pose, b: Pose, dx: number, dy: number) {
   return false
 }
 /** Quante bocche di `a` arrivano a `lunge` unità del mondo dalla membrana di `b`. (dx, dy) va dal nucleo di `a` a
- * quello di `b`, in unità del mondo. */
-export function mouthsOn(a: Pose, b: Pose, dx: number, dy: number, lunge: number) {
+ * quello di `b`, in unità del mondo. Con `flow` (transport.ts) ogni bocca conta per quanto è nutrita. */
+export function mouthsOn(a: Pose, b: Pose, dx: number, dy: number, lunge: number, flow?: readonly number[]) {
   const ca = Math.cos(a.angle) * a.growth,
     sa = Math.sin(a.angle) * a.growth,
     cb = Math.cos(b.angle) * b.growth,
     sb = Math.sin(b.angle) * b.growth
   let mouths = 0
-  for (const p of a.cells) {
+  for (let i = 0; i < a.cells.length; i++) {
+    const p = a.cells[i]
     if (p.type !== 'mouth') continue
     const x = ca * p.x - sa * p.y - dx / BODY_SCALE,
       y = sa * p.x + ca * p.y - dy / BODY_SCALE
     for (const q of b.cells) {
       const reach = (radius(p) * a.growth + radius(q) * b.growth) * 1.45 + lunge / BODY_SCALE
       if ((x - cb * q.x + sb * q.y) ** 2 + (y - sb * q.x - cb * q.y) ** 2 <= reach * reach) {
-        mouths++
+        mouths += flow?.[i] ?? 1
         break
       }
     }
@@ -287,24 +288,34 @@ export function mechanics(body: readonly Cell[]) {
  * baricentro (pesato per massa, come in `mechanics`) fa ruotare il corpo. `spin` è il momento di queste
  * spinte ideali diviso per l'inerzia (positivo = verso +v): misura lo sbilanciamento della forma, mentre la
  * rotazione vera, che dipende da mezzo, arti e reclutamento, si integra in locomotion.ts.
- * Ogni occhio guarda nella direzione in cui sta rispetto al nucleo.
+ * Ogni occhio guarda nella direzione in cui sta rispetto al nucleo. Con `flow` (transport.ts) motori e occhi rendono
+ * per quanto sono nutriti.
  */
-export function anatomy(body: readonly Cell[]) {
+export function anatomy(body: readonly Cell[], flow?: readonly number[]) {
   const { cells, cv, inertia } = mechanics(body)
   let thrust = 0,
     torque = 0
   const eyes: number[] = []
-  for (const c of cells) {
+  // L'occhio nutrito meglio dà la portata di base, gli altri la allungano.
+  let best = 0,
+    sum = 0
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i],
+      fed = flow?.[i] ?? 1
     const { u, v } = place(c)
-    if (c.type === 'eye') eyes.push(Math.atan2(v, u))
+    if (c.type === 'eye') {
+      eyes.push(Math.atan2(v, u))
+      best = Math.max(best, fed)
+      sum += fed
+    }
     if (c.type === 'motor') {
-      const force = u < 0 ? 1 : E.offAxis
+      const force = (u < 0 ? 1 : E.offAxis) * fed
       thrust += force
       // Spinta lungo +u applicata a distanza (v - cv) dal baricentro: momento -(v - cv)·F.
       torque -= (v - cv) * force
     }
   }
-  const range = eyes.length ? Math.min(E.maxVision, E.vision + E.visionBonus * (eyes.length - 1)) : 0
+  const range = eyes.length ? Math.min(E.maxVision, E.vision * best + E.visionBonus * (sum - best)) : 0
   return { range, thrust, eyes, spin: thrust && inertia ? torque / inertia : 0 }
 }
 
