@@ -31,6 +31,27 @@ export const noFlows = (): NutrientFlows => ({
   uptake: 0,
 })
 
+/** Un passo di diffusione: ogni coppia di caselle bagnate vicine si scambia `rate` della differenza (rate ≤ 0,25 perché
+ * lo schema resti stabile). Il flusso di una coppia è uguale e opposto, quindi il totale non cambia. Il mondo è un toro
+ * come il terreno. */
+export function spread(a: Float64Array, wet: Uint8Array, value: number) {
+  const rate = Math.min(0.25, value),
+    old = Float64Array.from(a)
+  for (let y = 0; y < NUTRIENT_ROWS; y++)
+    for (let x = 0; x < NUTRIENT_COLS; x++) {
+      const i = y * NUTRIENT_COLS + x
+      if (!wet[i]) continue
+      const right = y * NUTRIENT_COLS + ((x + 1) % NUTRIENT_COLS),
+        down = ((y + 1) % NUTRIENT_ROWS) * NUTRIENT_COLS + x
+      for (const j of [right, down]) {
+        if (!wet[j]) continue
+        const flux = rate * (old[i] - old[j])
+        a[i] -= flux
+        a[j] += flux
+      }
+    }
+}
+
 export class Nutrients {
   // Float64: diffusione e assorbimento ripetuti per ore non devono creare né perdere energia per arrotondamento.
   amount = new Float64Array(NUTRIENT_COLS * NUTRIENT_ROWS)
@@ -107,26 +128,9 @@ export class Nutrients {
     for (let i = 0; i < this.amount.length; i++) this.amount[i] = this.wet[i] ? value : 0
   }
 
-  /** Un secondo di diffusione: ogni coppia di caselle bagnate vicine si scambia `rate` della
-   * differenza (rate ≤ 0,25 perché lo schema resti stabile). Il flusso di una coppia è uguale
-   * e opposto, quindi il totale non cambia. Il mondo è un toro come il terreno. */
-  diffuse(value: number) {
-    const rate = Math.min(0.25, value),
-      a = this.amount,
-      old = Float64Array.from(a)
-    for (let y = 0; y < NUTRIENT_ROWS; y++)
-      for (let x = 0; x < NUTRIENT_COLS; x++) {
-        const i = y * NUTRIENT_COLS + x
-        if (!this.wet[i]) continue
-        const right = y * NUTRIENT_COLS + ((x + 1) % NUTRIENT_COLS),
-          down = ((y + 1) % NUTRIENT_ROWS) * NUTRIENT_COLS + x
-        for (const j of [right, down]) {
-          if (!this.wet[j]) continue
-          const flux = rate * (old[i] - old[j])
-          a[i] -= flux
-          a[j] += flux
-        }
-      }
+  /** Un secondo di diffusione (vedi spread). */
+  diffuse(rate: number) {
+    spread(this.amount, this.wet, rate)
   }
   /** Un secondo di degradazione: i batteri consumano `rate` del disciolto, che diventa calore. */
   decay(rate: number) {

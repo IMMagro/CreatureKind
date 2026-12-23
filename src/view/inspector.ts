@@ -30,14 +30,17 @@ function tags(c: Creature) {
     list.push(['long', 'Longeva', 'Gene della longevità alto: vive più a lungo, ma consuma di più'])
   else if (c.longevity < 0.8)
     list.push(['short', 'Breve', 'Gene della longevità basso: vita corta e metabolismo leggero'])
-  const aquatic = c.aquatic
+  // Dalle leggi 10 dove può vivere lo decide il respiro, non gli arti.
+  const breath = c.gills !== undefined && c.lungs !== undefined
+  const aquatic = breath ? 0.5 + (c.gills! - c.lungs!) / 2 : c.aquatic
+  const organs = breath ? `. Branchie ${Math.round(c.gills! * 100)}%, polmoni ${Math.round(c.lungs! * 100)}%` : ''
   if (aquatic !== undefined)
     list.push(
       aquatic > 0.6
-        ? ['water', 'Acquatica', 'Vive in acqua: sulla terra si secca in fretta']
+        ? ['water', 'Acquatica', 'Vive in acqua: sulla terra si secca in fretta' + organs]
         : aquatic < 0.4
-          ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda le manca il respiro']
-          : ['both', 'Anfibia', 'Se la cava sia in acqua sia sulla terra'],
+          ? ['land', 'Terrestre', 'Vive sulla terra: in acqua profonda le manca il respiro' + organs]
+          : ['both', 'Anfibia', 'Se la cava sia in acqua sia sulla terra' + organs],
     )
   if (c.hybrid)
     list.push(['hybrid', 'Ibrido', 'Figlia di due specie affini: meno fertile'])

@@ -176,7 +176,7 @@ export class Signs {
     const list: Sign[] = []
     const add = (kind: string, text: string, title: string) => list.push({ kind, text, title })
     if (seconds - this.breath < 2)
-      add('choking', 'Affoga', "In acqua profonda i suoi polmoni non respirano: perde salute finché non torna dove l'acqua è bassa")
+      add('choking', 'Soffoca', 'Qui non riesce a respirare abbastanza: perde salute finché non si sposta')
     if (this.poison === 2)
       add('poison2', 'Avvelenata: grave', 'Troppo veleno nel sangue: perde salute più in fretta di quanta ne recuperi. Se resiste, il corpo lo smaltisce a poco a poco, spendendo energia')
     else if (this.poison)

@@ -19,7 +19,8 @@ function edge(map: Terrain, here: (b: number) => boolean, side: (b: number) => b
 
 test('La pelle sente da che parte il mezzo nuoce, senza occhi e in proporzione al gene acqua/terra', () => {
   const map = new Terrain(42)
-  const sim = new Simulation(map, 'primordial')
+  // Fino alle leggi 9 tutto dipende dal gene acqua/terra; dalle 10 vedi oxygen.test.ts.
+  const sim = new Simulation(map, 'primordial', 9)
   const c = sim.creatures[0]
   const feel = (aquatic: number) => {
     c.aquatic = aquatic

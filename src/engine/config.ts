@@ -249,6 +249,14 @@ export const ecology = {
   breathPower: 4,
   soakPower: 4,
   dryPower: 3,
+  // Leggi 10: branchie e polmoni sono due geni separati (`gills`, `lungs`), ognuno con un costo al secondo.
+  breathCost: 0.03,
+  // Ossigeno nell'acqua (oxygen.ts), 1 = acqua satura a 16 °C. `enough`: quanto ne serve a branchie piene per un corpo
+  // che vive al ritmo 1. Al secondo: `air` scambio con l'aria (`deep` la parte che resta in acqua
+  // profonda, `ice` sotto il ghiaccio), `plants` prodotto per unità di
+  // energia delle piante d'acqua in piena luce, `bacteria` respiro di chi degrada il disciolto, `body` respiro di un
+  // corpo di riferimento, `diffusion` fra caselle.
+  oxygen: { enough: 0.25, air: 0.02, deep: 0.5, ice: 0.1, plants: 0.00008, bacteria: 0.002, body: 0.004, diffusion: 0.1 },
   basalCost: 0.24,
   cellCost: {
     core: 0.05,
@@ -569,6 +577,7 @@ const rateKeys = [
   'basalCost',
   'spineCost',
   'toxinCost',
+  'breathCost',
   'movementCost',
   'thirstPerSecond',
   'fatigueRate',
