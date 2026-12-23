@@ -1,18 +1,14 @@
 import { rng } from '../engine/terrain.ts'
 import { blend } from './gel.ts'
+import type { Flora as FloraRow } from '../protocol.ts'
 
-/** Tratti di una stirpe vegetale, da 0 a 1. `color` è il colore che gli animali imparano a riconoscere. */
-export type Flora = {
-  id: number
-  color: number
-  aquatic: number
-  size: number
-  thorns: number
-  toxin: number
-  fruit: number
-  spread: { water: number; wind: number; animal: number }
-  grow?: number
-}
+/** Tratti di una stirpe vegetale, da 0 a 1: la riga `Flora` del protocollo; qui `grow` può mancare. */
+export type Flora = Omit<FloraRow, 'grow'> & { grow?: number }
+
+export const berries = [0xe8483f, 0xf28a2e, 0xf7d046, 0x4a56c8]
+const channels = (c: number) => [c >> 16, (c >> 8) & 255, c & 255]
+const luma = (c: number) => channels(c).reduce((n, v, i) => n + v * [0.3, 0.59, 0.11][i], 0)
+const apart = (a: number, b: number) => Math.hypot(...channels(a).map((v, i) => v - channels(b)[i]))
 
 export const plantWidth = 30
 export const plantHeight = 28
@@ -49,13 +45,34 @@ export function growPlant(t: Flora, stage: 1 | 2, variant: number, bite = 0): Ui
   const woody = Math.min(1, Math.max(0, (t.size - 0.3) * 3)) * (1 - t.aquatic) * (1 - 0.65 * t.toxin)
   const reach = (4 + 7 * t.size) * grown
 
+  // Le piante d'acqua minute non hanno radici: galleggiano a grappoli, viste dall'alto e senza ombra sul fondo.
+  const afloat = t.aquatic * Math.min(1, Math.max(0, (0.35 - t.size) * 5)) > 0.5
+  if (afloat) {
+    const count = Math.round((5 + 14 * t.size) * (0.35 + 0.65 * grown) * [1, 0.6, 0.35][bite])
+    for (let n = 0; n < count; n++) {
+      const a = n * 2.4 + between(-0.5, 0.5) + variant
+      const d = Math.sqrt(n / count) * (5.5 + 8 * t.size)
+      const x = middle + Math.cos(a) * d
+      const y = base - 5 + Math.sin(a) * d * 0.6
+      const tone = n % 3
+      put(x, y, ramp[tone + 2])
+      if (n % 4 !== 3) {
+        put(x + 1, y, ramp[tone + 1])
+        put(x, y + 1, ramp[tone])
+      }
+      if (n % 5 === 0) put(x - 1, y, ramp[tone + 1])
+    }
+  }
+
   const rx = Math.round(3 + 6 * t.size * grown)
-  for (let y = -2; y <= 2; y++)
+  for (let y = -2; !afloat && y <= 2; y++)
     for (let x = -rx; x <= rx; x++)
       if ((x / rx) ** 2 + (y / 2.4) ** 2 <= 1) put(middle + x + 1, base + y, 0x0d2f3a, 96)
 
   // Steli: dritti a riva, ondulati e larghi nell'acqua.
-  const stems = Math.round((5 + 5 * t.size) * (1 - 0.8 * woody) * (1 - 0.7 * t.toxin) * (0.4 + 0.6 * grown))
+  const stems = afloat
+    ? 0
+    : Math.round((5 + 5 * t.size) * (1 - 0.8 * woody) * (1 - 0.7 * t.toxin) * (0.4 + 0.6 * grown))
   const tips: [number, number][] = []
   for (let n = 0; n < stems; n++) {
     const side = stems > 1 ? (n / (stems - 1)) * 2 - 1 : 0
@@ -115,11 +132,13 @@ export function growPlant(t: Flora, stage: 1 | 2, variant: number, bite = 0): Ui
       }
     }
   }
+  // Macchie sempre in contrasto col colore della stirpe.
+  const spot = luma(t.color) > 150 ? 0x6a2456 : 0xffe25e
   if (t.toxin > 0.25)
     for (let n = Math.round(9 * t.toxin * grown); n > 0; n--) {
       const x = Math.round(between(4, plantWidth - 4))
       const y = Math.round(between(6, base - 2))
-      if (filled(x, y)) put(x, y, 0xffe25e)
+      if (filled(x, y)) put(x, y, spot)
     }
 
   // Spine: partono dal bordo della sagoma verso l'esterno.
@@ -156,7 +175,7 @@ export function growPlant(t: Flora, stage: 1 | 2, variant: number, bite = 0): Ui
         put(tx + dx, ty + dy, dy > 0 ? 0xc9d3c4 : 0xf7faf0)
       put(tx, ty, 0xffffff)
     }
-    const pods = Math.round(4 * Math.max(0, t.spread.water - 0.35) * 1.6 * t.aquatic)
+    const pods = afloat ? 0 : Math.round(4 * Math.max(0, t.spread.water - 0.35) * 1.6 * t.aquatic)
     for (let n = 0; n < pods; n++) {
       const x = middle + (n % 2 ? 1 : -1) * between(5, 7 + 3 * t.size)
       const y = base - between(-1, 4)
@@ -166,7 +185,8 @@ export function growPlant(t: Flora, stage: 1 | 2, variant: number, bite = 0): Ui
       put(x + 1, y + 1, ramp[0])
     }
     // Frutti: più energia ci mette la stirpe, più sono grandi e numerosi.
-    const berry = [0xe8483f, 0xf28a2e, 0xd63d86, 0xf4c73a][Math.abs(t.id) % 4]
+    // Fra i colori possibili quello più lontano dalle foglie: un frutto deve farsi vedere.
+    const berry = berries.reduce((a, b) => (apart(b, t.color) > apart(a, t.color) ? b : a))
     const wide = t.fruit > 0.55 ? 3 : 2
     const placed: [number, number][] = []
     for (let tries = 0; tries < 90 && placed.length < Math.round(1 + 7 * t.fruit); tries++) {
@@ -185,7 +205,7 @@ export function growPlant(t: Flora, stage: 1 | 2, variant: number, bite = 0): Ui
   }
 
   // I morsi tolgono dall'alto, a mezzelune: restano steli e foglie basse.
-  if (bite) {
+  if (bite && !afloat) {
     const cut = base - reach * (bite === 1 ? 0.75 : 0.32)
     for (let y = 0; y < base; y++)
       for (let x = 0; x < plantWidth; x++) {

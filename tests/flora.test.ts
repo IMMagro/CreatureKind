@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { growPlant, plantHeight, plantWidth, type Flora } from '../src/view/flora.ts'
+import { berries, growPlant, plantHeight, plantWidth, type Flora } from '../src/view/flora.ts'
 
 const plain: Flora = {
   id: 6,
@@ -22,7 +22,7 @@ test('Il disegno di una stirpe è stabile e cambia con i tratti', () => {
   assert.equal(count(growPlant(plain, 2, 0), 0xfff1d6), 0)
   assert.ok(count(thorny, 0xfff1d6) > 4)
   const fruit = growPlant({ ...plain, fruit: 0.7 }, 2, 0)
-  assert.ok(count(fruit, 0xd63d86) > 4)
+  assert.ok(berries.some((color) => count(fruit, color) > 4))
 })
 
 test('Crescere aggiunge pixel, essere brucata li toglie', () => {
@@ -31,6 +31,16 @@ test('Crescere aggiunge pixel, essere brucata li toglie', () => {
   const bitten = solid(growPlant(plain, 2, 0, 1))
   assert.ok(bitten < whole)
   assert.ok(solid(growPlant(plain, 2, 0, 2)) < bitten)
+})
+
+test('Il plancton galleggia senza ombra e, brucato, si dirada senza sparire', () => {
+  const plankton = { ...plain, aquatic: 0.95, size: 0.06, spread: { water: 0.85, wind: 0.1, animal: 0.05 } }
+  const sizes = [0, 1, 2].map((bite) => {
+    const pixels = growPlant(plankton, 2, 0, bite)
+    assert.ok(pixels.every((c) => (c & 255) === 0 || (c & 255) === 255))
+    return solid(pixels)
+  })
+  assert.ok(sizes[0] > sizes[1] && sizes[1] > sizes[2] && sizes[2] > 0)
 })
 
 test('Qualunque combinazione estrema resta visibile e dentro il riquadro', () => {

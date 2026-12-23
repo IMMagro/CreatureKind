@@ -40,7 +40,7 @@ const internal = (c: Captured) => c.internal as { matureAt: number }
 
 test('i fondatori del mondo primordiale non hanno stomaco, carne né bocca', () => {
   const sim = new Simulation(map, 'primordial')
-  assert.equal(sim.laws, 3)
+  assert.ok(sim.laws >= 3)
   for (const c of sim.creatures)
     for (const cell of c.genome) assert.ok(!['gut', 'meat', 'mouth'].includes(cell.type), cell.type)
   assert.ok(sim.nutrients.total() > 0)

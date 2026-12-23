@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Brain, look, type Visible } from '../src/engine/brain.ts'
+import { Brain, causes, look, type Visible } from '../src/engine/brain.ts'
 import { Grid } from '../src/engine/grid.ts'
 import { Terrain, rng } from '../src/engine/terrain.ts'
 import { Simulation } from '../src/engine/simulation.ts'
@@ -29,7 +29,7 @@ test('Il rinforzo modifica le sinapsi espresse senza alterare quelle ereditate',
   a.decide()
   const out = a.outputs.slice()
   const before = a.memory.slice()
-  a.reward(1)
+  a.reward(1, causes.biting)
   assert.ok(a.plastic.some((x) => x !== 0))
   a.memory.set(before)
   const comparison = structuredClone(a)
@@ -137,4 +137,29 @@ test('Il morso lascia un ricordo del luogo e dell’aggressore', () => {
   assert.ok(mind.memories.some((m) => m.kind === 'attacker' && m.id === 3))
   assert.ok(mind.memories.some((m) => m.kind === 'danger'))
   assert.ok(mind.learned > 0)
+})
+
+// Le sinapsi di quali uscite ha cambiato ciò che è appena successo alla creatura `id`.
+function trained(sim: Simulation, id: number) {
+  const { plastic } = sim.exportState().creatures.find((c) => c.animal.id === id)!.internal.brain
+  const outputs = new Set<number>()
+  plastic.forEach((x, i) => x && outputs.add(i % 6))
+  return [...outputs].sort()
+}
+test('Ogni esperienza rinforza solo le azioni che possono averla causata', () => {
+  const sim = encounter(70, 40)
+  for (let i = 0; i < 4; i++) sim.step()
+  assert.equal(sim.bites, 1)
+  // Chi morde: sterzo, velocità, mangiare e morso. Chi è morsa: solo dove si trovava.
+  assert.deepEqual(trained(sim, 3), [0, 1, 2, 4])
+  assert.deepEqual(trained(sim, 4), [0, 1])
+})
+test('Mangiare piante non cambia mai la voglia di mordere o di dividersi', () => {
+  const sim = new Simulation(map)
+  for (let i = 0; i < 20 * 20; i++) sim.step()
+  const eaters = sim
+    .exportState()
+    .creatures.filter(({ internal: s }) => s.brain.learned && !s.counts.meat && !s.counts.mouth)
+  assert.ok(eaters.length > 20)
+  for (const { animal } of eaters) for (const k of trained(sim, animal.id)) assert.ok(k < 3, String(k))
 })

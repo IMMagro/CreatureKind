@@ -51,7 +51,7 @@ test('mondo maturo (leggi 1): ogni secondo l’energia cambia di entrate − usc
 })
 
 test('mondo primordiale (leggi 3): il bilancio chiude anche col disciolto e gli escrementi', () => {
-  const sim = new Simulation(new Terrain(42), 'primordial')
+  const sim = new Simulation(new Terrain(42), 'primordial', 3)
   const f = sim.nutrients.flows
   // Il disciolto dalle carcasse arriva con la prima morte in acqua: si aspetta l'evento, non un minuto fisso.
   closes(sim, 4, gestures)
@@ -59,4 +59,32 @@ test('mondo primordiale (leggi 3): il bilancio chiude anche col disciolto e gli 
   assert.equal(sim.laws, 3)
   assert.ok(sim.births > 0 && sim.deaths > 0)
   assert.ok(f.exuded > 0 && f.absorbed > 0 && f.leached > 0 && f.dissolved > 0, JSON.stringify(f))
+})
+
+test('mondo primordiale (leggi 4): il bilancio chiude con tutte le forme di piante, brucate, morte e ricresciute', (t) => {
+  // A ogni passo il bilancio della luce stimato dal registro si confronta col conto esatto (stepRoom), anche coi gesti.
+  Simulation.checkRoom = true
+  t.after(() => (Simulation.checkRoom = false))
+  const sim = new Simulation(new Terrain(42), 'primordial')
+  assert.equal(sim.laws, 4)
+  assert.ok(
+    Object.values(sim.floraForms()).every((n) => n > 50),
+    JSON.stringify(sim.floraForms()),
+  )
+  // I fondatori non hanno stomaco: a metà di loro se ne dà uno, così si brucano spine, veleno e frutti.
+  const key = Object.getOwnPropertySymbols(sim.creatures[0])[0]
+  const herbivores = (second: number) => {
+    if (second % 10) return
+    sim.creatures.forEach((c, i) => {
+      const s = (c as unknown as Record<symbol, { guts: number; counts: Record<string, number> }>)[key]
+      if (i % 2 === 0) s.guts = s.counts.gut = 1
+    })
+  }
+  closes(sim, 4, (s, second) => {
+    herbivores(second)
+    gestures(s, second)
+  })
+  const f = sim.nutrients.flows
+  assert.ok(f.uptake > 0 && f.exuded > 0 && f.dissolved > 0, JSON.stringify(f))
+  assert.ok(sim.food.some((p) => p.grazed) || sim.droppings.some((d) => d.plant > 0))
 })

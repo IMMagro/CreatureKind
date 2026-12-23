@@ -85,6 +85,9 @@ export class MarketScene {
   }
   set(stands: Stand[], width: number) {
     this.stands = stands
+    // Banchi e creature di chi non c'è più non servono: gli annunci cambiano di continuo.
+    const used = new Set(stands.flatMap((s) => ['stall' + s.seller, 'body' + s.ware?.id]))
+    for (const key of this.cache.keys()) if (/^(stall|body)/.test(key) && !used.has(key)) this.cache.delete(key)
     // Gli oggetti di scena riempiono gli spazi tra le bancarelle, sempre negli stessi posti.
     this.things = [{ name: 'signpost', x: 240, back: true }]
     const between = ['lamp', 'pots', 'lamp', 'barrel']

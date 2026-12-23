@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -8,13 +9,16 @@ import { HZ } from '../src/engine/config.ts'
 import { Simulation, type Captured } from '../src/engine/simulation.ts'
 import { Terrain, W } from '../src/engine/terrain.ts'
 import { Decoder, Encoder } from '../src/delta.ts'
-import { rules } from '../src/player.ts'
+import { captive, rules } from '../src/player.ts'
+import { freed } from '../src/habitat.ts'
 import { WorldHost } from '../server/world.ts'
 import { inside, frame } from '../server/view.ts'
 import { serve, start } from '../server/main.ts'
+import { Births, household, limitsFrom } from '../server/limits.ts'
 import { allowed, local, shelve } from '../server/renew.ts'
 import { clampView } from '../server/view.ts'
 import { Players } from '../server/players.ts'
+import { Market } from '../server/market.ts'
 import { MAX_VIEW } from '../src/protocol.ts'
 import { pack, QUANT, unpack, type Packed } from '../src/wire.ts'
 import { DatabaseSync } from 'node:sqlite'
@@ -130,8 +134,8 @@ test('Un giocatore collegato riceve solo ciò che vede e la visione d’insieme'
 })
 
 // Un giocatore finto: invia messaggi e aspetta la prima risposta che soddisfa una condizione.
-async function player(port: number) {
-  const socket = new WebSocket(`ws://localhost:${port}/world`)
+async function player(port: number, headers = {}) {
+  const socket = new WebSocket(`ws://localhost:${port}/world`, { headers })
   const inbox: Record<string, any>[] = []
   socket.on('message', (raw) => inbox.push(JSON.parse(String(raw))))
   await new Promise((resolve) => socket.on('open', resolve))
@@ -411,7 +415,8 @@ test('Il mondo nuovo archivia il precedente e riparte da pochi fondatori', async
   assert.equal(kept.length, 1)
   const old = await WorldHost.open(join(dir, 'archivio', kept[0], 'w.bin'), 1)
   assert.equal(old.seed, 42)
-  assert.ok((await readdir(join(dir, 'archivio', kept[0]))).includes('w.db'))
+  const files = await readdir(join(dir, 'archivio', kept[0]))
+  assert.ok(files.includes('w.db') && files.includes('w.bin.bak'))
   await server.stop()
   await rm(dir, { recursive: true })
 })
@@ -573,4 +578,379 @@ test('Il corpo preparato una volta per tick è uguale per tutti i giocatori e si
     // Il viaggio in JSON trasforma −0 in 0.
     for (const p of a) assert.deepEqual(p.pose, JSON.parse(JSON.stringify(pack(now.get(p.id)!).pose)))
   }
+})
+
+test('Chi tiene aperto un collegamento non blocca lo spegnimento né il salvataggio', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.bin')
+  for (const end of ['stop', 'crash'] as const) {
+    const server = await start(0, file, 42)
+    const idle = connect(server.port, '127.0.0.1')
+    const half = connect(server.port, '127.0.0.1')
+    for (const s of [idle, half]) s.on('error', () => {})
+    half.write('GET / HTTP/1.1\r\nHost: x\r\n')
+    const deaf = await player(server.port)
+    deaf.socket.on('error', () => {})
+    deaf.socket.pause()
+    await new Promise((r) => setTimeout(r, 300))
+    const began = Date.now()
+    const over = server[end]()
+    const { tick } = server.host.sim
+    const done = await Promise.race([over.then(() => true), new Promise((r) => setTimeout(r, 6000))])
+    for (const s of [idle, half]) s.destroy()
+    deaf.socket.terminate()
+    assert.ok(done, end + ' non finisce')
+    assert.ok(Date.now() - began < 4000)
+    assert.equal(server.host.sim.tick, tick)
+    const saved = (await WorldHost.open(file, 1)).sim.tick
+    if (end === 'stop') assert.equal(saved, tick)
+    else assert.ok(saved < tick)
+    // Chiudere di nuovo non fa nulla: dopo un arresto brusco non si salva.
+    await server.stop()
+    assert.equal((await WorldHost.open(file, 1)).sim.tick, saved)
+  }
+  await rm(dir, { recursive: true })
+})
+
+test('Un altro programma che legge o blocca il database non ferma il server', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42)
+  const other = new DatabaseSync(join(dir, 'w.db'))
+  other.exec('begin')
+  other.prepare('select * from players').all()
+  // Chi legge non disturba: si può scrivere.
+  const anna = await player(server.port)
+  assert.ok((await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login.id)
+  other.exec('commit')
+  // Chi scrive blocca, ma la potatura del registro non perde antenati.
+  const { chronicle } = server.host
+  const old = { ...chronicle.lineage.values().next().value!, id: 900001, parent: 0, father: 0, died: 5 }
+  chronicle.lineage.set(old.id, old)
+  other.exec('begin immediate')
+  chronicle.archive!()
+  chronicle.lineage.delete(old.id)
+  // La cattura si rifiuta prima di toccare il mondo.
+  const c = server.host.sim.creatures[0]
+  anna.socket.send(JSON.stringify({ view: { x: c.x - 100, y: c.y - 100, w: 200, h: 200 } }))
+  assert.equal((await anna.ask({ capture: c.id }, result('capture'))).result.code, 'busy')
+  assert.ok(server.host.sim.creatures.includes(c))
+  assert.equal(server.archive.get(old.id)?.died, 5)
+  other.exec('commit')
+  chronicle.archive!()
+  const count = other.prepare('select count(*) as n from ancestors where id = ?')
+  assert.equal((count.get(old.id) as { n: number }).n, 1)
+  other.close()
+  anna.socket.close()
+  await server.stop()
+  assert.deepEqual(
+    (await readdir(dir)).filter((f) => /-(wal|shm)$/.test(f)),
+    [],
+  )
+  await rm(dir, { recursive: true })
+})
+
+test('L’archivio porta con sé anche ciò che è rimasto nel registro WAL', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.db')
+  const players = new Players(file)
+  const reader = new DatabaseSync(file)
+  reader.exec('begin')
+  reader.prepare('select * from players').all()
+  players.login('Anna')
+  players.db.close()
+  assert.ok((await readdir(dir)).includes('w.db-wal'))
+  const folder = await shelve(join(dir, 'w.bin'), file)
+  assert.deepEqual(await readdir(dir), ['archivio'])
+  reader.close()
+  const kept = new Players(join(folder, 'w.db'))
+  assert.ok(kept.db.prepare('select 1 from players where name = ?').get('Anna'))
+  kept.db.close()
+  // Al suo posto nasce un database vuoto.
+  const fresh = new Players(file)
+  assert.equal(fresh.db.prepare('select 1 from players').get(), undefined)
+  fresh.db.close()
+  await rm(dir, { recursive: true })
+})
+
+test('Dalla copia precedente del mondo le mosse riportano allo stesso stato, mercato compreso', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.bin')
+  const T = Date.UTC(2026, 0, 10, 12)
+  const players = new Players(join(dir, 'w.db'))
+  const market = new Market(players)
+  const [anna, bruno] = ['Anna', 'Bruno'].map((name) => (players.login(name) as { id: number }).id)
+  const host = await WorldHost.open(file, 42, T)
+  const { sim } = host
+  const persist = async () => players.forget(T, await host.save())
+  const at = (seconds: number) => host.advance(T + seconds * 1000)
+  const catches = (player: number, now: number) => {
+    const target = sim.creatures[0]
+    const seen = structuredClone(target)
+    const move = { take: target.id, kind: 'creature' as const, text: 'presa' }
+    const guest = captive('creature', seen, host.perform(move) as Captured, sim.tick)
+    host.applied = players.keep(player, guest, 1, T, move, now)
+    return guest
+  }
+  await persist()
+  at(2)
+  await persist()
+  // Da qui in poi le mosse mancano alla copia: cattura, vendita, rilascio di chi ha comprato, morte in serra.
+  const first = catches(anna, T + 2000)
+  at(3)
+  assert.equal(market.perform(anna, { do: 'sell', guest: first.id, mode: 'fixed', price: 20 }, T + 3000), '')
+  const [{ id }] = market.board(bruno).listings
+  assert.equal(market.perform(bruno, { do: 'buy', id }, T + 3000), '')
+  await persist()
+  at(4)
+  const bought = players.state(bruno).terrarium[0]
+  const put = { put: freed(bought), x: first.x, y: first.y, text: 'liberata' }
+  assert.ok(host.perform(put))
+  host.applied = players.take(bruno, first.id, T, sim.tick, put)
+  at(5)
+  const second = catches(anna, T + 90_000)
+  const { buried } = players.tend(anna, T, sim.tick, T + 30 * 24 * 3_600_000)
+  assert.ok(buried)
+  host.perform(buried.move)
+  host.applied = buried.id
+  at(7)
+  const { warn } = console
+  let warnings = 0
+  console.warn = () => void warnings++
+  try {
+    for (const damage of ['troncato', 'mancante']) {
+      if (damage === 'mancante') await rm(file)
+      else await writeFile(file, (await readFile(file)).subarray(0, 5000))
+      const again = await WorldHost.open(file, 1)
+      assert.equal(again.sim.tick, 2 * HZ)
+      again.pending = players.moves(T, again.applied)
+      assert.equal(again.pending.length, 4)
+      again.advance(T + 7000)
+      assert.equal(again.applied, host.applied)
+      assert.deepEqual(structuredClone(again.sim.exportState()), structuredClone(sim.exportState()))
+      assert.equal(again.sim.creatures.filter((c) => c.id === first.id).length, 1)
+      assert.ok(!again.sim.creatures.some((c) => c.id === second.id))
+      assert.deepEqual(again.chronicle.journal, host.chronicle.journal)
+      assert.deepEqual(again.chronicle.lineage, host.chronicle.lineage)
+      // Salvare adesso non deve toccare la copia buona, né dimenticare le mosse che le servono.
+      assert.equal(await again.save(), 0)
+    }
+    assert.equal(warnings, 2)
+    // Senza nemmeno la copia un mondo illeggibile non si sostituisce con uno nuovo.
+    await rm(file + '.bak')
+    await writeFile(file, '')
+    await assert.rejects(WorldHost.open(file, 1))
+  } finally {
+    console.warn = warn
+  }
+  players.db.close()
+  await rm(dir, { recursive: true })
+})
+
+test('Chi non legge o non risponde viene scollegato, e i collegamenti hanno un tetto', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const open = (custom: object) => start(0, join(dir, 'w.bin'), 42, undefined, undefined, undefined, custom)
+  const players = async (port: number) => (await (await fetch(`http://localhost:${port}/`)).json()).players
+  const until = async (port: number, n: number) => {
+    const limit = Date.now() + 8000
+    while ((await players(port)) !== n && Date.now() < limit) await new Promise((r) => setTimeout(r, 50))
+    assert.equal(await players(port), n)
+  }
+  // Coda piccola e nessun controllo periodico: a chiudere è la coda.
+  let server = await open({ queue: 200_000, heartbeat: 600_000 })
+  const reader = await player(server.port)
+  const deaf = await player(server.port)
+  deaf.socket.on('error', () => {})
+  const { token } = (await deaf.ask({ login: { name: 'Sorda' } }, (m) => m.login)).login
+  // Un diario smisurato rende grosso ogni invio: bastano pochi messaggi per riempire la coda.
+  server.host.chronicle.note('x'.repeat(2_000_000))
+  deaf.socket.pause()
+  const spam = setInterval(() => deaf.socket.send(JSON.stringify({ login: { token } })), 50)
+  const noise = setInterval(() => server.host.chronicle.note('x'.repeat(2_000_000)), 400)
+  await until(server.port, 1)
+  clearInterval(spam)
+  clearInterval(noise)
+  assert.equal(reader.socket.readyState, WebSocket.OPEN)
+  deaf.socket.terminate()
+  reader.socket.close()
+  await server.stop()
+  // Tetto di due: il terzo è respinto. Chi non risponde ai controlli libera il posto.
+  server = await open({ clients: 2, heartbeat: 300 })
+  const one = await player(server.port)
+  const still = await player(server.port)
+  still.socket.on('error', () => {})
+  const third = new WebSocket(`ws://localhost:${server.port}/world`)
+  const refused = await new Promise<Error>((resolve) => third.on('error', resolve))
+  assert.match(refused.message, /503/)
+  still.socket.pause()
+  await until(server.port, 1)
+  await new Promise((r) => setTimeout(r, 700))
+  assert.equal(one.socket.readyState, WebSocket.OPEN)
+  still.socket.terminate()
+  one.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Un naturalista nuovo per collegamento, e pochi all’ora dallo stesso indirizzo', async () => {
+  assert.equal(household('::ffff:192.168.1.20'), '192.168.1.20')
+  assert.equal(household('2001:db8:1:2:aaaa::1'), household('2001:db8:1:2:3:4:5:6'))
+  assert.notEqual(household('2001:db8:1:2::1'), household('2001:db8:1:3::1'))
+  assert.equal(household('2001:db8::1'), '2001:db8:0:0')
+  assert.equal(household('::1'), '0:0:0:0')
+  const births = new Births(2)
+  births.add('casa', 0)
+  births.add('casa', 1000)
+  assert.ok(births.full('casa', 3_599_999) && !births.full('altra', 3_599_999))
+  assert.ok(!births.full('casa', 3_600_000))
+  assert.deepEqual(limitsFrom({ CK_ACCOUNT_ORA: '50' }), { accounts: 50 })
+  for (const wrong of [undefined, '', '0', '-1', 'x', '1.5'])
+    assert.deepEqual(limitsFrom({ CK_ACCOUNT_ORA: wrong }), {})
+
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42, undefined, undefined, undefined, { accounts: 2 })
+  const refused = async (p: Awaited<ReturnType<typeof player>>, name: string, why: RegExp) =>
+    assert.match((await p.ask({ login: { name } }, (m) => m.notice)).notice, why)
+  const anna = await player(server.port)
+  const { token } = (await anna.ask({ login: { name: 'Anna' } }, (m) => m.login)).login
+  await refused(anna, 'Anna 2', /già creato/)
+  // Rientrare non conta, e un'intestazione inventata non cambia l'indirizzo.
+  assert.equal((await anna.ask({ login: { token } }, (m) => m.login)).login.name, 'Anna')
+  const bruno = await player(server.port)
+  assert.match((await bruno.ask({ login: { name: 'Anna' } }, result('login'))).result.reason, /già preso/)
+  assert.ok((await bruno.ask({ login: { name: 'Bruno' } }, (m) => m.login)).login.id)
+  const carla = await player(server.port, { 'x-forwarded-for': '203.0.113.9' })
+  await refused(carla, 'Carla', /Troppi/)
+  assert.equal((await carla.ask({ login: { token } }, (m) => m.login)).login.name, 'Anna')
+  assert.equal((server.players.db.prepare('select count(*) as n from players').get() as { n: number }).n, 2)
+  for (const p of [anna, bruno, carla]) p.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Il recupero a tratti brevi fa almeno un passo per volta e dà lo stesso mondo', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const T = 3_000_000
+  const hosts = await Promise.all(['a', 'b'].map((n) => WorldHost.open(join(dir, n), 42, T)))
+  const [whole, sliced] = hosts
+  const { id } = whole.sim.creatures[0]
+  for (const h of hosts)
+    h.pending = [{ id: 1, tick: 70, move: { take: id, kind: 'creature', text: 'presa' } }]
+  assert.equal(whole.advance(T + 6000), 6 * HZ)
+  assert.equal(sliced.advance(T + 6000, undefined, 0), 1)
+  let calls = 1
+  while (sliced.advance(T + 6000, undefined, 5)) calls++
+  assert.ok(calls > 1)
+  assert.equal(sliced.applied, 1)
+  assert.deepEqual(structuredClone(sliced.sim.exportState()), structuredClone(whole.sim.exportState()))
+  assert.deepEqual(sliced.chronicle.lineage, whole.chronicle.lineage)
+  await rm(dir, { recursive: true })
+})
+
+test('Mentre recupera il tempo perso il server continua a rispondere', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const file = join(dir, 'w.bin')
+  await (await WorldHost.open(file, 42, Date.now() - 20 * 60_000)).save()
+  const server = await start(0, file, 42)
+  const { host } = server
+  // Passi lenti, come in un mondo affollato.
+  const step = host.sim.step.bind(host.sim)
+  host.sim.step = () => {
+    for (const began = performance.now(); performance.now() - began < 2; );
+    return step()
+  }
+  const slices: number[] = []
+  const advance = host.advance.bind(host)
+  host.advance = (...args) => {
+    const began = performance.now()
+    const steps = advance(...args)
+    slices.push(performance.now() - began)
+    return steps
+  }
+  await new Promise((r) => setTimeout(r, 1500))
+  slices.sort((a, b) => a - b)
+  // Largo rispetto ai 25 ms previsti: la macchina delle prove può essere occupata.
+  assert.ok(host.behind() && slices.length > 3, String(slices.length))
+  assert.ok(slices[slices.length >> 1] < 200, String(slices[slices.length >> 1]))
+  await server.stop()
+  await rm(dir, { recursive: true })
+})
+
+test('Se l’orologio va avanti e indietro il premio di visita si riceve una volta per giorno', () => {
+  const players = new Players(':memory:')
+  const { id } = players.login('Anna') as { id: number }
+  const DAY = 24 * 3_600_000
+  const T = new Date(2026, 5, 10, 12).getTime()
+  const credits = [0, 1, 0, 1, 0, 2, 1, 2].map((day) => {
+    players.tend(id, 1, 1, T + day * DAY, { visit: true })
+    return players.state(id).credits - rules.start
+  })
+  const { visit } = rules
+  assert.deepEqual(credits, [0, visit, visit, visit, visit, 2 * visit, 2 * visit, 2 * visit])
+  players.db.close()
+})
+
+test('La tabella della flora arriva col primo fotogramma, quando cambia e a chi si collega dopo', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ck-'))
+  const server = await start(0, join(dir, 'w.bin'), 42)
+  const sim = server.host.sim
+  assert.ok(sim.laws >= 4 && sim.floraRows.length > 0)
+  // Il mondo si ferma: la tabella cambia solo quando lo decide la prova.
+  server.host.advance = () => 0
+  const p = sim.food[0]
+  const view = { view: { x: p.x - 300, y: p.y - 200, w: 600, h: 400 } }
+  const anna = await player(server.port)
+  const world = new Decoder()
+  type Row = (typeof sim.floraRows)[number]
+  // Come il browser (src/remote.ts): la tabella arriva a differenze fra gli elenchi del fotogramma.
+  const receive = (m: Record<string, any>) => {
+    world.apply(m.frame.lists)
+    return m.frame.lists.flora ? world.list<Row>('flora') : undefined
+  }
+  const rows = receive(await anna.ask(view, (m) => !!m.frame))!
+  assert.deepEqual(rows, JSON.parse(JSON.stringify(sim.floraRows)))
+  for (const r of rows) {
+    assert.deepEqual(Object.keys(r).sort(), [
+      'aquatic',
+      'color',
+      'fruit',
+      'grow',
+      'id',
+      'size',
+      'spread',
+      'thorns',
+      'toxin',
+    ])
+    assert.deepEqual(Object.keys(r.spread).sort(), ['animal', 'water', 'wind'])
+  }
+  // Le piante inquadrate arrivano con la loro stirpe, che è nella tabella; i tratti restano sul server.
+  const plants = world.list<{ lineage: number; grazed?: number; gene?: unknown }>('food')
+  const ids = new Set(rows.map((r) => r.id))
+  assert.ok(plants.length > 0 && plants.every((f) => ids.has(f.lineage) && f.gene === undefined))
+  // Una pianta brucata manda solo la parte brucata, con due decimali; la tabella, se non cambia, non si ritrasmette.
+  const shown = sim.food.find((f) => inside(f, view.view, 200))!
+  shown.grazed = 0.4567
+  assert.equal(receive(await anna.wait((m) => !!m.frame?.lists.food)), undefined)
+  assert.ok(world.list<{ grazed?: number }>('food').some((f) => f.grazed === 0.46))
+  delete shown.grazed
+  // Quando la tabella cambia arriva di nuovo; chi si collega dopo la riceve intera col suo primo fotogramma.
+  const gone = sim.floraRows[0].id
+  sim.floraRows = sim.floraRows.slice(1)
+  sim.floraRevision++
+  const changed = receive(await anna.wait((m) => !!m.frame?.lists.flora))!
+  assert.deepEqual(
+    changed.map((r) => r.id),
+    sim.floraRows.map((r) => r.id),
+  )
+  assert.ok(!changed.some((r) => r.id === gone))
+  const bruno = await player(server.port)
+  const late = new Decoder()
+  late.apply((await bruno.ask(view, (m) => !!m.frame)).frame.lists)
+  assert.deepEqual(
+    late.list<Row>('flora').map((r) => r.id),
+    sim.floraRows.map((r) => r.id),
+  )
+  anna.socket.close()
+  bruno.socket.close()
+  await server.stop()
+  await rm(dir, { recursive: true })
 })

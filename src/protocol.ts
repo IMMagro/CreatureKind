@@ -6,6 +6,20 @@ import type { Ancestor } from './lineage.ts'
 import type { Supply } from './habitat.ts'
 import type { Board, Deal } from './market.ts'
 import type { Storm, Zone } from './engine/climate.ts'
+import type { PlantView } from './wire.ts'
+/** Riga della tabella della flora (leggi 4): i tratti medi di una stirpe di piante viva, da 0 a 1 con due decimali,
+ * e il colore che gli animali imparano a riconoscere. La disegna src/view/flora.ts; la calcola src/engine/flora.ts. */
+export type Flora = {
+  id: number
+  color: number
+  aquatic: number
+  size: number
+  thorns: number
+  toxin: number
+  fruit: number
+  spread: { water: number; wind: number; animal: number }
+  grow: number
+}
 /** Il rettangolo più grande che il server accetta come vista di un giocatore, in unità del mondo.
  * Nel mondo condiviso la telecamera non si allontana oltre (vedi Camera.limit in src/view/scene.ts). */
 export const MAX_VIEW = { w: 4000, h: 2500 }
@@ -32,7 +46,12 @@ export type Command =
 export type Snapshot = {
   tick: number
   creatures: Creature[]
-  food: (Point & { born?: number })[]
+  // Piante: posizione, nascita, stirpe e parte brucata (src/wire.ts plant).
+  food: PlantView[]
+  // Dalle leggi 4: una riga per stirpe di piante viva, coi tratti medi (due decimali). Arriva col primo fotogramma,
+  // quando cambia e a chi si collega; le soglie di seme, germoglio e cespuglio sono sproutSeconds e bushSeconds
+  // divisi per `grow` della stirpe.
+  flora?: Flora[]
   // Clima per zone: arriva una volta al secondo, le perturbazioni a ogni fotogramma.
   climateZones?: { cols: number; rows: number; zones: Zone[] }
   storms: Storm[]

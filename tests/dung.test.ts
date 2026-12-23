@@ -18,11 +18,12 @@ const inner = (c: Creature) => {
   const key = Object.getOwnPropertySymbols(c)[0]
   return (c as unknown as Record<symbol, Inner>)[key]
 }
-const total = (sim: Simulation) => sim.storedEnergy() + sim.food.length * E.algaeEnergy
+const total = (sim: Simulation) => sim.totalEnergy()
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} e ${b}`)
 
+// Con le leggi 3 ogni alga vale algaeEnergy e si mangia intera; il boccone delle leggi 4 è in tests/flora.test.ts.
 test('un pasto si divide fra corpo e intestino senza creare né perdere energia', () => {
-  const sim = new Simulation(new Terrain(42), 'primordial')
+  const sim = new Simulation(new Terrain(42), 'primordial', 3)
   const c = sim.creatures[0]
   c.energy = 20
   sim.food[0].x = c.x

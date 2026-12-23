@@ -32,28 +32,40 @@ test('un mondo primordiale nasce semplice, in acqua e identico a parità di seme
 })
 
 test('la vita semplice sopravvive di ciò che assorbe e acquista cellule e vista', () => {
-  const sim = new Simulation(new Terrain(777), 'primordial')
-  const size = () => sim.creatures.reduce((s, c) => s + c.genome.length, 0) / sim.creatures.length
-  const eyes = () =>
-    sim.creatures.filter((c) => c.genome.some((x) => x.type === 'eye')).length / sim.creatures.length
-  const before = { size: size(), eyes: eyes() }
-  for (let i = 0; i < 14 * minute; i++) sim.step()
-  // Senza stomaco la crescita è limitata da ciò che l'acqua porta: meno rapida che con le alghe. Da quando
-  // girare costa energia chi nuota dritto può arenarsi; con la pelle e l'istinto di girarsi dall'asciutto, a 15
-  // minuti su sei semi le creature vanno da 60 a 130 (senza, da 20 a 56): qui si controlla che sopravviva e cresca.
-  assert.ok(sim.creatures.length > E.primordialFounders, String(sim.creatures.length))
-  assert.ok(sim.nutrients.flows.absorbed > 50 * sim.creatures.length)
-  assert.ok(size() > before.size + 0.3)
-  // Con la locomozione per forze la quota di occhi a 14 minuti, su sei semi, va da 0,51 a 0,82 (prima da 0,57
-  // a 0,88): la soglia controlla che la vista si diffonda, non quanto in fretta su un solo seme.
-  assert.ok(eyes() > before.eyes + 0.1, String(eyes()))
+  // Quanto crescono corpi e vista in un solo mondo in 14 minuti è un caso (su 16 semi le cellule aggiunte vanno
+  // da 0 a 1,2, in media 0,44; gli occhi da 0,06 a 0,53): si guarda la media di quattro mondi.
+  const seeds = [777, 1, 2, 3]
+  let cells = 0,
+    eyes = 0
+  for (const seed of seeds) {
+    const sim = new Simulation(new Terrain(seed), 'primordial')
+    const size = () => sim.creatures.reduce((s, c) => s + c.genome.length, 0) / sim.creatures.length
+    const sight = () =>
+      sim.creatures.filter((c) => c.genome.some((x) => x.type === 'eye')).length / sim.creatures.length
+    const before = { size: size(), sight: sight() }
+    for (let i = 0; i < 14 * minute; i++) sim.step()
+    // Senza stomaco la crescita è limitata da ciò che l'acqua porta: meno rapida che con le alghe. Da quando
+    // girare costa energia chi nuota dritto può arenarsi: in ogni mondo si controlla che sopravviva e cresca.
+    assert.ok(sim.creatures.length > E.primordialFounders, String(sim.creatures.length))
+    assert.ok(sim.nutrients.flows.absorbed > 50 * sim.creatures.length)
+    cells += (size() - before.size) / seeds.length
+    eyes += (sight() - before.sight) / seeds.length
+  }
+  assert.ok(cells > 0.15, String(cells))
+  // Dalle leggi 4 i fondatori si moltiplicano più in fretta (il disciolto delle piante d'acqua): in 14 minuti la vista
+  // si diluisce fra più nati e cresce meno; che diventi di tutti lo controlla la prova primordiale di due ore.
+  assert.ok(eyes > 0.05, String(eyes))
 })
 
 test('il salvataggio ricorda l’origine; i mondi precedenti tengono le loro regole', () => {
   const map = new Terrain(5)
   const world = structuredClone(new Simulation(map, 'primordial').exportState())
   assert.equal(Simulation.restore(map, world).primordial, true)
-  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 3)
+  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 4)
+  assert.equal(
+    Simulation.restore(map, structuredClone(new Simulation(map, 'primordial', 3).exportState())).laws,
+    3,
+  )
   // Un mondo primordiale salvato prima delle leggi 2 non sviluppa veleno, zone o tassi ereditabili.
   // Allora i fondatori avevano lo stomaco: il mondo di partenza è quello delle leggi 2.
   const early: Partial<typeof world> = structuredClone(new Simulation(map, 'primordial', 2).exportState())

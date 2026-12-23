@@ -19,11 +19,12 @@ export type Zone = {
 export type Storm = Point & { vx: number; vy: number; radius: number; until: number }
 
 export function season(tick: number) {
-  // 0 = inizio primavera; il seno vale 1 a metà estate e -1 a metà inverno.
+  // 0 = metà primavera; il seno vale 1 a metà estate e -1 a metà inverno.
   return Math.sin((2 * Math.PI * tick) / (HZ * DAY * E.seasonDays * 4))
 }
 export function seasonName(tick: number) {
-  const phase = (tick / (HZ * DAY * E.seasonDays)) % 4
+  // Ogni stagione è centrata sul suo valore di season(): l'estate sul massimo, l'inverno sul minimo.
+  const phase = (tick / (HZ * DAY * E.seasonDays) + 0.5) % 4
   return ['Primavera', 'Estate', 'Autunno', 'Inverno'][Math.floor(phase)]
 }
 
