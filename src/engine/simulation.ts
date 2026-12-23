@@ -699,6 +699,12 @@ export class Simulation {
     return lineage
   }
 
+  private survives(lineage: Lineage) {
+    if (lineage.pending || this.creatures.some((c) => c[state].lineage === lineage)) return true
+    for (const c of this.young.values()) if (c[state].lineage === lineage) return true
+    return false
+  }
+
   // Una volta al secondo: le varietà con abbastanza individui da abbastanza
   // tempo diventano specie, quelle estinte vengono dimenticate.
   private census() {
@@ -812,7 +818,10 @@ export class Simulation {
       ? Math.min(E.speciesDistance, lineage.cells.length + E.simpleDistance)
       : E.speciesDistance
     if (distance(cells, lineage.cells) >= apart) {
-      lineage = this.families.find((f) => distance(f.cells, cells) === 0) ?? this.variety(cells, lineage)
+      // Una specie estinta non torna: un corpo identico al suo comincia una stirpe nuova.
+      lineage =
+        this.families.find((f) => distance(f.cells, cells) === 0 && this.survives(f)) ??
+        this.variety(cells, lineage)
     }
     const color = lineage.color
     const longevity = this.inherit(parent, mate)

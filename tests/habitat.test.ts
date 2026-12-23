@@ -21,7 +21,7 @@ function owner() {
   creature.hydration = creature.energy = creature.health = 100
   creature.age = 0
   creature.maxAge = 690
-  keep(p, c, 40, NOON)
+  keep(p, c, false, NOON)
   return { p, c, creature }
 }
 
@@ -153,7 +153,7 @@ test('il database conserva la serra, fa morire l’ospite una volta sola e regis
   const { id } = players.login('Anna') as { id: number }
   const c = guest()
   ;(c.source as any).creature.maxAge = 690
-  players.keep(id, c, 40, 1, { take: c.id, kind: 'creature', text: '' }, NOON)
+  players.keep(id, c, false, 1, { take: c.id, kind: 'creature', text: '' }, NOON)
   players.tend(id, 1, 5, NOON + HOUR)
   const { habitat, terrarium } = players.state(id)
   assert.ok(habitat!.water < 1 && habitat!.water > 0.9)

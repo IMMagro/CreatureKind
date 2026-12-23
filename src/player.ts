@@ -9,8 +9,6 @@ export const rules = {
   daily: 3,
   creature: 10,
   egg: 5,
-  // Una specie con così pochi individui è in pericolo: catturarla per salvarla è gratis e non conta nel limite.
-  endangered: 5,
   start: 50,
   discovery: 5,
   // Serra: riempire una ciotola, e premio per il primo ingresso di ogni giorno.
@@ -62,8 +60,9 @@ export function createPlayer(): Player {
   return { credits: rules.start, terrarium: [], last: 0, day: '', used: 0, habitat: createHabitat() }
 }
 export const today = (now: number) => new Date(now).toLocaleDateString('sv')
-export function price(kind: Kind, population: number) {
-  return population <= rules.endangered ? 0 : rules[kind]
+/** `rescue`: la specie è critica (vedi catalog.ts), quindi salvarla è gratis e non conta nel limite. */
+export function price(kind: Kind, rescue: boolean) {
+  return rescue ? 0 : rules[kind]
 }
 export function left(p: Player, now: number) {
   return rules.daily - (p.day === today(now) ? p.used : 0)
@@ -72,20 +71,20 @@ export function wait(p: Player, now: number) {
   // Una cattura «nel futuro» viene da un orologio poi corretto: non deve bloccare il retino fino a quel giorno.
   return p.last > now ? 0 : Math.max(0, p.last + rules.cooldown * 1000 - now)
 }
-export function refusal(p: Player, kind: Kind, population: number, now: number): Refusal {
+export function refusal(p: Player, kind: Kind, rescue: boolean, now: number): Refusal {
   if (p.terrarium.length >= rules.capacity) return 'full'
   if (wait(p, now) > 0) return 'cooldown'
-  if (population > rules.endangered && left(p, now) <= 0) return 'limit'
-  if (p.credits < price(kind, population)) return 'credits'
+  if (!rescue && left(p, now) <= 0) return 'limit'
+  if (p.credits < price(kind, rescue)) return 'credits'
   return ''
 }
-export function keep(p: Player, captive: Captive, population: number, now: number) {
-  p.credits -= price(captive.kind, population)
+export function keep(p: Player, captive: Captive, rescue: boolean, now: number) {
+  p.credits -= price(captive.kind, rescue)
   if (p.day !== today(now)) {
     p.day = today(now)
     p.used = 0
   }
-  if (population > rules.endangered) p.used++
+  if (!rescue) p.used++
   p.last = now
   // La serra riparte da adesso con le scorte che aveva.
   p.habitat = { ...(p.habitat ?? createHabitat()), updated: now, back: undefined, lost: undefined }

@@ -23,3 +23,28 @@ test('due specie non hanno mai lo stesso nome, anche quando le varietà estinte 
   const names = inner.families.filter((f) => !f.pending).map((f) => f.species)
   assert.equal(new Set(names).size, names.length, names.join(', '))
 })
+
+test('una specie estinta non torna: un corpo identico al suo comincia una stirpe nuova', () => {
+  type Family = { species: string; cells: Cell[]; pending?: boolean }
+  const sim = new Simulation(new Terrain(42), 'primordial')
+  const inner = sim as unknown as {
+    family: (cells: Cell[]) => Family
+    mutate: () => Cell[]
+    spawn: (p: object, energy: number, parent?: object) => void
+    families: Family[]
+  }
+  const mother = sim.creatures[0]
+  // Un corpo già evoluto, lontano da quello della madre.
+  const body = new Simulation(new Terrain(42)).creatures[0].genome
+  const lost = inner.family(body)
+  // Ogni figlio nasce con il corpo della specie perduta.
+  inner.mutate = () => body.map((c) => ({ ...c }))
+  inner.spawn({ x: mother.x, y: mother.y }, 50, mother)
+  const child = sim.creatures.at(-1)!
+  assert.notEqual(child.species, lost.species)
+  const born = inner.families.filter((f) => f.pending)
+  assert.equal(born.length, 1)
+  // La stirpe nuova invece è viva: il prossimo corpo uguale vi appartiene.
+  inner.spawn({ x: mother.x, y: mother.y }, 50, mother)
+  assert.equal(inner.families.filter((f) => f.pending).length, 1)
+})

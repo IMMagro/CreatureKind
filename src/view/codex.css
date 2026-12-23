@@ -158,6 +158,9 @@ dialog.codex {
 .codex p {
   margin: 4px 0;
 }
+#cx-standing.risk {
+  color: #ffc46b;
+}
 #cx-credit,
 .cx-axis {
   font-size: 13px;

@@ -434,7 +434,7 @@ function rescued() {
   assert.ok(c.toxicity && c.wounds)
   const p = createPlayer()
   const seen = structuredClone(c)
-  keep(p, captive('creature', seen, sim.capture(c.id)!, sim.tick), 40, NOON)
+  keep(p, captive('creature', seen, sim.capture(c.id)!, sim.tick), false, NOON)
   const guest = p.terrarium[0]
   return { sim, p, guest, source: guest.source as Captured & { internal: { condition: Condition } } }
 }

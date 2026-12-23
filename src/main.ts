@@ -18,7 +18,7 @@ import { Scene } from './view/scene.ts'
 import { inspect } from './view/inspector.ts'
 import { inspectEgg } from './view/eggcard.ts'
 import { codex } from './view/codex.ts'
-import type { Catalog } from './catalog.ts'
+import { rescue, type Catalog } from './catalog.ts'
 import { recentSeeds } from './storage.ts'
 import { Remote } from './remote.ts'
 import { Unpacker, type Parcel } from './bodies.ts'
@@ -151,6 +151,10 @@ function population(species: string) {
   for (const c of frame.creatures) if (c.species === species) n++
   return n
 }
+function inDanger(species: string) {
+  const entry = catalog?.species.get(species)
+  return !!entry && rescue({ ...entry, population: population(species) })
+}
 // Che cosa c'è sotto il puntatore: una creatura, altrimenti un uovo.
 function targetAt(x: number, y: number) {
   const locked = tool === 'net' ? scene.nearest(x, y) : undefined
@@ -171,7 +175,7 @@ function click(x: number, y: number) {
   const target = targetAt(x, y)
   if (tool === 'net') {
     if (!target) return toast('Punta il retino su una creatura o su un uovo')
-    const reason = refusal(player, target.kind, population(target.species), Date.now())
+    const reason = refusal(player, target.kind, inDanger(target.species), Date.now())
     if (reason) return toast(refusals[reason])
     if (netBusy) return
     netBusy = true
@@ -611,9 +615,9 @@ function netTip() {
   tip.hidden = !target
   aim.classList.toggle('locked', !!target)
   if (!target) return
-  const n = population(target.species)
-  const reason = refusal(player, target.kind, n, Date.now())
-  const cost = price(target.kind, n)
+  const free = inDanger(target.species)
+  const reason = refusal(player, target.kind, free, Date.now())
+  const cost = price(target.kind, free)
   const text = reason
     ? {
         full: 'Terrario pieno',

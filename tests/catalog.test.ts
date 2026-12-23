@@ -4,6 +4,9 @@ import {
   createCatalog,
   updateCatalog,
   discover,
+  housed,
+  rescue,
+  standing,
   merge,
   News,
   type Catalog,
@@ -81,4 +84,44 @@ test('Mandando solo le specie cambiate il catalogo ricevuto resta uguale a quell
     assert.deepEqual(decoder.list<Entry>('species'), JSON.parse(JSON.stringify([...c.species.values()])))
   }
   assert.ok(sent < whole * 0.8, `${sent} specie mandate su ${whole}`)
+})
+
+test('Una specie appena nata non è in pericolo, una che crolla sì', () => {
+  const of = (population: number, peak: number, more = {}) => ({ population, peak, ...more })
+  assert.equal(standing(of(4, 10)), 'emergente')
+  assert.equal(standing(of(30, 100)), 'stabile')
+  assert.equal(standing(of(24, 100)), 'in declino')
+  assert.equal(standing(of(5, 11)), 'critica')
+  assert.equal(standing(of(0, 40, { eggs: 1, captive: 1 })), 'solo uova')
+  assert.equal(standing(of(0, 40, { captive: 1 })), 'estinta in natura')
+  assert.equal(standing(of(0, 40)), 'estinta')
+  assert.deepEqual([of(4, 10), of(24, 100), of(5, 11), undefined].map(rescue), [false, false, true, false])
+})
+
+test('Uova e ospiti: la specie si estingue in natura solo dopo l’ultimo uovo, e i terrari si vedono', () => {
+  const c = createCatalog(),
+    news = new News()
+  updateCatalog(c, [mother, mother], 0)
+  updateCatalog(c, [], HZ, [mother])
+  const e = c.species.get(mother.species)!
+  assert.equal(e.extinct, undefined)
+  assert.equal(standing(e), 'solo uova')
+  // Mentre restano solo uova la storia non si riempie di zeri.
+  for (let n = 2; n < 50; n++) updateCatalog(c, [], n * HZ, [mother])
+  assert.deepEqual(e.history, [
+    [0, 2],
+    [HZ, 0],
+  ])
+  updateCatalog(c, [], 50 * HZ)
+  assert.equal(e.extinct, 50 * HZ)
+  assert.equal(standing(e), 'estinta')
+  assert.equal(news.pick(c).length, 1)
+  assert.equal(news.pick(c).length, 0)
+  // Un ospite salvato prima cambia lo stato anche a specie già scomparsa, e la notizia riparte.
+  housed(c, new Map([[mother.species, 1]]))
+  assert.equal(standing(e), 'estinta in natura')
+  assert.equal(news.pick(c).length, 1)
+  housed(c, new Map())
+  assert.equal(standing(e), 'estinta')
+  assert.equal(news.pick(c).length, 1)
 })

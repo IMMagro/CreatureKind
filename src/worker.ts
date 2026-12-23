@@ -2,7 +2,7 @@ import { Terrain } from './engine/terrain.ts'
 import { Simulation } from './engine/simulation.ts'
 import { DAY, HZ } from './engine/config.ts'
 import { ZONE_COLS, ZONE_ROWS } from './engine/climate.ts'
-import { discover } from './catalog.ts'
+import { discover, housed, rescue } from './catalog.ts'
 import { Chronicle } from './chronicle.ts'
 import { Packer } from './bodies.ts'
 import { readWorld, writeWorld } from './storage.ts'
@@ -74,7 +74,12 @@ function send(extra: Partial<Snapshot> = {}) {
   }
   if (tick % HZ === 0 || sent < 0)
     frame.climateZones = { cols: ZONE_COLS, rows: ZONE_ROWS, zones: sim.weather.zones }
-  if (chronicle.changed) frame.catalog = chronicle.catalog
+  if (chronicle.changed) {
+    const kept = new Map<string, number>()
+    for (const c of player.terrarium) kept.set(c.species, (kept.get(c.species) ?? 0) + 1)
+    housed(chronicle.catalog, kept)
+    frame.catalog = chronicle.catalog
+  }
   if (chronicle.logged) frame.journal = chronicle.journal
   if (wallet) frame.player = player
   chronicle.changed = chronicle.logged = wallet = false
@@ -209,15 +214,17 @@ function net(kind: Kind, id: number) {
     kind === 'egg' ? sim.eggs.find((e) => e.id === id) : sim.creatures.find((c) => c.id === id)
   if (!target) return answer('gone')
   const population = sim.creatures.reduce((n, c) => n + Number(c.species === target.species), 0)
+  const entry = chronicle.catalog.species.get(target.species)
+  const free = !!entry && rescue({ ...entry, population })
   const now = Date.now()
-  const reason = refusal(player, kind, population, now)
+  const reason = refusal(player, kind, free, now)
   if (reason) return answer(reason)
   // Copia dei dati pubblici prima che il motore tolga l'individuo dal mondo.
   const seen = structuredClone(target)
   const taken = kind === 'egg' ? sim.captureEgg(id) : sim.capture(id)
   if (!taken) return answer('unsupported')
   const captive: Captive = describe(kind, seen, taken, sim.tick)
-  keep(player, captive, population, now)
+  keep(player, captive, free, now)
   const node = chronicle.lineage.get(id)
   if (node) node.caught = true
   chronicle.note(
@@ -254,7 +261,10 @@ function release(id: number, x: number, y: number) {
 self.onmessage = ({ data }: MessageEvent<Command>) => {
   if ('start' in data) {
     void start(data.start, data.fresh).catch((err) => {
-      postMessage({ loading: 'Impossibile recuperare il mondo. Il salvataggio è rimasto intatto.', failed: true })
+      postMessage({
+        loading: 'Impossibile recuperare il mondo. Il salvataggio è rimasto intatto.',
+        failed: true,
+      })
       console.error(err)
     })
   } else if (!sim) return

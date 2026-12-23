@@ -27,33 +27,33 @@ const captive = (id: number): Captive => ({
 test('il retino rispetta costo, ricarica, limite giornaliero e capienza', () => {
   const p = createPlayer()
   const noon = new Date(2026, 11, 20, 12).getTime()
-  assert.equal(price('creature', 40), rules.creature)
-  assert.equal(price('egg', 40), rules.egg)
-  assert.equal(price('creature', rules.endangered), 0)
-  assert.equal(refusal(p, 'creature', 40, noon), '')
-  keep(p, captive(1), 40, noon)
+  assert.equal(price('creature', false), rules.creature)
+  assert.equal(price('egg', false), rules.egg)
+  assert.equal(price('creature', true), 0)
+  assert.equal(refusal(p, 'creature', false, noon), '')
+  keep(p, captive(1), false, noon)
   assert.equal(p.credits, rules.start - rules.creature)
   assert.equal(left(p, noon), rules.daily - 1)
-  assert.equal(refusal(p, 'creature', 40, noon), 'full')
+  assert.equal(refusal(p, 'creature', false, noon), 'full')
   p.terrarium.length = 0
-  assert.equal(refusal(p, 'creature', 40, noon + 1000), 'cooldown')
+  assert.equal(refusal(p, 'creature', false, noon + 1000), 'cooldown')
   assert.ok(wait(p, noon + 1000) > 0)
   const later = noon + rules.cooldown * 1000
-  assert.equal(refusal(p, 'creature', 40, later), '')
+  assert.equal(refusal(p, 'creature', false, later), '')
   p.used = rules.daily
-  assert.equal(refusal(p, 'creature', 40, later), 'limit')
+  assert.equal(refusal(p, 'creature', false, later), 'limit')
   assert.equal(left(p, noon + 24 * 3600 * 1000), rules.daily)
   // Una specie in pericolo si salva gratis anche a limite esaurito, e non lo consuma.
-  assert.equal(refusal(p, 'creature', rules.endangered, later), '')
+  assert.equal(refusal(p, 'creature', true, later), '')
   p.used = 0
-  keep(p, captive(2), rules.endangered, later)
+  keep(p, captive(2), true, later)
   assert.equal(p.used, 0)
   assert.equal(p.credits, rules.start - rules.creature)
   p.terrarium.length = 0
   p.last = 0
   p.credits = 3
-  assert.equal(refusal(p, 'creature', 40, later), 'credits')
-  assert.equal(refusal(p, 'creature', 2, later), '')
+  assert.equal(refusal(p, 'creature', false, later), 'credits')
+  assert.equal(refusal(p, 'creature', true, later), '')
 })
 
 test('il registro degli antenati segue nascite e morti e si pota', () => {
