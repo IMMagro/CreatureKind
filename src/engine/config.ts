@@ -177,6 +177,10 @@ export const ecology = {
     signal: 0.04,
     repro: 0.012,
   },
+  // Dalle leggi 3 un organo consuma `cellCost` intero solo mentre lavora: digerire, vedere e pensare da sveglio,
+  // spingere, mordere. A riposo gli basta questa quota, il mantenimento del tessuto (stima, non una misura).
+  // Nucleo, corazza e riserve non hanno un lavoro da spegnere e costano sempre uguale.
+  restingShare: 0.3,
   // Costo del movimento: energia al secondo per `workUnit` di lavoro muscolare (spinta × avanzamento,
   // diviso il rendimento degli arti). workUnit è circa il lavoro al secondo di un fondatore acquatico
   // che nuota a piena andatura, quindi chi nuota spende quanto prima e chi cammina di più per metro.

@@ -1235,6 +1235,19 @@ export class Simulation {
     c.armed = mouth > 0
     c.power = strength(c.cells.length, mouth, armor, c.health, c.energy)
   }
+  /** Energia al secondo che tengono in vita e fanno lavorare gli organi. `command` è la spinta chiesta ai motori.
+   * Segnali e accoppiamenti si pagano già quando avvengono: qui quelle cellule contano solo a riposo. */
+  private running(c: Animal, command: number) {
+    const s = c[state]
+    if (this.laws < 3) return s.cost
+    const { gut = 0, meat = 0, eye = 0, brain = 0, motor = 0, mouth = 0, signal = 0, repro = 0 } = s.counts
+    const cost = E.cellCost
+    let idle = signal * cost.signal + repro * cost.repro + motor * cost.motor * (1 - Math.min(1, command))
+    if (this.tick >= s.digestUntil) idle += gut * cost.gut + meat * cost.meat
+    if (s.sleeping) idle += eye * cost.eye + brain * cost.brain
+    if (!c.biting) idle += mouth * cost.mouth
+    return s.cost - (1 - E.restingShare) * idle
+  }
   /**
    * Pelle: senza bisogno di occhi, ogni fianco del muso sente quanto gli nuoce il mezzo che tocca, appena davanti
    * al corpo (skinReach, a ±skinAngle dalla rotta): l'asciutto per chi ha branchie, l'acqua profonda per chi ha
@@ -1563,7 +1576,7 @@ export class Simulation {
       ailing +
       mended +
       ((E.coldCost * chill) / insulation +
-        s.cost +
+        this.running(c, command) +
         s.upkeep +
         (E.movementCost * moved.work * HZ) / E.workUnit) /
         HZ
