@@ -25,6 +25,7 @@ import { rng, W, H, wrap, delta, type Point, type Terrain } from './terrain.ts'
 import {
   forms,
   fecundity,
+  fiber,
   fruitShare,
   geneDistance,
   lifeSeconds,
@@ -167,6 +168,8 @@ export type Plant = Point & {
   energy?: number
   grazed?: number
   dies?: number
+  // Leggi 12: germoglio non ancora cresciuto; ciò che gli manca sta in `grazed` ma nessuno l'ha brucato.
+  growing?: boolean
 }
 type Alga = Plant
 type State = {
@@ -578,7 +581,7 @@ export class Simulation {
    * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). Dalla 8 la temperatura regola il ritmo dei corpi e della decomposizione (rhythm). Dalla 9 la pelle
    * sente anche il cibo sciolto nell'acqua (smell). Dalla 10 l'acqua può restare senza ossigeno e branchie e polmoni
    * sono geni separati (oxygen.ts, breathless). Dalla 11 ci sono parassiti che passano per contatto ed escrementi
-   * (parasites.ts). */
+   * (parasites.ts). Dalla 12 le piante nascono piccole e crescono con la luce, e quelle grandi e mature sono fibrose. */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -604,7 +607,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 11) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 12) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -1029,11 +1032,14 @@ export class Simulation {
   private addPlant(position: Point, seed: Seed, given = false) {
     const { gene } = seed
     const energy = plantEnergy(gene)
+    // Dalle leggi 12 chi nasce ha solo la parte di flora.seedling: il resto lo fissa crescendo (floraSecond).
+    const growing = !given && this.laws >= 12
+    const start = growing ? E.flora.seedling * energy : energy
     let taken = 0
     if (!given && this.map.at(position.x, position.y) <= 1)
       taken = this.nutrients.draw(
         this.nutrients.index(position.x, position.y),
-        E.flora.uptake * energy * (1 - gene.size),
+        E.flora.uptake * start * (1 - gene.size),
       )
     const plant: Plant = {
       x: position.x,
@@ -1045,8 +1051,9 @@ export class Simulation {
       color: this.floraLineages.find((l) => l.id === seed.lineage)?.color ?? forms[0].color,
       energy,
       dies: this.tick + Math.round(lifeSeconds(gene) * HZ * (0.75 + 0.5 * this.random())),
+      ...(growing && { grazed: 1 - E.flora.seedling, growing }),
     }
-    this.ledger.grown += energy - taken
+    this.ledger.grown += start - taken
     this.food.push(plant)
     this.foodGrid.add(plant)
     return plant
@@ -1240,9 +1247,9 @@ export class Simulation {
       const child = this.offspring(seed)
       const energy = plantEnergy(child.gene)
       if (this.crowded(p, energy, fit) || energy > room || !this.settle(p, energy)) continue
-      this.addPlant(p, child)
+      const plant = this.addPlant(p, child)
       if (waiting >= 0) this.sprouted++
-      return energy
+      return this.stock(plant)
     }
     return 0
   }
@@ -1252,7 +1259,8 @@ export class Simulation {
    * brucato, e non dove la vegetazione è già al completo. */
   private crowded(p: Point, energy: number, fit: number) {
     let used = energy
-    for (const f of this.foodGrid.nearby[sector(p)][4]) used += this.stock(f)
+    // Un germoglio occupa già il posto che avrà da grande.
+    for (const f of this.foodGrid.nearby[sector(p)][4]) used += f.growing ? f.energy! : this.stock(f)
     return used > E.flora.crowding * E.algaeEnergy * Math.min(1, fit / E.flora.lush)
   }
   /** Leggi 4: parte dei semenzali che sfugge ai nemici specializzati (funghi, insetti, semivori) delle piante vicine
@@ -1287,7 +1295,7 @@ export class Simulation {
     const i = Math.floor(this.random() * forms.length)
     const p = { x: this.random() * W, y: this.random() * H }
     if (this.random() >= this.fitness(forms[i].gene, p) || plantEnergy(forms[i].gene) > room) return 0
-    return this.addPlant(p, { gene: forms[i].gene, lineage: this.refoundLineage(i) }).energy!
+    return this.stock(this.addPlant(p, { gene: forms[i].gene, lineage: this.refoundLineage(i) }))
   }
   private seedOf(f: Plant): Seed {
     return { gene: f.gene!, lineage: f.lineage! }
@@ -1363,7 +1371,10 @@ export class Simulation {
       const pace = this.laws >= 7 ? Math.min(1, fit / E.flora.lush) : Math.min(1, warmth)
       const back = Math.min(f.grazed, E.regrowRate * g.grow * pace, room / f.energy!)
       f.grazed -= back
-      if (f.grazed < 1e-9) delete f.grazed
+      if (f.grazed < 1e-9) {
+        delete f.grazed
+        delete f.growing
+      }
       const amount = back * f.energy!
       room -= amount
       this.growth -= amount
@@ -1553,6 +1564,7 @@ export class Simulation {
     if (!reach.length) return
     let room = F.bite,
       eaten = 0,
+      tough = 0,
       hurt = 0
     // Per ogni pianta: quanto del corpo si è mangiato (il frutto non avvelena) e la ferita.
     const tastes: [Plant, number, number][] = []
@@ -1562,7 +1574,8 @@ export class Simulation {
         whole = f.energy!,
         // Radici e fusti sotto terra (o nel fondale) non si brucano: una pianta grande ne tiene flora.roots × taglia e
         // ricresce da lì; della piccola non resta nulla che valga un boccone.
-        roots = F.roots * g.size * whole >= F.rootless ? F.roots * g.size * whole : 0,
+        // Un germoglio non ha ancora radici da cui ripartire: mangiato tutto, muore.
+        roots = !f.growing && F.roots * g.size * whole >= F.rootless ? F.roots * g.size * whole : 0,
         rest = (1 - (f.grazed ?? 0)) * whole - roots,
         ripe = this.ripe(f)
       // Brucata fino alle radici: per ora non c'è niente da mangiare.
@@ -1590,6 +1603,7 @@ export class Simulation {
       } else f.grazed = 1 - (rest + roots - sweet - body) / whole
       const meal = sweet + body
       eaten += meal
+      if (this.laws >= 12) tough += body * fiber(g, (this.tick - (f.born ?? 0)) / HZ)
       hurt += wound
       this.soil.change(f.x, f.y, (-E.grazeDepletion * meal) / E.algaeEnergy)
       tastes.push([f, body, wound])
@@ -1597,7 +1611,9 @@ export class Simulation {
         E.seedSurvival * F.animalSeed * g.spread.animal + (sweet > 0 ? F.fruitSeed * g.fruit : 0)
       if (ripe && this.random() < carried) this.swallow(c, this.seedOf(f))
     }
-    this.absorb(c, eaten, digests(s, true), true)
+    // La fibra passa quasi intatta in un intestino corto e finisce negli escrementi.
+    const digested = 1 - (tough && tough / eaten) / (1 + F.ferment * Math.max(0, s.guts - 1))
+    this.absorb(c, eaten, digests(s, true) * digested, true)
     // Un boccone piccolo si digerisce prima: la pausa è quella di un'alga intera (flora.bite) in proporzione.
     s.digestUntil = this.tick + (E.digestionSeconds * HZ * eaten) / F.bite / s.guts / this.rhythm(c)
     if (hurt > 0) {
@@ -1655,7 +1671,13 @@ export class Simulation {
     const available = c.energy + amount
     const stored = c.reserve + Math.max(0, available - 100)
     c.reserve = Math.min((c[state].counts.reserve ?? 0) * E.reserveCapacity, stored)
-    this.ledger.wasted.overflow += stored - c.reserve
+    const excess = stored - c.reserve
+    // Dalle leggi 12 anche il cibo mangiato oltre il bisogno esce con gli escrementi, invece di sparire.
+    const waste = c[state].waste
+    if (this.laws >= 12 && waste) {
+      waste.energy += excess
+      if (plant) waste.plant += excess
+    } else this.ledger.wasted.overflow += excess
     c.energy = Math.min(100, available)
   }
   // Osmotrofia (leggi 3): attraverso la superficie esposta passa, al secondo, nutrientUptake × superficie ×

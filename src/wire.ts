@@ -44,13 +44,13 @@ export function rest(genome: readonly Cell[]) {
 
 /** Una pianta in viaggio verso la grafica (lo stesso nel worker e dal server): posizione, nascita, stirpe (dalle
  * leggi 4; i tratti sono nella tabella `flora` del fotogramma) e parte brucata da 0 a 1, con due decimali e assente
- * quando è zero. Tratti, energia e morte restano nel motore. */
+ * quando è zero. Una pianta che sta ancora crescendo non è brucata: il disegno la fa già piccola per età. Tratti, energia e morte restano nel motore. */
 export type PlantView = { x: number; y: number; born?: number; lineage?: number; grazed?: number }
 export function plant(f: Plant): PlantView {
   const view: PlantView = { x: f.x, y: f.y, born: f.born }
   if (f.lineage !== undefined) view.lineage = f.lineage
   const grazed = Math.round((f.grazed ?? 0) * 100) / 100
-  if (grazed > 0) view.grazed = grazed
+  if (grazed > 0 && !f.growing) view.grazed = grazed
   return view
 }
 

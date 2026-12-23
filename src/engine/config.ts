@@ -152,6 +152,12 @@ export const ecology = {
     // limite, come per le alghe delle leggi 3; con 30 solo un quinto della luce diventava piante e gli erbivori
     // restavano la metà.
     attempts: 120,
+    // Leggi 12: parte dell'energia di una pianta già presente quando il seme attecchisce (il resto cresce con la luce), e
+    // quota non digeribile del corpo di una pianta adulta di taglia 1 per chi ha una sola cellula digestiva; ogni altra
+    // conta `ferment` in più, perché un intestino lungo ha tempo di scomporre la fibra.
+    seedling: 0.3,
+    fiber: 0.5,
+    ferment: 0.5,
     // Parte di una pianta grande (per unità di taglia) che resta sotto terra quando la si bruca; se vale meno di
     // rootless di energia la pianta, brucata tutta, muore.
     roots: 0.5,
