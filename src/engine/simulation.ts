@@ -3,6 +3,7 @@ import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { Soil, SOIL, SOIL_COLS } from './soil.ts'
+import { drift, fester, infect, recombine, susceptibility, type Strain } from './parasites.ts'
 import { Oxygen, saturation } from './oxygen.ts'
 import { Nutrients, NUTRIENT, NUTRIENT_COLS, NUTRIENT_ROWS, type NutrientFlows } from './nutrients.ts'
 import { Climate, epoch, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
@@ -94,6 +95,9 @@ export type Creature = Point & {
   // Assenti nei mondi più vecchi, dove tutto dipende da `aquatic`.
   gills?: number
   lungs?: number
+  // Leggi 11: difese ereditate contro i parassiti (parasites.ts) e quanto è malata (0–1). Assenti se non servono.
+  guard?: Strain
+  illness?: number
   // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
   stage: string
   vigor: number
@@ -149,6 +153,8 @@ export type Dropping = Point & {
   plant: number
   seeds: number
   rot?: number
+  // Parassita di chi l'ha lasciato (leggi 11).
+  strain?: Strain
 }
 /** Una pianta. Dalle leggi 4 porta i propri tratti (`gene`), la stirpe e il suo colore (che chi mangia impara a
  * riconoscere), l'energia della pianta intera, la parte già brucata (0–1) e il tick in cui morirà di vecchiaia. */
@@ -307,6 +313,8 @@ function uniform(c: Creature, s: State): Animal {
     aquatic: c.aquatic,
     gills: c.gills,
     lungs: c.lungs,
+    guard: c.guard,
+    illness: c.illness,
     stage: c.stage,
     vigor: c.vigor,
     maxAge: c.maxAge,
@@ -399,6 +407,9 @@ function hostility(biome: number, aquatic: number, free: boolean) {
 // Leggi 10. Chi arriva da un mondo più vecchio ricava branchie e polmoni dal gene acqua/terra.
 const gillsOf = (c: Animal) => c.gills ?? c.aquatic
 const lungsOf = (c: Animal) => c.lungs ?? 1 - c.aquatic
+// Leggi 11. I fondatori, e chi arriva da un mondo più vecchio, hanno le difese della propria stirpe: le dà il colore.
+const guardOf = (c: Pick<Creature, 'guard' | 'color'>): Strain =>
+  c.guard ?? [(c.color * 0.61803399) % 1, (c.color * 0.75487767) % 1]
 // Quota del pasto che si digerisce: lo stomaco scompone i vegetali, la carne le proteine, e un intestino misto
 // ha per ciascun cibo solo la parte di tessuto adatta. Il resto passa negli escrementi (absorb).
 function digests(s: { guts: number; counts: Partial<Record<string, number>> }, plant: boolean) {
@@ -566,7 +577,8 @@ export class Simulation {
    * Dalla 6 prede e minacce si riconoscono dalla taglia, e il cervello vede anche chi non può seminare. Dalla 7 il
    * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). Dalla 8 la temperatura regola il ritmo dei corpi e della decomposizione (rhythm). Dalla 9 la pelle
    * sente anche il cibo sciolto nell'acqua (smell). Dalla 10 l'acqua può restare senza ossigeno e branchie e polmoni
-   * sono geni separati (oxygen.ts, breathless). */
+   * sono geni separati (oxygen.ts, breathless). Dalla 11 ci sono parassiti che passano per contatto ed escrementi
+   * (parasites.ts). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -592,7 +604,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 10) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 11) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -815,6 +827,15 @@ export class Simulation {
     return { gills: vary(gillsOf, aquatic), lungs: vary(lungsOf, 1 - aquatic) }
   }
 
+  /** Difese contro i parassiti di chi nasce (leggi 11). */
+  private guard(color: number, parent?: Animal, mate?: Animal) {
+    if (this.laws < 11) return
+    const inherited = parent
+      ? recombine(guardOf(parent), mate && guardOf(mate), !!mate && this.random() < 0.5)
+      : guardOf({ color })
+    return drift(inherited, E.parasite.guardSigma, () => gaussian(this.random))
+  }
+
   // Le spine si ereditano da un genitore; di rado compaiono o si perdono. I mondi già evoluti
   // non le sviluppano e non consumano numeri casuali: la loro storia resta la stessa.
   private thorns(parent?: Animal, mate?: Animal) {
@@ -862,6 +883,7 @@ export class Simulation {
     const longevity = this.inherit(parent, mate)
     const aquatic = this.habitat(lineage, parent, mate)
     const breath = this.breath(aquatic, parent, mate)
+    const guard = this.guard(color, parent, mate)
     const spines = this.thorns(parent, mate)
     const toxin = this.venom(parent, mate)
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
@@ -898,6 +920,7 @@ export class Simulation {
       longevity,
       aquatic,
       ...breath,
+      ...(guard && { guard }),
       ...(mutability !== undefined && { mutability }),
       ...(spines && { spines }),
       ...(toxin && { toxin, venom: toxin >= E.toxinVisible }),
@@ -1420,8 +1443,41 @@ export class Simulation {
       plant: plant / energy,
       seeds,
       ...this.rotting(c),
+      ...(c[state].condition.infection && { strain: c[state].condition.infection.strain }),
     })
     c[state].waste = { energy: 0, plant: 0, seeds: 0 }
+  }
+  /** Un ceppo prova a passare a `c`, con la probabilità data se le difese combaciano del tutto. */
+  private expose(c: Animal, strain: Strain, chance: number) {
+    const k = c[state].condition
+    if (this.random() >= chance * susceptibility(k, guardOf(c), strain)) return
+    infect(k, drift(strain, E.parasite.strainSigma, () => gaussian(this.random)))
+  }
+  /** Leggi 11, un secondo: i parassiti crescono in chi li porta e passano a chi lo tocca; chi sta su un escremento
+   * infetto li raccoglie. Di rado un microbo libero impara ad attaccare qualcuno: più creature, più occasioni. */
+  private plague() {
+    const P = E.parasite
+    for (const c of this.creatures) {
+      const k = c[state].condition,
+        carried = k.infection
+      if (!carried) {
+        if (this.random() < P.wild) infect(k, drift(guardOf(c), P.strainSigma, () => gaussian(this.random)))
+      } else {
+        for (const bucket of this.animalGrid.nearby[sector(c)])
+          for (const other of bucket)
+            if (other !== c && !other[state].condition.infection && this.touches(c, other))
+              this.expose(other, carried.strain, P.contact * carried.load)
+        const damage = fester(k, guardOf(c), c.energy, this.rhythm(c))
+        c.health = Math.max(0, c.health - damage)
+        c.pain = Math.min(100, c.pain + damage)
+      }
+      c.illness = k.infection && k.infection.load >= 0.1 ? Math.round(k.infection.load * 10) / 10 : undefined
+    }
+    for (const d of this.droppings) {
+      if (!d.strain) continue
+      for (const bucket of this.animalGrid.nearby[sector(d)])
+        for (const c of bucket) if (d2(c, d) <= E.biteRadius ** 2) this.expose(c, d.strain, P.dung)
+    }
   }
   // Una volta al secondo: l'energia persa torna disponibile per le piante e concima il punto; alla fine restano i semi.
   private decompose() {
@@ -2209,6 +2265,8 @@ export class Simulation {
     if (k.wounds.length !== (c.wounds?.length ?? 0) || (c.wounds && (this.tick + c.id) % E.thinkEvery === 0))
       c.wounds = visibleWounds(k)
     c.fitness = fitness(k, c.cells, c.energy, c.hydration)
+    // Il parassita mangia dal corpo che lo ospita.
+    if (k.infection) spent += (E.parasite.drain * k.infection.load * c[state].cost) / HZ
     return spent
   }
   /** Guarigione per un passo: ricostruisce salute e chiude le ferite. Restituisce l'energia spesa. */
@@ -2457,6 +2515,7 @@ export class Simulation {
         this.laws >= 2 ? epoch(this.map.seed, this.tick) : undefined,
       )
       if (this.laws >= 3) this.decompose()
+      if (this.laws >= 11) this.plague()
       if (this.laws >= 4) {
         this.floraSecond()
         this.floraCensus()

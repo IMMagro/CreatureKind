@@ -1,5 +1,6 @@
 import { ecology as E, HZ } from './config.ts'
 import type { Cell } from './body.ts'
+import type { Infection, Strain } from './parasites.ts'
 
 /**
  * Stati di salute di un corpo, tutti graduali e con una causa fisica. Qui ci sono solo i conti: chi li subisce e
@@ -22,6 +23,9 @@ export type Condition = {
   gut: number
   blood: number
   wounds: Wound[]
+  // Parassita in corso e ceppi già vinti (leggi 11, parasites.ts). Assenti se non si è mai ammalata.
+  infection?: Infection
+  immunity?: Strain[]
 }
 export const healthy = (): Condition => ({ gut: 0, blood: 0, wounds: [] })
 
@@ -87,7 +91,8 @@ export function fitness(k: Condition, cells: readonly Cell[], energy: number, hy
   const wet = E.weakest + (1 - E.weakest) * supply(hydration, E.thirstWeak)
   const level = toxicity(k, cells.length)
   const lucid = 1 / (1 + E.toxinWeakness * level)
-  return fed * wet * lucid * limp(k, cells)
+  const well = k.infection ? 1 / (1 + E.parasite.weakness * k.infection.load) : 1
+  return fed * wet * lucid * well * limp(k, cells)
 }
 
 /** Zoppia: un motore ferito spinge meno, quindi conta quale cellula è stata colpita. */
