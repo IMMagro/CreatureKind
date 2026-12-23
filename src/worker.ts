@@ -11,12 +11,15 @@ import type { Creature, Egg } from './engine/simulation.ts'
 import { captive as describe, createPlayer, keep, refusal, rules, type Captive, type Kind } from './player.ts'
 import { family } from './lineage.ts'
 import { freed, live, refill, refusal as denied, visit, type Supply } from './habitat.ts'
+import { plant } from './wire.ts'
 
 let sim: Simulation
 let speed: Speed = 1,
   debt = 0,
   last = 0,
   sent = -1,
+  // Versione della tabella della flora già inviata.
+  floraSent = -1,
   seed = 0,
   focus = 0
 let chronicle: Chronicle
@@ -48,7 +51,7 @@ function send(extra: Partial<Snapshot> = {}) {
   const frame: Snapshot = {
     tick,
     creatures,
-    food,
+    food: food.map(plant),
     remains,
     droppings,
     eggs,
@@ -65,6 +68,10 @@ function send(extra: Partial<Snapshot> = {}) {
     ...extra,
   }
   if (focus) frame.activity = sim.activity(focus)
+  if (sent < 0 || floraSent !== sim.floraRevision) {
+    frame.flora = sim.floraRows
+    floraSent = sim.floraRevision
+  }
   if (tick % HZ === 0 || sent < 0)
     frame.climateZones = { cols: ZONE_COLS, rows: ZONE_ROWS, zones: sim.weather.zones }
   if (chronicle.changed) frame.catalog = chronicle.catalog
@@ -132,6 +139,7 @@ function update() {
 }
 async function start(id: number, fresh: boolean) {
   seed = id
+  floraSent = -1
   const map = new Terrain(seed)
   let loaded
   try {

@@ -52,14 +52,20 @@ test('la vita semplice sopravvive di ciò che assorbe e acquista cellule e vista
     eyes += (sight() - before.sight) / seeds.length
   }
   assert.ok(cells > 0.15, String(cells))
-  assert.ok(eyes > 0.1, String(eyes))
+  // Dalle leggi 4 i fondatori si moltiplicano più in fretta (il disciolto delle piante d'acqua): in 14 minuti la vista
+  // si diluisce fra più nati e cresce meno; che diventi di tutti lo controlla la prova primordiale di due ore.
+  assert.ok(eyes > 0.05, String(eyes))
 })
 
 test('il salvataggio ricorda l’origine; i mondi precedenti tengono le loro regole', () => {
   const map = new Terrain(5)
   const world = structuredClone(new Simulation(map, 'primordial').exportState())
   assert.equal(Simulation.restore(map, world).primordial, true)
-  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 3)
+  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 4)
+  assert.equal(
+    Simulation.restore(map, structuredClone(new Simulation(map, 'primordial', 3).exportState())).laws,
+    3,
+  )
   // Un mondo primordiale salvato prima delle leggi 2 non sviluppa veleno, zone o tassi ereditabili.
   // Allora i fondatori avevano lo stomaco: il mondo di partenza è quello delle leggi 2.
   const early: Partial<typeof world> = structuredClone(new Simulation(map, 'primordial', 2).exportState())

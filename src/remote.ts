@@ -2,6 +2,7 @@ import { ecology, HZ } from './engine/config.ts'
 import { ZONE_COLS, ZONE_ROWS, type Storm, type Zone } from './engine/climate.ts'
 import type { Creature, Dropping, Egg, Remains, Signal } from './engine/simulation.ts'
 import type { Entry as Species } from './catalog.ts'
+import type { FloraRow } from './engine/flora.ts'
 import { Decoder, type Changes } from './delta.ts'
 import { today, type Captive, type Kind, type Player } from './player.ts'
 import type { Board, Deal } from './market.ts'
@@ -242,7 +243,9 @@ export class Remote {
         this.opened = true
         this.extra.resume = { speed: 1, recovered: 0, loaded: false }
       }
-      this.emit({ left, span, activity: activity ?? undefined })
+      // La tabella della flora arriva a differenze nel primo fotogramma e quando cambia: la si consegna intera.
+      const flora = lists.flora ? this.world.list<FloraRow>('flora') : undefined
+      this.emit({ left, span, activity: activity ?? undefined, ...(flora && { flora }) })
     }
   }
 

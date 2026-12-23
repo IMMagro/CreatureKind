@@ -65,17 +65,60 @@ for (const seed of seeds) {
     }
   }
   let absorbed = 0
+  // Flora (leggi 4): piante, stirpi, discendenti di ogni forma di partenza, tratti medi e piante per bioma.
+  const map = new Terrain(seed)
+  const flora = () => {
+    const mean = (f: (g: NonNullable<(typeof sim.food)[number]['gene']>) => number) =>
+      +(sim.food.reduce((s, p) => s + (p.gene ? f(p.gene) : 0), 0) / Math.max(1, sim.food.length)).toFixed(2)
+    const biome = [0, 0, 0, 0],
+      deep = { n: 0, size: 0 },
+      shallow = { n: 0, size: 0 },
+      thorns = [0, 0, 0, 0]
+    for (const p of sim.food) {
+      const b = map.at(p.x, p.y)
+      biome[b]++
+      // Spine medie delle piante d'acqua e di terra, e di quelle brucate o no.
+      if (p.gene) thorns[(b <= 1 ? 0 : 2) + (p.grazed ? 1 : 0)] += p.gene.thorns
+      const d = b === 0 ? deep : b === 1 ? shallow : undefined
+      if (d && p.gene) {
+        d.n++
+        d.size += p.gene.size
+      }
+    }
+    return {
+      minuti: sim.tick / minute,
+      piante: sim.food.length,
+      energia: Math.round(sim.vegetation()),
+      stirpi: sim.floraRows.length,
+      ...sim.floraForms(),
+      acquatica: mean((g) => g.aquatic),
+      taglia: mean((g) => g.size),
+      spine: mean((g) => g.thorns),
+      veleno: mean((g) => g.toxin),
+      frutto: mean((g) => g.fruit),
+      'seme animale': mean((g) => g.spread.animal),
+      crescita: mean((g) => g.grow),
+      'profonda/bassa/sabbia/prato': biome.join('/'),
+      'taglia profonda': +(deep.size / Math.max(1, deep.n)).toFixed(2),
+      'taglia bassa': +(shallow.size / Math.max(1, shallow.n)).toFixed(2),
+      'spine acqua': +((thorns[0] + thorns[1]) / Math.max(1, biome[0] + biome[1])).toFixed(2),
+      'spine terra': +((thorns[2] + thorns[3]) / Math.max(1, biome[2] + biome[3])).toFixed(2),
+      brucate: sim.food.filter((p) => p.grazed).length,
+      graffi: sim.scratches,
+    }
+  }
+  const plants = [flora()]
   const rows = [row()]
   let min = sim.creatures.length
   // Bilancio chiuso: l'energia del mondo cambia esattamente di entrate − uscite del registro.
-  const balance = () => sim.storedEnergy() + sim.food.length * E.algaeEnergy - sim.sources() + sim.sinks()
+  const balance = () => sim.totalEnergy() - sim.sources() + sim.sinks()
   const start = balance()
   let residual = 0
   for (let t = 1; t <= minutes * minute; t++) {
     sim.step()
     min = Math.min(min, sim.creatures.length)
     assert.ok(sim.creatures.length > 0, `Seme ${seed}: estinzione al minuto ${t / minute}`)
-    if (t % HZ === 0) assert.ok(sim.storedEnergy() + sim.food.length * E.algaeEnergy <= E.energyBudget)
+    if (t % HZ === 0) assert.ok(sim.totalEnergy() <= E.energyBudget + 1e-6)
     if (t % HZ === 0) {
       residual = Math.max(residual, Math.abs(balance() - start) / sim.totalEnergy())
       assert.ok(residual < 1e-6, `Seme ${seed}: bilancio non chiuso al minuto ${t / minute} (${residual})`)
@@ -83,6 +126,7 @@ for (const seed of seeds) {
     if (t % HZ === 0) emerge()
     if (t % (15 * minute) === 0) {
       rows.push(row())
+      plants.push(flora())
       absorbed = sim.nutrients.flows.absorbed
     }
   }
@@ -90,6 +134,7 @@ for (const seed of seeds) {
     `Seme ${seed}, popolazione minima ${min}, massima ${sim.peakPopulation}, scarto del bilancio ${residual.toExponential(1)}`,
   )
   console.table(rows)
+  if (sim.laws >= 4) console.table(plants)
   const f = sim.nutrients.flows
   console.log('Prima comparsa (minuto):', appeared, ' oltre il 10% della popolazione:', spread)
   console.log(
