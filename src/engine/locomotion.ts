@@ -1,5 +1,5 @@
 import { ecology as E } from './config.ts'
-import { BODY_SCALE, cellMass, limbsOf, mechanics, radius, type Cell } from './body.ts'
+import { BODY_SCALE, cellMass, finsOf, mechanics, radius, type Cell } from './body.ts'
 
 /**
  * Locomozione per forze. Il cervello chiede una velocità e una velocità di rotazione, i muscoli le traducono in
@@ -76,7 +76,7 @@ export function habitatYield(aquatic: number) {
 
 export function hull(body: readonly Cell[], aquatic: number): Hull {
   const { cells, mass, cu, cv, inertia } = mechanics(body)
-  const limbs = limbsOf(cells, aquatic)
+  const fins = finsOf(cells, aquatic)
   const gene = habitatYield(aquatic)
   const k = BODY_SCALE
   let swim = 0,
@@ -110,12 +110,12 @@ export function hull(body: readonly Cell[], aquatic: number): Hull {
     if (c.type === 'armor') armor++
     if (c.type !== 'motor') return
     const force = c.x < 0 ? 1 : E.offAxis
-    const fin = limbs[i] === 'fin'
-    const s = force * (fin ? 1 : E.legSwim) * gene.swim,
-      w = force * (fin ? E.finWalk : 1) * gene.walk
+    const fin = fins[i] ?? 0
+    const s = force * (E.legSwim + (1 - E.legSwim) * fin) * gene.swim,
+      w = force * (1 + (E.finWalk - 1) * fin) * gene.walk
     ideal += force
     motors++
-    if (!fin) legs++
+    legs += 1 - fin
     swim += s
     walk += w
     // Spinta in avanti a distanza (v − cv) dal baricentro: momento −(v − cv)·F (positivo = verso +v).

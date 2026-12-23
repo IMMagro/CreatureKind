@@ -67,6 +67,19 @@ test('a terra le zampe spingono, pinne e strisciare molto meno', () => {
   assert.equal(drive(hull([core, { type: 'gut', x: 1, y: 0 }], 0.1), GRASS, 1, 2).distance, 0)
 })
 
+test('dalle zampe alle pinne la velocità cambia per gradi, senza scalini', () => {
+  for (const body of [
+    [core, motor(-1, 0), { type: 'gut', x: 0, y: 1 } as Cell],
+    [core, motor(-1, 0), motor(1, 0)],
+  ])
+    for (const biome of [DEEP, GRASS]) {
+      const speed = Array.from({ length: 31 }, (_, i) => drive(hull(body, 0.35 + i * 0.01), biome, 1, 5).distance)
+      const whole = Math.max(...speed) - Math.min(...speed)
+      for (let i = 1; i < speed.length; i++)
+        assert.ok(Math.abs(speed[i] - speed[i - 1]) < whole / 5, `gene ${0.35 + i * 0.01}: ${speed[i - 1]} → ${speed[i]}`)
+    }
+})
+
 test('in acqua il corpo prosegue per inerzia, a terra si ferma subito', () => {
   const body = [core, motor(-1, 0), { type: 'eye', x: 1, y: 0 } as Cell]
   const coast = (aquatic: number, biome: number) => {
