@@ -124,6 +124,11 @@ export function plantEnergy(g: Gene) {
   const [base, gain] = F().sizeEnergy
   return E.algaeEnergy * (base + gain * g.size) * (1 + g.fruit)
 }
+/** La pianta più ricca possibile (taglia e frutto al massimo): nessuna nuova ne vale di più. */
+export function maxPlantEnergy() {
+  const [base, gain] = F().sizeEnergy
+  return E.algaeEnergy * Math.max(base, base + gain) * (1 + F().maxFruit)
+}
 /** Parte dell'energia nel frutto. */
 export function fruitShare(g: Gene) {
   return g.fruit / (1 + g.fruit)
@@ -187,21 +192,23 @@ export function mutateGene(g: Gene, random: () => number): Gene {
     grow: clamp(g.grow + gaussian(random) * s * (hi - lo), lo, hi),
   }
 }
-/** Distanza fra due insiemi di tratti, ogni tratto riportato alla sua scala (0–1). */
+/** Distanza fra due insiemi di tratti, ogni tratto riportato alla sua scala (0–1). I quadrati si sommano nello stesso
+ * ordine di sempre, senza array intermedi (si chiama per ogni pianta vicina a ogni semenzale). */
 export function geneDistance(a: Gene, b: Gene) {
-  const [lo, hi] = F().growRange
-  const d = [
-    a.aquatic - b.aquatic,
-    a.size - b.size,
-    a.thorns - b.thorns,
-    a.toxin - b.toxin,
-    (a.fruit - b.fruit) / F().maxFruit,
-    (a.grow - b.grow) / (hi - lo),
-    a.spread.water - b.spread.water,
-    a.spread.wind - b.spread.wind,
-    a.spread.animal - b.spread.animal,
-  ]
-  return Math.sqrt(d.reduce((s, x) => s + x * x, 0))
+  const [lo, hi] = F().growRange,
+    fruit = F().maxFruit
+  const d0 = a.aquatic - b.aquatic,
+    d1 = a.size - b.size,
+    d2 = a.thorns - b.thorns,
+    d3 = a.toxin - b.toxin,
+    d4 = (a.fruit - b.fruit) / fruit,
+    d5 = (a.grow - b.grow) / (hi - lo),
+    d6 = a.spread.water - b.spread.water,
+    d7 = a.spread.wind - b.spread.wind,
+    d8 = a.spread.animal - b.spread.animal
+  return Math.sqrt(
+    0 + d0 * d0 + d1 * d1 + d2 * d2 + d3 * d3 + d4 * d4 + d5 * d5 + d6 * d6 + d7 * d7 + d8 * d8,
+  )
 }
 
 /** Colore di una stirpe figlia: la tinta della madre ruotata di un poco, così le parentele si riconoscono. */
@@ -239,23 +246,63 @@ export function shiftColor(color: number, random: () => number) {
 }
 
 const two = (v: number) => Math.round(v * 100) / 100
-/** Riga della tabella: medie dei tratti delle piante vive di una stirpe. */
+/** Riga della tabella: medie dei tratti delle piante vive di una stirpe. Una sola passata: ogni somma parte da 0 e
+ * segue l'ordine delle piante, come una somma per tratto. */
 export function row(lineage: FloraLineage, genes: Gene[]): FloraRow {
   const list = genes.length ? genes : [lineage.ref]
-  const avg = (f: (g: Gene) => number) => two(list.reduce((s, g) => s + f(g), 0) / list.length)
+  let aquatic = 0,
+    size = 0,
+    thorns = 0,
+    toxin = 0,
+    fruit = 0,
+    water = 0,
+    wind = 0,
+    animal = 0,
+    grow = 0
+  for (const g of list) {
+    aquatic += g.aquatic
+    size += g.size
+    thorns += g.thorns
+    toxin += g.toxin
+    fruit += g.fruit
+    water += g.spread.water
+    wind += g.spread.wind
+    animal += g.spread.animal
+    grow += g.grow
+  }
+  const n = list.length
   return {
     id: lineage.id,
     color: lineage.color,
-    aquatic: avg((g) => g.aquatic),
-    size: avg((g) => g.size),
-    thorns: avg((g) => g.thorns),
-    toxin: avg((g) => g.toxin),
-    fruit: avg((g) => g.fruit),
-    spread: {
-      water: avg((g) => g.spread.water),
-      wind: avg((g) => g.spread.wind),
-      animal: avg((g) => g.spread.animal),
-    },
-    grow: avg((g) => g.grow),
+    aquatic: two(aquatic / n),
+    size: two(size / n),
+    thorns: two(thorns / n),
+    toxin: two(toxin / n),
+    fruit: two(fruit / n),
+    spread: { water: two(water / n), wind: two(wind / n), animal: two(animal / n) },
+    grow: two(grow / n),
   }
+}
+/** Vero se due tabelle della flora hanno le stesse righe, negli stessi valori e nello stesso ordine. */
+export function sameRows(a: FloraRow[], b: FloraRow[]) {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i],
+      y = b[i]
+    if (
+      x.id !== y.id ||
+      x.color !== y.color ||
+      x.aquatic !== y.aquatic ||
+      x.size !== y.size ||
+      x.thorns !== y.thorns ||
+      x.toxin !== y.toxin ||
+      x.fruit !== y.fruit ||
+      x.spread.water !== y.spread.water ||
+      x.spread.wind !== y.spread.wind ||
+      x.spread.animal !== y.spread.animal ||
+      x.grow !== y.grow
+    )
+      return false
+  }
+  return true
 }

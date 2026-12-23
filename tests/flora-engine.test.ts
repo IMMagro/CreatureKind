@@ -9,10 +9,14 @@ import {
   matureSeconds,
   plantEnergy,
   quality,
+  row,
+  sameRows,
+  mutateGene,
+  maxPlantEnergy,
   type Gene,
 } from '../src/engine/flora.ts'
 import { Simulation, type Creature, type Plant } from '../src/engine/simulation.ts'
-import { Terrain } from '../src/engine/terrain.ts'
+import { rng, Terrain } from '../src/engine/terrain.ts'
 import { plant } from '../src/wire.ts'
 
 const map = new Terrain(42)
@@ -312,4 +316,58 @@ test('i semenzali muoiono vicino a piante uguali e all’ombra di quelle più al
   assert.ok(shaded < 0.8 * escape(shrub))
   clear(sim)
   assert.equal(escape(grass), 1)
+})
+
+test('i conti veloci della flora danno esattamente i valori di prima', () => {
+  const random = rng(7)
+  const [lo, hi] = E.flora.growRange
+  // La distanza fra tratti con l'elenco delle differenze, come la si calcolava prima.
+  const reference = (a: Gene, b: Gene) =>
+    Math.sqrt(
+      [
+        a.aquatic - b.aquatic,
+        a.size - b.size,
+        a.thorns - b.thorns,
+        a.toxin - b.toxin,
+        (a.fruit - b.fruit) / E.flora.maxFruit,
+        (a.grow - b.grow) / (hi - lo),
+        a.spread.water - b.spread.water,
+        a.spread.wind - b.spread.wind,
+        a.spread.animal - b.spread.animal,
+      ].reduce((s, x) => s + x * x, 0),
+    )
+  const genes = forms.map((f) => f.gene)
+  for (let i = 0; i < 300; i++) genes.push(mutateGene(genes[Math.floor(random() * genes.length)], random))
+  for (let i = 0; i < 300; i++) {
+    const a = genes[Math.floor(random() * genes.length)],
+      b = genes[Math.floor(random() * genes.length)]
+    assert.equal(geneDistance(a, b), reference(a, b))
+  }
+  // Le medie della tabella in una passata sono quelle di una somma per tratto.
+  const lineage = { id: 1, color: 0x123456, ref: genes[0], form: 0 }
+  const list = genes.slice(6, 80)
+  const avg = (f: (g: Gene) => number) =>
+    Math.round((list.reduce((s, g) => s + f(g), 0) / list.length) * 100) / 100
+  const r = row(lineage, list)
+  assert.deepEqual(
+    [r.aquatic, r.size, r.thorns, r.toxin, r.fruit, r.grow],
+    [
+      avg((g) => g.aquatic),
+      avg((g) => g.size),
+      avg((g) => g.thorns),
+      avg((g) => g.toxin),
+      avg((g) => g.fruit),
+      avg((g) => g.grow),
+    ],
+  )
+  assert.deepEqual(r.spread, {
+    water: avg((g) => g.spread.water),
+    wind: avg((g) => g.spread.wind),
+    animal: avg((g) => g.spread.animal),
+  })
+  assert.ok(sameRows([r], [structuredClone(r)]))
+  assert.ok(!sameRows([r], [{ ...r, spread: { ...r.spread, wind: r.spread.wind + 0.01 } }]))
+  assert.ok(!sameRows([r], []))
+  // Nessuna pianta vale più della più ricca possibile.
+  for (const g of genes) assert.ok(plantEnergy(g) <= maxPlantEnergy())
 })

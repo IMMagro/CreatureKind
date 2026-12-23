@@ -30,6 +30,8 @@ import {
   moisture,
   mutateGene,
   plantEnergy,
+  maxPlantEnergy,
+  sameRows,
   quality,
   row,
   shiftColor,
@@ -206,6 +208,9 @@ type State = {
 }
 // I Symbol non entrano nello structured clone del messaggio dal worker.
 const state = Symbol('metabolism')
+/** Margine (in energia) fra la stima del bilancio della luce dal registro e il conto esatto: gli errori di
+ * arrotondamento di un secondo sono molti ordini di grandezza più piccoli. */
+const ROOM_SLACK = 1
 type Animal = Creature & { [state]: State }
 
 /** Numero fra 0 e 1 sempre uguale per la stessa coppia di identità, in qualunque ordine. */
@@ -548,6 +553,12 @@ export class Simulation {
 
   /** Quante piante può ancora accogliere ogni zona energetica: si ricalcola una volta al secondo. */
   private vacancy: number[] = []
+  /** Leggi 4: energia contata meno il registro all'ultimo conto esatto (vedi anchor); non si salva. */
+  private ledgerOffset?: number
+  /** Leggi 4: somiglianza (e^−distanza / enemyRange) fra insiemi di tratti già confrontati, per escape(). */
+  private kinship = new Map<Gene, Map<Gene, number>>()
+  /** Solo per le prove: ogni stima del bilancio della luce (stepRoom) si verifica col conto esatto. */
+  static checkRoom = false
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
@@ -981,7 +992,32 @@ export class Simulation {
    * vegetazione regge un punto lo decide il suo settore (crowded). Con un limite comune, ciò che si mangia in un
    * lago ricrescerebbe in un prato lontano, e le piante che nessuno raggiunge terrebbero la luce di tutte le altre. */
   private floraRoom(extra = 0) {
-    return E.energyBudget - this.storedEnergy() - extra - this.vegetation()
+    const stored = this.storedEnergy(),
+      plants = this.vegetation()
+    this.anchor(stored, plants)
+    return E.energyBudget - stored - extra - plants
+  }
+  /** Ricorda di quanto l'energia contata davvero (corpi, uova, carcasse, disciolto, escrementi e piante) si scosta dal
+   * registro: fino al prossimo conto esatto l'energia del mondo è `ledgerOffset` + sources() − sinks(), con i soli
+   * errori di arrotondamento (vedi `ledger`). */
+  private anchor(stored: number, plants: number) {
+    this.ledgerOffset = stored + plants - (this.sources() - this.sinks())
+  }
+  /** Leggi 4, a ogni passo: floraRoom() senza ricontare tutto il mondo. Il bilancio della luce decide solo confronti
+   * (c'è posto? la pianta nuova ci sta?) e in un passo nascono piante per al più `growth` più una pianta intera: se il
+   * posto stimato dal registro supera di molto quella soglia ogni confronto ha lo stesso esito che col conto esatto, e
+   * il valore stimato basta. Vicino al limite, o senza un conto esatto recente, si conta tutto come prima. Con
+   * `Simulation.checkRoom` (prove) la stima si confronta ogni volta col conto esatto. */
+  private stepRoom() {
+    if (this.ledgerOffset === undefined) return this.floraRoom()
+    const estimate = E.energyBudget - (this.ledgerOffset + (this.sources() - this.sinks()))
+    if (Simulation.checkRoom) {
+      const exact = E.energyBudget - this.storedEnergy() - this.vegetation()
+      if (Math.abs(exact - estimate) > ROOM_SLACK)
+        throw new Error(`stima del bilancio della luce sbagliata: ${estimate} invece di ${exact}`)
+    }
+    if (estimate - ROOM_SLACK > this.growth + 2 * maxPlantEnergy()) return estimate
+    return this.floraRoom()
   }
   /** Vero se `extra` non sta nel bilancio del mondo. */
   private full(extra: number) {
@@ -1144,9 +1180,18 @@ export class Simulation {
     const F = E.flora
     let kin = 0,
       taller = 0
+    // Quasi tutti i figli copiano i tratti della madre senza mutare, e quindi lo stesso oggetto: la somiglianza fra due
+    // insiemi di tratti si calcola una volta sola (la tabella si svuota ogni secondo, in floraCensus).
+    let similar = this.kinship.get(gene)
+    if (!similar) this.kinship.set(gene, (similar = new Map()))
     for (const f of this.foodGrid.nearby[sector(p)][4]) {
-      kin += this.stock(f) * Math.exp(-geneDistance(gene, f.gene!) / F.enemyRange)
-      taller += this.stock(f) * Math.min(1, Math.max(0, (f.gene!.size - gene.size) / F.shadeSpan))
+      const stock = this.stock(f),
+        other = f.gene!
+      let weight = similar.get(other)
+      if (weight === undefined)
+        similar.set(other, (weight = Math.exp(-geneDistance(gene, other) / F.enemyRange)))
+      kin += stock * weight
+      taller += stock * Math.min(1, Math.max(0, (other.size - gene.size) / F.shadeSpan))
     }
     // La luce arriva prima alle piante più alte: sotto una chioma fitta il semenzale piccolo resta all'ombra (tanto più
     // quanto più è bassa rispetto alle vicine, del tutto da shadeSpan di taglia in giù), e
@@ -1252,7 +1297,8 @@ export class Simulation {
     }
     this.floraLineages = this.floraLineages.filter((l) => genes.has(l.id))
     const rows = this.floraLineages.map((l) => row(l, genes.get(l.id)!))
-    if (JSON.stringify(rows) !== JSON.stringify(this.floraRows)) {
+    this.kinship.clear()
+    if (!sameRows(rows, this.floraRows)) {
       this.floraRows = rows
       this.floraRevision++
     }
@@ -2186,7 +2232,7 @@ export class Simulation {
       const rate = E.algaePerSecond * E.algaeEnergy * (E.minGrowth + light(this.tick) * E.sunBonus)
       this.growth = Math.min(this.growth + rate / HZ, rate * E.flora.store)
       if (this.growth < E.algaeEnergy) return
-      let room = this.floraRoom()
+      let room = this.stepRoom()
       while (this.growth >= E.algaeEnergy && this.food.length < E.flora.maxPlants && room > 0) {
         const born = this.sprout(room)
         if (!born) break
@@ -2247,7 +2293,10 @@ export class Simulation {
    * le alghe stesse), degradazione batterica e diffusione. Gli essudati non superano mai energyBudget. */
   private dissolved() {
     const each = E.nutrientExudation * (E.minGrowth + light(this.tick) * E.sunBonus)
-    let room = E.energyBudget - this.storedEnergy() - this.vegetation()
+    const stored = this.storedEnergy(),
+      plants = this.vegetation()
+    if (this.laws >= 4) this.anchor(stored, plants)
+    let room = E.energyBudget - stored - plants
     for (const f of this.food) {
       // Dalle leggi 4 essuda in proporzione alla sua energia (un'alga delle leggi 3 vale algaeEnergy).
       const amount = this.laws < 4 ? each : (each * E.flora.exudation * this.stock(f)) / E.algaeEnergy

@@ -61,7 +61,10 @@ test('mondo primordiale (leggi 3): il bilancio chiude anche col disciolto e gli 
   assert.ok(f.exuded > 0 && f.absorbed > 0 && f.leached > 0 && f.dissolved > 0, JSON.stringify(f))
 })
 
-test('mondo primordiale (leggi 4): il bilancio chiude con tutte le forme di piante, brucate, morte e ricresciute', () => {
+test('mondo primordiale (leggi 4): il bilancio chiude con tutte le forme di piante, brucate, morte e ricresciute', (t) => {
+  // A ogni passo il bilancio della luce stimato dal registro si confronta col conto esatto (stepRoom), anche coi gesti.
+  Simulation.checkRoom = true
+  t.after(() => (Simulation.checkRoom = false))
   const sim = new Simulation(new Terrain(42), 'primordial')
   assert.equal(sim.laws, 4)
   assert.ok(
