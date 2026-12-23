@@ -13,3 +13,6 @@ Otto mondi nuovi da 180 minuti con le leggi 5, stessi semi di `lab/taglia/leggi5
 - Creature 526 contro 451 (in aumento in 6 semi su 8), cibo animale 10,1% contro 11,8%: indizi, non prove.
 
 `insieme/` contiene quattro mondi con arti graduali e leggi 6 attive insieme.
+Attenzione: lì le specie effettive sono 10,2 contro 15,9 delle leggi 5 sugli stessi semi (42, 5, 1, 1234), in calo in
+tutti e quattro. Quattro mondi non bastano a dire se è un caso; una seconda serie da otto mondi è stata fermata prima
+della fine, quindi il dubbio resta aperto.
