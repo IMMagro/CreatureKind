@@ -1,46 +1,40 @@
 import { COLS as W, ROWS as H, rng, type Terrain } from '../engine/terrain.ts'
 import { contours, depth, moisture, noise, type Random } from './terrain-fields.ts'
-import * as flora from './terrain-flora.ts'
-import type { Shape } from './terrain-flora.ts'
+import {
+  debris,
+  grain,
+  minerals,
+  moss,
+  pack,
+  packed,
+  shade,
+  undergrowth,
+  type Shape,
+} from './terrain-flora.ts'
+import { plantPond } from './terrain-pond.ts'
 
 // Rampe dal buio alla luce: ombre verso il blu, luci verso il giallo.
-const grass = [
-  [0x24604f, 0x2b6d50, 0x357b53, 0x458957, 0x5b985a],
-  [0x37734a, 0x43814b, 0x528f4d, 0x669d51, 0x7eab58],
-  [0x69894a, 0x82964a, 0x9ba34f, 0xb4b157, 0xcbc165],
-]
-const sand = [0xc29463, 0xd0a56d, 0xddb678, 0xe7c586, 0xf0d396]
+const sand = [0xbc9366, 0xc49b6c, 0xcba272]
 const shallow = [0x62c0b3, 0x46b0ad, 0x34a0a6, 0x298f9e]
 const deep = [0x1f7698, 0x1b668c, 0x19577f, 0x184a72]
-const rock = [0x3c4a58, 0x54636c, 0x758284, 0x9aa29a, 0xbfc1ac]
-const pebble = [0x80685a, 0x9a8069, 0xb59b7e, 0xd2bb98, 0xeedcb6]
-const sunken = [0x23808f, 0x2a8b96, 0x389b9f, 0x52adaa, 0x6cbdb3]
-const rush = [0x24564b, 0x2f6b4a, 0x4b8650, 0x7ba359, 0x7d4c38]
-const pad = [0x1e6a62, 0x27775c, 0x388a5b, 0x55a064, 0x7db56f]
-const blooms = [
-  [0xf3ead0, 0xd9a94c],
-  [0xd98fa0, 0xf0d9b0],
-  [0xe2b75a, 0xb87a3a],
-  [0xa793cf, 0xe8d8e4],
-]
 
 const bayer = Float32Array.from(
   [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5],
   (n) => (n + 0.5) / 16 - 0.5,
 )
-// Pixel a 32 bit, opaco (byte nell'ordine rosso, verde, blu, alfa).
-const pack = (c: number) => ((255 << 24) | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0
-const packed = (list: number[]) => Uint32Array.from(list, pack)
-const clamp = (v: number, max: number) => (v < 0 ? 0 : v > max ? max : v | 0)
-// Ombra trasparente: scurisce ciò che c'è sotto e lo vira al blu.
-const shade = (c: number) =>
+// Ombra delle piante d'acqua: abbastanza scura perché lo shader la lasci vedere sul fondale.
+const gloom = (c: number) =>
   ((255 << 24) |
     ((((c >> 16) & 255) * 0.8 + 6) << 16) |
     ((((c >> 8) & 255) * 0.72) << 8) |
     ((c & 255) * 0.62)) >>>
   0
+const clamp = (v: number, max: number) => (v < 0 ? 0 : v > max ? max : v | 0)
 
-/** Il terreno intero come pixel RGBA a 32 bit: dipende solo dalla mappa e dal suo seed. */
+/**
+ * Il terreno intero come pixel RGBA a 32 bit: dipende solo dalla mappa e dal suo seed.
+ * Un pixel è 0,025 mm: si vedono le foglie del muschio e i granelli di sabbia uno per uno.
+ */
 export function cookTerrain(map: Terrain): Uint32Array {
   const pixels = new Uint32Array(W * H)
   // Sequenza decorativa separata da quella del motore.
@@ -53,31 +47,20 @@ export function cookTerrain(map: Terrain): Uint32Array {
 
 type Land = ReturnType<typeof contours>
 
-// Restituisce famiglia*8+luce del prato, per intonare i ciuffi al fondo.
+// Restituisce, per il muschio, specie*32+famiglia*8+luce: ogni piantina prende la tinta dal punto in cui nasce.
+// Per la sabbia sotto la zolla: 1 ombra, 2 terra bruna.
 function paintGround({ tiles }: Terrain, pixels: Uint32Array, random: Random, { distance, other }: Land) {
   const look = new Uint8Array(tiles.length)
-  const ramps = grass.map(packed),
-    sands = packed(sand),
+  const sands = packed(sand),
     lows = packed(shallow),
     highs = packed(deep)
-  const [lip, lipLight, soil1, soil2, soil3] = [0x3d6b43, 0xa6ba62, 0x9a7048, 0x7f583f, 0x65463b].map(pack)
-  const [sandShade, sandSide, wet, wetLight, step] = [0xb0835d, 0xc4955f, 0xbd9367, 0xcca577, 0x8f7058].map(
-    pack,
+  const [humus, humusLight, sill, bed, edge, edgeShade, edgeShade2] = [
+    0x54452f, 0x6f5a3c, 0x31a0a7, 0x68c4b0, 0x9ee0c8, 0x2c8f99, 0x43abab,
+  ].map(pack)
+  const [damp, sea, broad, patch, mid, fine, wave, relief] = Array.from(
+    { length: 8 },
+    () => new Float32Array(W),
   )
-  const [edge, edgeShade, edgeShade2, sill, bed] = [0x9ee0c8, 0x2c8f99, 0x43abab, 0x31a0a7, 0x68c4b0].map(
-    pack,
-  )
-  const row = () => new Float32Array(W)
-  const [damp, sea, broad, patch, mid, fine, wave, relief] = [
-    row(),
-    row(),
-    row(),
-    row(),
-    row(),
-    row(),
-    row(),
-    row(),
-  ]
   const fields = [
     [moisture({ tiles } as Terrain), damp],
     [depth({ tiles } as Terrain), sea],
@@ -88,7 +71,11 @@ function paintGround({ tiles }: Terrain, pixels: Uint32Array, random: Random, { 
     [noise(random, 20, 4), wave],
     [noise(random, 80, 48), relief],
   ] as const
-  // Righe trascorse dall'ultimo prato e dall'ultima terra lungo ogni colonna: danno spessore alle sponde.
+  // Le gobbe del tappeto si leggono anche sette righe più sotto: si tengono da parte le ultime otto.
+  const swell = noise(random, 40, 32)
+  const swells = Array.from({ length: 8 }, () => new Float32Array(W))
+  for (let y = 0; y < 7; y++) swell(y, swells[y])
+  // Righe trascorse dall'ultimo muschio e dall'ultima terra lungo ogni colonna: danno spessore alle sponde.
   const turf = new Uint8Array(W).fill(99),
     ground = new Uint8Array(W).fill(99)
   const fall = (x: number, tile: number) => {
@@ -97,48 +84,37 @@ function paintGround({ tiles }: Terrain, pixels: Uint32Array, random: Random, { 
   }
   for (let y = H - 12; y < H; y++) for (let x = 0; x < W; x++) fall(x, tiles[y * W + x])
 
-  for (let y = 0, i = 0; y < H; y++) {
+  // Una funzione per riga: il motore JavaScript la ottimizza dopo poche chiamate.
+  const paintRow = (y: number) => {
     for (const [fill, out] of fields) fill(y, out)
-    const below = y < H - 1 ? W : W - W * H
-    for (let x = 0; x < W; x++, i++) {
+    const hump = swells[y & 7],
+      slope = swells[(y + 7) & 7]
+    swell((y + 7) % H, slope)
+    for (let x = 0, i = y * W; x < W; x++, i++) {
       const tile = tiles[i],
         d = distance[i],
         near = other[i]
       fall(x, tile)
       const b = bayer[(y & 3) * 4 + (x & 3)]
       if (tile === 3) {
-        const v = damp[x] + 0.3 * broad[x] + 0.24 * patch[x] + 0.13 * mid[x] + 0.09 * fine[x] + 0.035 * b
+        const v = damp[x] + 0.3 * broad[x] + 0.24 * patch[x] + 0.13 * mid[x] + 0.09 * fine[x]
         const family = v > 0.46 ? 0 : v > 0.07 ? 1 : 2
-        const light = clamp(2.4 + 2.3 * relief[x] + 1.9 * mid[x] + 1.1 * fine[x] + 0.3 * b, 4)
-        look[i] = family * 8 + light
-        let c = ramps[family][light]
-        // Orlo illuminato dove il prato si affaccia sulla sabbia.
-        if (near === 2) {
-          if (d === 0) c = tiles[i + below] === 2 || fine[x] > -0.1 ? lipLight : ramps[family][4]
-          else if (d === 1) c = ramps[family][Math.min(4, light + 1)]
-        }
-        pixels[i] = c
+        // Il tappeto è gibboso: in luce i fianchi verso nord-ovest, in ombra gli opposti e gli avvallamenti.
+        const lit = 7 * (slope[x < W - 6 ? x + 6 : x + 6 - W] - hump[x])
+        const light = clamp(2.5 + lit + 1.6 * hump[x] + 0.9 * relief[x], 4)
+        // Tappeto minuto, stelle, foglie larghe: a macchie, come crescono davvero.
+        const species = relief[x] - patch[x] + 0.4 * fine[x] > 0.12 ? 0 : family || broad[x] > 0.1 ? 1 : 2
+        look[i] = species * 32 + family * 8 + light
+        pixels[i] = moss[family][light > 1 ? 1 : 0]
       } else if (tile === 2) {
-        const g = turf[x],
-          thick = fine[x] > 0 ? 4 : 3
-        const v = 2.2 + 1.5 * relief[x] + 1.5 * mid[x] + 1.2 * fine[x]
-        let c = sands[clamp(v + 0.45 * b, 4)]
-        if (g <= thick)
-          c =
-            g === 1 && fine[x] < 0.12 ? lip : g === thick ? soil3 : g === 2 ? soil1 : g === 1 ? soil1 : soil2
-        else if (g <= thick + 2) c = g === thick + 1 || b > 0 ? sandShade : c
-        else if (near === 3 && d < 2) c = d === 0 || b > 0 ? sandSide : c
-        else if (near < 2 && d < 5) {
-          if (tiles[i + below] < 2) c = step
-          else if (d < 3 + 3 * mid[x]) c = wet
-          else if (d < 4 + 3 * mid[x] + 2 * b) c = wetLight
-        } else if (d > 2 && relief[x] + 0.5 * mid[x] > -0.06) {
-          // Increspature del vento: cresta chiara e solco sotto, spezzate dal rumore.
-          const crest = (y + Math.floor(7 * mid[x] + 5 * relief[x] + 42)) % 6
-          if (wave[x] + 0.3 * fine[x] > 0.02) {
-            if (crest === 0) c = sands[clamp(v + 1.1, 4)]
-            else if (crest === 1) c = sands[clamp(v - 0.9, 4)]
-          }
+        const g = turf[x]
+        let c = sands[clamp(1.5 + 1.6 * relief[x] + 1.4 * mid[x] + 0.4 * b, 2)]
+        // Orlo di zolla: poca terra bruna, spezzata, e l'ombra che si posa sulla sabbia.
+        const thick = 2.4 + 5 * fine[x] + 2 * mid[x]
+        if (near === 3) {
+          if (g <= thick) c = g < 2 || b < 0 ? humus : humusLight
+          else if (d < 1 + 3 * fine[x]) c = humusLight
+          look[i] = g <= thick ? 2 : g < thick + 3 || d < 1 ? 1 : 0
         }
         pixels[i] = c
       } else if (tile === 1) {
@@ -162,6 +138,7 @@ function paintGround({ tiles }: Terrain, pixels: Uint32Array, random: Random, { 
       }
     }
   }
+  for (let y = 0; y < H; y++) paintRow(y)
   return look
 }
 
@@ -176,21 +153,12 @@ function plant(
 ) {
   const { tiles } = map
   const int = (n: number) => Math.floor(random() * n)
+  const between = (a: number, b: number) => a + (b - a) * random()
   const pick = <T>(list: readonly T[]) => list[int(list.length)]
   const index = (x: number, y: number) => ((y + H) % H) * W + ((x + W) % W)
-  const ramps = grass.map(packed),
-    leaves = flora.leaf.map(packed),
-    fronds = flora.frond.map(packed),
-    sands = packed(sand)
-  const rocks = packed(rock),
-    pebbles = packed(pebble),
-    stonesUnder = packed(sunken),
-    rushes = packed(rush),
-    pads = packed(pad)
   const stamps: Stamp[] = []
   const put = (x: number, y: number, shape: Shape, colors: Uint32Array) =>
     stamps.push({ x, y, shape, colors, flip: random() < 0.5 })
-  const family = (i: number) => look[i] >> 3
   // Un punto a caso dentro una chiazza ellittica, più fitta al centro.
   const around = (x: number, y: number, r: number) => {
     const a = random() * 2 * Math.PI,
@@ -205,124 +173,135 @@ function plant(
       if (tiles[i] === tile) use(x, y, i)
     }
   }
+  // Un punto per casella, spostato a caso: copertura fitta senza file e senza cuciture.
+  const carpet = (step: number, use: (x: number, y: number, i: number) => void) => {
+    const cols = Math.round(W / step),
+      rows = Math.round(H / step)
+    for (let j = 0; j < rows; j++)
+      for (let k = 0; k < cols; k++) {
+        const x = Math.floor(((k + random()) * W) / cols),
+          y = Math.floor(((j + random()) * H) / rows)
+        use(x, y, y * W + x)
+      }
+  }
+  const apart = (ax: number, ay: number, bx: number, by: number) => {
+    const dx = Math.abs(ax - bx),
+      dy = Math.abs(ay - by)
+    return Math.hypot(Math.min(dx, W - dx), Math.min(dy, H - dy))
+  }
+  // Le cose grandi stanno tutte sul muschio e non si ammucchiano.
+  const taken: [number, number, number][] = []
+  const settle = (
+    every: number,
+    r: number,
+    use: (x: number, y: number, family: number, light: number) => void,
+  ) =>
+    spots(every, 3, (x, y, i) => {
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4
+        if (tiles[index(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r))] !== 3) return
+      }
+      if (taken.some(([a, b, q]) => apart(a, b, x, y) < q + r)) return
+      taken.push([x, y, r])
+      use(x, y, (look[i] >> 3) & 3, look[i] & 7)
+    })
 
-  // Fili d'erba a chiazze, una tinta sopra o sotto il fondo: niente puntini sparsi.
-  spots(950, 3, (x, y) => {
-    const r = 10 + int(22),
-      count = 5 + int(r)
-    for (let n = 0; n < count; n++) {
-      const [px, py] = around(x, y, r)
-      const i = index(px, py)
-      if (tiles[i] !== 3 || distance[i] < 3) continue
-      const ramp = ramps[family(i)],
-        light = look[i] & 7
-      const up = ramp[Math.min(4, light + 1)],
-        down = ramp[Math.max(0, light - 1)]
-      pixels[i] = pixels[index(px + 2, py)] = up
-      pixels[index(px + 1, py + 1)] = pixels[index(px, py + 1)] = down
-      if (n % 3 === 0) pixels[index(px, py - 1)] = up
+  // Spiaggia: un letto quieto di granelli minuti, asciutti o bagnati.
+  const beach = { pixels, tiles, random }
+  carpet(4.6, (x, y, i) => {
+    if (tiles[i] !== 2 || look[i]) return
+    const wet = other[i] < 2 && distance[i] < 5 + int(3)
+    grain(beach, 2, x, y, between(1.7, 3.2), pick(wet ? minerals.wet : minerals.bed))
+  })
+  // Sopra, granelli grossi e nitidi: quarzo quasi sempre, di rado rosa o scuri.
+  const gems = (x: number, y: number, r: number) => {
+    const roll = random()
+    if (roll < 0.74) grain(beach, 2, x, y, r, pick(minerals.quartz), true)
+    else grain(beach, 2, x, y, r * 0.85, pick(roll < 0.87 ? minerals.rose : minerals.dark))
+  }
+  spots(330, 2, (x, y, i) => {
+    if (distance[i] > 3) gems(x, y, 3.4 + 3.4 * random() ** 2)
+  })
+  spots(1500, 2, (x, y, i) => {
+    if (distance[i] < 8) return
+    const r = 7 + 11 * random() ** 2
+    for (let n = 2 + int(4); n > 0; n--) {
+      const [px, py] = around(x, y, r * 2.4)
+      gems(px, py, 3 + random() * 0.35 * r)
     }
-  })
-
-  const shrubs = [
-    [4, 3],
-    [5, 3],
-    [6, 4],
-    [7, 4],
-    [8, 5],
-    [6, 3],
-    [9, 5],
-    [5, 4],
-  ].map(([rx, ry]) => flora.shrub(random, rx, ry))
-  // Boschetti: un cuore di cespugli, felci all'umido o ciuffi alti al secco, poi radura.
-  spots(15000, 3, (x, y, home) => {
-    const kind = family(home),
-      r = 16 + int(34)
-    const taken: [number, number][] = []
-    for (let n = Math.round(r * (kind === 2 ? 0.3 : 0.5)); n > 0; n--) {
-      const [px, py] = around(x, y, r)
-      const i = index(px, py)
-      if (tiles[i] !== 3 || distance[i] < 9) continue
-      if (taken.some(([a, c]) => Math.abs(a - px) < 9 && Math.abs(c - py) < 5)) continue
-      taken.push([px, py])
-      const dress = leaves[family(i)]
-      const roll = random()
-      if (family(i) === 2) put(px, py, roll < 0.3 ? pick(shrubs) : pick(flora.tussocks), dress)
-      else if (roll < (family(i) ? 0.72 : 0.45)) put(px, py, pick(shrubs), dress)
-      else put(px, py, pick(flora.ferns), fronds[family(i)])
-    }
-  })
-  // Ciuffi fra una macchia e l'altra, radi e a coppie.
-  spots(2600, 3, (x, y, i) => {
-    if (distance[i] < 6) return
-    const colors = leaves[family(i)]
-    put(x, y, family(i) === 2 && int(2) ? pick(flora.tussocks) : pick(flora.blades), colors)
-    if (int(2)) put(x + 5 + int(4), y + int(4), pick(flora.blades), colors)
-  })
-  // Fiori: ogni chiazza ha un colore solo.
-  spots(17000, 3, (x, y, home) => {
-    const [petal, heart] = blooms[family(home) === 2 ? pick([0, 2, 2]) : pick([0, 1, 3, 3])]
-    const r = 8 + int(18)
-    const taken = new Set<number>()
-    for (let n = 6 + r; n > 0; n--) {
-      const [px, py] = around(x, y, r)
-      const i = index(px, py)
-      const cell = index(px & ~3, py & ~3)
-      if (tiles[i] !== 3 || distance[i] < 6 || taken.has(cell)) continue
-      taken.add(cell)
-      put(px, py, pick(flora.flowers), packed([0, flora.leaf[family(i)][1], 0, heart, petal]))
-    }
-  })
-  spots(21000, 3, (x, y, i) => {
-    if (distance[i] < 9) return
-    put(x, y, pick(flora.stones), rocks)
-    if (int(2)) put(x + 9, y + 3, flora.stones[2], rocks)
-  })
-
-  // Spiaggia: granelli, ciottoli a manciate, qualche conchiglia, di rado un legno.
-  spots(160, 2, (x, y, i) => {
-    if (distance[i] < 6) return
-    pixels[i] = sands[int(3) ? 1 : 4]
+    gems(x, y, r)
   })
   spots(2600, 2, (x, y, i) => {
-    if (distance[i] < 5) return
-    if (distance[i] > 8 && int(26) === 0) return put(x, y, flora.driftwood, pebbles)
-    if (int(4) === 0) return put(x, y, pick(flora.shells), packed([0, 0, 0xb98a72, 0xe3b9a0, 0xf8e8cf]))
-    for (let n = 2 + int(5); n > 0; n--) {
-      const [px, py] = around(x, y, 9)
-      const k = index(px, py)
-      if (tiles[k] !== 2 || distance[k] < 4) continue
-      pixels[k] = pixels[index(px + 1, py)] = pebbles[3]
-      pixels[index(px, py + 1)] = pebbles[1]
-      pixels[index(px + 1, py + 1)] = pebbles[0]
-    }
+    if (distance[i] > 6) debris(beach, x, y, int(3) ? 'diatom' : int(3) ? 'splinter' : 'valve')
   })
-  spots(16000, 2, (x, y, i) => {
-    if (distance[i] > 7) put(x, y, pick(flora.stones.slice(1)), pebbles)
-  })
+  // L'ombra della zolla cade anche sui granelli.
+  for (let i = 0; i < tiles.length; i++) if (tiles[i] === 2 && look[i] === 1) pixels[i] = shade(pixels[i])
 
-  // Fondale basso: sassi velati dall'acqua, a gruppetti.
+  const green = undergrowth({ pixels, tiles, distance, other, random })
+  // Tappeto: fusticini minuti a macchie, altrove rosette più grandi che si toccano.
+  carpet(8.4, (x, y, i) => {
+    const v = look[i]
+    // Dove è secco le rosette sono piccole: i fusticini riempiono anche fra l'una e l'altra.
+    if (tiles[i] !== 3 || (v >= 32 && ((v >> 3) & 3) < 2)) return
+    green.rosette(
+      x,
+      y,
+      between(4.6, 6.9),
+      (v >> 3) & 3,
+      Math.max(0.9, (v & 7) * 0.7) + random() - (v < 32 ? 0 : 0.8),
+      false,
+    )
+  })
+  const star = (x: number, y: number, i: number) => {
+    const v = look[i],
+      species = v >> 5,
+      family = (v >> 3) & 3
+    if (tiles[i] !== 3 || !species) return
+    const r =
+      distance[i] < 3 ? 5 : family === 2 ? between(7, 11) : species === 2 ? between(10, 17) : between(8, 14)
+    green.rosette(x, y, r, family, Math.max(0.9, (v & 7) * 0.75) + 0.1 + 0.7 * random(), species === 2)
+  }
+  carpet(13, star)
+
+  // Pochi resti enormi caduti dall'alto: fili d'erba e frammenti di foglia.
+  const fallen = (count: number, size: number, drop: (x: number, y: number) => boolean) => {
+    for (let n = 0; n < 40 * count && count; n++) {
+      const x = int(W),
+        y = int(H)
+      if (tiles[index(x, y)] !== 3 || taken.some(([a, b]) => apart(a, b, x, y) < 340) || !drop(x, y)) continue
+      count--
+      taken.push([x, y, size])
+    }
+  }
+  fallen(4, 130, (x, y) => green.fragment(x, y, between(240, 330), between(62, 88)))
+  fallen(7, 110, (x, y) => green.blade(x, y, between(300, 520), between(7, 11)))
+  // Cuscini, epatiche, fronde e licheni: grandi rispetto a una creatura, ma sempre a terra.
+  for (const r of [92, 70, 56, 44, 60, 38])
+    settle(60000, r, (x, y, family, light) => green.cushion(x, y, r * 0.92, family, 1.6 + light * 0.4))
+  settle(26000, 46, (x, y, family, light) => {
+    if (family === 2) green.crust(x, y, between(24, 44))
+    else if (family === 0) green.liverwort(x, y, between(34, 46), 0, 1.6 + light * 0.4)
+    else if (int(3) === 0) green.feather(x - 20, y, between(70, 130), 1, 1.8 + light * 0.4)
+  })
+  settle(40000, 26, (x, y) => {
+    // Le setole si aprono a ventaglio dal ceppo, così non si incrociano.
+    const lean = between(-0.7, 0.7)
+    for (let n = 3 + int(4), k = 0; k < n; k++) {
+      const px = Math.round(x + (k - n / 2) * between(6, 9)),
+        py = y + int(14)
+      if (tiles[index(px, py)] === 3) green.sporophyte(px, py, 20 + int(22), lean + (px - x) * 0.018)
+    }
+  })
+  settle(90000, 18, (x, y) => green.moulds(x, y, 5 + int(8)))
+
+  // Fondale basso: granelli velati dall'acqua, a gruppetti.
   spots(5200, 1, (x, y) => {
-    for (let n = 1 + int(4); n > 0; n--) {
-      const [px, py] = around(x, y, 13)
-      const i = index(px, py)
-      if (tiles[i] === 1 && distance[i] > 5) put(px, py, flora.stones[int(3) ? 2 : 1], stonesUnder)
+    for (let n = 1 + int(5); n > 0; n--) {
+      const [px, py] = around(x, y, 16)
+      if (distance[index(px, py)] > 5) grain(beach, 1, px, py, between(2.4, 6.5), pick(minerals.sunken))
     }
   })
-  // Canneti lungo tratti di riva, ninfee poco più al largo.
-  spots(1300, 1, (x, y, home) => {
-    if (other[home] < 2 || distance[home] > 8) return
-    for (let n = 6 + int(14); n > 0; n--) {
-      const [px, py] = around(x, y, 24)
-      const i = index(px, py)
-      if (tiles[i] !== 1 || (distance[i] < 9 && other[i] < 2)) continue
-      if (distance[i] > 1 && distance[i] < 6) put(px, py, pick(flora.reeds), rushes)
-      else if (distance[i] > 6 && int(3)) {
-        put(px, py, pick(flora.lilies), pads)
-        if (int(6) === 0) put(px, py - 2, flora.lotus, packed([0, 0, 0, 0xf2c9cf, 0xf4ece4]))
-      }
-    }
-  })
+  plantPond({ put, tiles })
 
   // Dal fondo al davanti: chi sta più in basso copre chi sta dietro.
   stamps.sort((a, b) => a.y - b.y)
@@ -337,7 +316,7 @@ function plant(
         // L'ombra cade sempre a destra, anche nelle sagome specchiate.
         const i = index(left + (flip && dot > 1 ? w - 1 - n : n), top + j)
         if (dot > 1) pixels[i] = colors[dot - 2]
-        else pixels[i] = shade(pixels[i])
+        else pixels[i] = gloom(pixels[i])
       }
   }
 }

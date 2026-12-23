@@ -1,3 +1,9 @@
+import { EMERGED, LIFT, SUNKEN, pondColors, veils } from './terrain-pond.ts'
+import { waterRamp } from './water-field.ts'
+
+const vec = (list: number[]) => `vec3(${list.map((v) => v.toFixed(3)).join(', ')})`
+const vecs = (list: number[][]) => `vec3[${list.length}](${list.map(vec).join(', ')})`
+
 export const vertex = `#version 300 es
 in vec2 aPosition;
 out vec2 vPos;
@@ -21,6 +27,7 @@ in vec2 vPos;
 out vec4 finalColor;
 uniform sampler2D uTerrain;
 uniform sampler2D uMask;
+uniform sampler2D uPond;
 uniform sampler2D uPattern;
 uniform sampler2D uIce;
 uniform vec2 uOrigin;
@@ -35,12 +42,11 @@ uniform vec3 uTint;
 const ivec2 WORLD = ivec2(2560, 1440);
 const float TAU = 6.2831853;
 
-// Dalla schiuma alla riva fino al fondo dell'acqua alta.
-const vec3 RAMP[11] = vec3[11](
-  vec3(0.55, 0.89, 0.82), vec3(0.34, 0.78, 0.74), vec3(0.22, 0.70, 0.69), vec3(0.16, 0.64, 0.67),
-  vec3(0.13, 0.58, 0.64), vec3(0.11, 0.53, 0.61),
-  vec3(0.11, 0.46, 0.60), vec3(0.10, 0.41, 0.56), vec3(0.09, 0.36, 0.52), vec3(0.08, 0.32, 0.48),
-  vec3(0.07, 0.28, 0.44));
+const vec3 RAMP[${waterRamp.length}] = ${vecs(waterRamp)};
+// Tinte delle piante di terrain-pond.ts e quanta acqua le copre.
+const int TONES = ${pondColors.length};
+const vec3 POND[TONES] = ${vecs(pondColors.map((c) => [c >> 16, (c >> 8) & 255, c & 255].map((v) => v / 255)))};
+const float VEIL[4] = float[4](${veils.join(', ')});
 const vec3 ICE[5] = vec3[5](
   vec3(0.94, 0.99, 0.98), vec3(0.79, 0.92, 0.95), vec3(0.70, 0.86, 0.92), vec3(0.61, 0.80, 0.88),
   vec3(0.40, 0.63, 0.78));
@@ -61,25 +67,23 @@ bool iced(ivec2 p) {
 void main() {
   // Coordinate del pixel di terreno sotto questo punto; lo scarto minimo evita i pareggi da lontano.
   ivec2 p = ivec2(floor((vPos - uOrigin) / uZoom + 0.001)) % WORLD;
-  vec3 base;
-  if (uFar > 0.5) {
-    p /= 2;
-    base = texelFetch(uTerrain, p, 0).rgb;
-    p = p * 2 + 1;
-  } else base = texelFetch(uTerrain, p, 0).rgb;
-
+  ivec2 at = p;
+  bool near = uFar < 0.5;
+  if (!near) {
+    at = p / 2;
+    p = at * 2 + 1;
+  }
   vec2 m = floor(texelFetch(uMask, p, 0).rg * 255.0 + 0.5);
   int biome = int(m.r) >> 6;
   float shore = m.g * 0.25;
-  if (biome == 3 || (biome == 2 && shore > 4.0)) {
-    finalColor = vec4(base * uTint, 1.0);
+  if (biome == 3 || (biome == 2 && (shore > 3.0 || !near))) {
+    finalColor = vec4(texelFetch(uTerrain, at, 0).rgb * uTint, 1.0);
     return;
   }
 
   int step7 = int(uStep);
   float edge = float(int(m.r) & 63);
   vec2 a = vec2(p) * TAU / vec2(WORLD);
-  bool near = uFar < 0.5;
 
   // Ghiaccio: le zone sono quadrate, il bordo si sfrangia di pochi pixel.
   bool ice = false;
@@ -91,33 +95,22 @@ void main() {
     ice = iced(q);
   }
 
-  // La risacca: un respiro di quattro secondi, sfasato lungo la costa.
-  float breath = uStep * TAU / 30.0 + 2.6 * sin(9.0 * a.x + 3.0 * a.y) + 2.0 * sin(5.0 * a.x - 11.0 * a.y);
-  float swash = sin(breath);
-
+  int pond = int(texelFetch(uPond, p, 0).r * 255.0 + 0.5);
   if (biome == 2) {
-    // Sabbia: velo d'acqua che sale, poi il bagnato che si asciuga a scatti.
-    vec3 c = base;
-    float reach = 2.7;
-    if (ice) {
+    // Sabbia: l'acqua risale fra i granelli e la lascia più scura, senza onde.
+    vec3 c = texelFetch(uTerrain, at, 0).rgb;
+    if (pond >= ${EMERGED}) {
+      // Un fusto posato sulla riva resta asciutto.
+    } else if (ice) {
       if (shore < 1.0 || (shore < 2.0 && (hash(p.x, p.y) & 1u) == 0u)) c = mix(c, ICE[1], 0.6);
-    } else if (near && shore < reach) {
-      float up = asin(shore / reach);
-      float turn = mod(breath, TAU);
-      if (turn > up && turn < 3.1416 - up) {
-        c = shore + 1.0 > reach * swash ? vec3(0.86, 0.96, 0.87) : mix(c, RAMP[1], 0.62);
-      } else {
-        float dry = mod(turn - 3.1416 + up, TAU) / (3.1416 + 2.0 * up);
-        c *= dry < 0.4 ? vec3(0.74, 0.76, 0.80) : dry < 0.75 ? vec3(0.87, 0.88, 0.90) : vec3(1.0);
-      }
-    }
+    } else if (shore < 1.0) c *= vec3(0.80, 0.84, 0.88);
     finalColor = vec4(c * uTint, 1.0);
     return;
   }
 
-  // Canne e ninfee cotte nel terreno restano sopra l'acqua.
-  if (base.b < 0.47 && base.b < base.g * 1.1) {
-    finalColor = vec4(base * uTint, 1.0);
+  // Le piante a galla coprono l'acqua; quelle sommerse si leggono più sotto, mosse dalla rifrazione.
+  if (pond >= ${EMERGED}) {
+    finalColor = vec4(POND[pond - ${EMERGED}] * uTint, 1.0);
     return;
   }
 
@@ -180,21 +173,13 @@ void main() {
       if (line < 1.7 * open * torn) i = max(1, i - 1);
     }
     if (biome == 0) {
-      // Onde lunghe e rade: una cresta chiara con il cavo scuro sotto.
-      int drift = step7 / 6;
-      int y = p.y + int(floor(3.0 * sin(16.0 * a.x + uStep * 0.02) + 1.6 * sin(37.0 * a.x - 6.0 * a.y))) + drift;
-      y = (y + 1440) % 1440;
-      int row = y / 24;
-      int x = (p.x + int(hash(row, 7) & 63u)) % 2560;
-      uint r = hash(x / 64, row + 300);
-      float live = sin(uStep * 0.045 + unit(r) * TAU);
-      float half_ = (8.0 + 20.0 * unit(r >> 10)) * smoothstep(-0.3, 0.7, live);
-      float off = abs(float(x % 64) - 32.0);
-      int dy = y % 24 - 4 - int((r >> 20) & 15u);
-      if ((r & 7u) < 5u && edge > 2.0) {
-        if (dy == 0 && off < half_) i = max(6, i - (off < half_ * 0.55 ? 2 : 1));
-        else if (dy == -1 && off < half_ * 0.4) i = max(6, i - 1);
-        else if (dy == 1 && off < half_ * 0.75) i = min(10, i + 1);
+      // Increspature larghe e lente: poche pieghe distese, che si assottigliano fino a sparire.
+      float width = edge > 2.0 ? 0.09 * patches + 0.05 * sin(19.0 * a.x + 23.0 * a.y + uStep * 0.01) - 0.01 : 0.0;
+      if (width > 0.0) {
+        float fold = fract(float(p.y) / 40.0 + 0.8 * sin(6.0 * a.x + 4.0 * a.y + uStep * 0.012)
+          + 0.45 * sin(-13.0 * a.x + 7.0 * a.y - uStep * 0.019) - uStep * 0.004);
+        if (fold < width) i = max(6, i - 1);
+        else if (fold < 2.0 * width) i = min(10, i + 1);
       }
     }
     // Trattini di luce che nascono, si allungano e svaniscono: di giorno il sole, di notte la luna.
@@ -228,20 +213,28 @@ void main() {
       }
     }
   }
+  if (near && !ice) {
+    // Menisco lungo la riva: filo lucido, solco scuro e una lama di luce raccolta sul fondo.
+    if (shore < 6.0 && biome == 1) {
+      float bright = sin(23.0 * a.x + 9.0 * a.y + uStep * 0.02) + sin(41.0 * a.y - 14.0 * a.x - uStep * 0.013);
+      if (shore < 1.0) i = bright > 0.2 ? 0 : 1;
+      else if (shore < 2.3) i = min(i + 1, 5);
+      else if (shore < 3.4 && bright + bayer > 0.9) i = 1;
+    }
+    // La superficie appena mossa sposta di un pixel ciò che sta sotto.
+    ivec2 s = p + ivec2(floor(1.1 * sin(a.yx * vec2(30.0, 40.0) + uStep * vec2(0.16, 0.11)) + 0.5)) + WORLD;
+    int under = int(texelFetch(uPond, s % WORLD, 0).r * 255.0 + 0.5);
+    if (under < ${LIFT} && pond != ${LIFT} && pond != ${LIFT + 1}) pond = under;
+    else if (under >= ${SUNKEN} && under < ${EMERGED}) pond = under;
+  }
+  if (pond == ${LIFT} || pond == ${LIFT + 1}) i = max(0, i - pond + ${LIFT - 1});
   vec3 c = RAMP[i];
-  // Schiuma: una linea spezzata che respira sulla riva e una che arriva dal largo.
-  if (biome == 1 && !ice && shore < 12.0) {
-    float chip = unit(hash(p.x / 5, p.y / 4));
-    if (near) {
-      if (shore < 1.0) c = swash > 0.0 ? RAMP[1] : RAMP[0];
-      // Intera quando sale, sfilacciata quando si ritira.
-      float line = 1.5 + 0.9 * (1.0 - swash);
-      bool rising = cos(breath) > 0.0;
-      if (abs(shore - line) < 0.55 && chip < (rising ? 0.62 : 0.3)) c = rising ? vec3(0.86, 0.96, 0.87) : RAMP[0];
-      float u = fract((breath - 1.5708) / TAU);
-      float front = mix(10.0, 2.0, u);
-      if (abs(shore - front) < 0.55 && chip > 0.95 - 0.55 * u) c = u > 0.7 ? RAMP[0] : RAMP[1];
-    } else if (shore < 2.0) c = RAMP[0];
+  if (pond >= ${SUNKEN}) {
+    pond -= ${SUNKEN};
+    c = mix(POND[pond % TONES], c, VEIL[pond / TONES]);
+  } else if (pond > 0 && pond < ${LIFT}) {
+    c *= 1.0 - float(pond) * vec3(0.13, 0.10, 0.075);
+    shine *= 0.5;
   }
   finalColor = vec4(mix(c * uTint, glow, shine), 1.0);
 }`

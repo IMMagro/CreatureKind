@@ -1,18 +1,21 @@
-import { cartesian } from '../engine/body.ts'
-import { HZ, light } from '../engine/config.ts'
-import type { Creature } from '../engine/simulation.ts'
+import { BODY_SCALE, cartesian, type Cell } from '../engine/body.ts'
+import { HZ, UNITS_PER_MM, ecology, light } from '../engine/config.ts'
+import type { Creature, Egg, Remains } from '../engine/simulation.ts'
 import { H, TILE, W, delta, wrap, type Point, type Terrain } from '../engine/terrain.ts'
 import type { Snapshot } from '../protocol.ts'
 import type { Adaptations } from './adaptations.ts'
 import { outward } from './anatomy.ts'
 import { silhouette, type Draw } from './cells.ts'
 import { blend } from './gel.ts'
+import { multiply } from './condition.ts'
 import { calm } from './motion.ts'
-import { decay } from './traces-art.ts'
+import { drawTorn } from './eggs.ts'
+import { bodyLength } from './ruler.ts'
+import { Shelf, corpsePixels, decay, noise, type Corpse } from './traces-art.ts'
 import { zoneAt, type Environment } from './weather.ts'
 
 type Camera = { screen(p: Point): Point; z: number; scale: number }
-type Kind = 'wake' | 'bubble' | 'dust' | 'grass' | 'drop' | 'ring' | 'shell' | 'spark' | 'soul'
+type Kind = 'wake' | 'bubble' | 'dust' | 'grass' | 'drop' | 'ring' | 'shell' | 'soul'
 type Mark = {
   kind: Kind
   x: number
@@ -36,15 +39,100 @@ const step = { water: 10, sand: 15, grass: 12 }
 
 // Il ghiaccio copre solo l'acqua bassa delle zone gelate: lì ombra e passi sono quelli della terraferma.
 let climate: Environment | undefined
-const wet = (p: Point, tile: number) => tile === 0 || (tile === 1 && !(climate && zoneAt(climate, p)?.ice))
+/** Vero dove un corpo sta sull'acqua libera. */
+export const wet = (p: Point, tile: number) =>
+  tile === 0 || (tile === 1 && !(climate && zoneAt(climate, p)?.ice))
 
 const octant = (angle: number) => ((Math.round(angle / (Math.PI / 4)) % 4) + 4) % 4
 // Di notte le tracce chiare non devono brillare.
 const glow = (tick: number) => 0.45 + 0.55 * light(tick)
 
+type Memory = Corpse & { whole: number; born: number; reach: number }
+const place = (r: Remains) => r.x + ',' + r.y + ',' + r.born
+/** Corpo generico, per chi non si è visto morire. L'energia di un resto dice poco della taglia: nelle prove i corpi
+ * hanno 3 o 4 cellule a qualunque energia e crescono appena con lei. */
+export function guess(initial: number, seed: number): Cell[] {
+  const count = Math.round(Math.max(1, Math.min(initial, 3 + initial / 30, ecology.maxCells)))
+  return Array.from({ length: count }, (_, i) => {
+    const a = i * 2.4 + 0.5 * noise(seed + i, 4),
+      reach = 0.95 * Math.sqrt(i)
+    return { type: 'core', x: 1.2 * reach * Math.cos(a), y: 0.85 * reach * Math.sin(a), radius: 0.5 }
+  })
+}
+/** I corpi delle carcasse: lo snapshot dice dove sono e quanto resta, non di chi erano. */
+export class Corpses {
+  static readonly cap = 512
+  known = new Map<string, Memory>()
+  private nest: readonly Egg[] = []
+  private last = -1
+
+  private remember(r: Remains, body: Omit<Corpse, 'seed'>) {
+    let far = 0
+    for (const c of cartesian(body.cells)) far = Math.max(far, Math.hypot(c.x, c.y))
+    const memory = {
+      ...body,
+      seed: hash(r) % 997,
+      whole: r.initial,
+      born: r.born,
+      reach: (far + 1) * BODY_SCALE * body.growth + 20,
+    }
+    this.known.set(place(r), memory)
+    if (this.known.size > Corpses.cap) this.known.delete(this.known.keys().next().value!)
+    return memory
+  }
+  /** Riconosce chi è appena morto e lo restituisce. */
+  accept(s: Snapshot, prev: ReadonlyMap<number, Creature>) {
+    if (s.tick < this.last) this.known.clear()
+    const since = this.last
+    this.last = s.tick
+    const nest = this.nest
+    this.nest = s.eggs ?? []
+    for (const [key, m] of this.known) if (s.tick - m.born > ecology.decaySeconds * HZ) this.known.delete(key)
+    const fresh = since < 0 ? [] : s.remains.filter((r) => r.born > since && !this.known.has(place(r)))
+    if (!fresh.length) return []
+    const alive = new Set(s.creatures.map((c) => c.id))
+    const dead = new Set([...prev.values()].filter((c) => !alive.has(c.id)))
+    const found: { r: Remains; body: Corpse }[] = []
+    for (const r of fresh) {
+      let best: Creature | undefined,
+        near = 60
+      for (const c of dead) {
+        if (r.color !== undefined && r.color !== c.color) continue
+        const d = Math.hypot(delta(r.x - c.x, W), delta(r.y - c.y, H))
+        if (d < near) {
+          near = d
+          best = c
+        }
+      }
+      if (best) {
+        dead.delete(best)
+        const { growth, angle, color } = best
+        // Le cellule vive possono cambiare sul posto: la posa va copiata.
+        found.push({
+          r,
+          body: this.remember(r, { cells: best.cells.map((c) => ({ ...c })), growth, angle, color }),
+        })
+        continue
+      }
+      // Un uovo mangiato a metà lascia un embrione, non un corpo adulto.
+      const egg = nest.find((e) => e.x === r.x && e.y === r.y)
+      if (egg) this.remember(r, { cells: guess(4, egg.id), growth: 0.6, angle: 0, color: egg.color })
+    }
+    return found
+  }
+  of(r: Remains) {
+    const seed = hash(r) % 997
+    return (
+      this.known.get(place(r)) ??
+      this.remember(r, { cells: guess(r.initial, seed), growth: 1, angle: seed, color: r.color ?? 0xc98d7a })
+    )
+  }
+}
+
 /** Scie, polvere ed eventi brevi lasciati da chi si muove, morde, nasce o muore. */
 export class Traces {
   marks: Mark[] = []
+  corpses = new Corpses()
   private next = 0
   private last = -1
   private before = 0
@@ -78,6 +166,7 @@ export class Traces {
 
   accept(s: Snapshot, prev: ReadonlyMap<number, Creature>, map: Terrain) {
     if (s.climateZones) climate = { ...s.climateZones, plants: [] }
+    const dead = this.corpses.accept(s, prev)
     // Un mondo diverso, o ripreso da prima, non eredita le tracce.
     if (s.tick < this.last) this.clear()
     const since = this.last
@@ -92,7 +181,7 @@ export class Traces {
       if (!this.seen(c)) continue
       const old = prev.get(c.id)
       if (!old) {
-        if (c.age < 1 && c.parent) this.arrive(c, quiet)
+        if (c.age < 1 && c.parent) this.arrive(c, quiet, wet(c, map.at(c.x, c.y)))
         continue
       }
       if (quiet) continue
@@ -107,7 +196,7 @@ export class Traces {
       walked.set(c.id, this.walk(c, old, dx, dy, total, speed, map))
     }
     this.walked = walked
-    if (!quiet) this.farewells(s, prev, since)
+    if (!quiet) this.farewells(dead)
   }
 
   // Emette ogni tanti passi e restituisce la distanza che avanza.
@@ -219,58 +308,34 @@ export class Traces {
     })
   }
 
-  // Una schiusa (due genitori) lascia cocci e scintille, una nascita per divisione un anello del colore vero.
-  private arrive(c: Creature, quiet: boolean) {
-    if (c.father) {
-      for (let i = 0; i < 7; i++) {
-        const a = i * 0.9 + this.random() * 0.5,
-          v = quiet ? 0 : 20 + 14 * this.random()
-        const p = quiet ? { x: wrap(c.x + Math.cos(a) * 24, W), y: wrap(c.y + Math.sin(a) * 18, H) } : c
-        this.add(
-          'shell',
-          p,
-          Math.cos(a) * v,
-          Math.sin(a) * v * 0.8,
-          2.2,
-          1,
-          i % 3 ? 0xffffff : c.color,
-          i % 3 ? 0 : 1,
-        )
-      }
-      for (let i = 0; i < 6 && !quiet; i++) {
-        const a = i * 1.05 + 0.4
-        const p = { x: wrap(c.x + Math.cos(a) * 26, W), y: wrap(c.y + Math.sin(a) * 22, H) }
-        this.add('spark', p, 0, -5, 0.7 + 0.16 * i, 1, 0xffffff, i)
-      }
-    } else if (!quiet)
-      for (let i = 0; i < 14; i++) {
-        const a = (i * Math.PI) / 7
-        this.add(
-          'ring',
-          c,
-          Math.cos(a) * 34,
-          Math.sin(a) * 34,
-          1.1,
-          0.95,
-          i % 2 ? blend(c.color, 0xffffff, 0.55) : c.color,
-        )
-      }
+  // Una schiusa (due genitori) lascia il guscio strappato, una nascita per divisione un anello del colore vero che
+  // si allarga dal bordo del corpo.
+  private arrive(c: Creature, quiet: boolean, water: boolean) {
+    if (c.father) return this.add('shell', c, 0, 0, 2.2, 1, c.color, +water)
+    if (quiet) return
+    const reach = (bodyLength(c.cells, c.growth) * UNITS_PER_MM) / 2
+    for (let i = 0; i < 18; i++) {
+      const cos = Math.cos((i * Math.PI) / 9),
+        sin = Math.sin((i * Math.PI) / 9)
+      const p = { x: wrap(c.x + cos * reach, W), y: wrap(c.y + sin * reach, H) }
+      this.add('ring', p, cos * 30, sin * 30, 1.1, 0.95, i % 2 ? blend(c.color, 0xffffff, 0.55) : c.color)
+    }
   }
 
-  // Chi sparisce lasciando una carcassa è morto: pochi granelli del suo colore salgono e svaniscono.
-  private farewells(s: Snapshot, prev: ReadonlyMap<number, Creature>, since: number) {
-    const fresh = s.remains.filter((r) => r.born > since && this.seen(r))
-    if (!fresh.length) return
-    const alive = new Set(s.creatures.map((c) => c.id))
-    for (const c of prev.values()) {
-      if (alive.has(c.id)) continue
-      const r = fresh.find((r) => Math.hypot(delta(r.x - c.x, W), delta(r.y - c.y, H)) < 40)
-      if (!r) continue
-      const color = blend(c.color, 0xc9d3dc, 0.35)
-      for (let i = 0; i < 6; i++) {
+  // Dal corpo di chi muore salgono pochi granelli del suo colore, uno o due per cellula, e svaniscono.
+  private farewells(dead: ReturnType<Corpses['accept']>) {
+    for (const { r, body } of dead) {
+      if (!this.seen(r)) continue
+      const color = blend(body.color, 0xc9d3dc, 0.35)
+      const cells = cartesian(body.cells)
+      const cos = Math.cos(body.angle) * BODY_SCALE * body.growth,
+        sin = Math.sin(body.angle) * BODY_SCALE * body.growth
+      const count = Math.max(6, Math.min(12, cells.length))
+      for (let i = 0; i < count; i++) {
+        const c = cells[i % cells.length]
         const p = {
-          x: wrap(r.x + (i - 2.5) * 7, W),
-          y: wrap(r.y + (this.random() - 0.5) * 16, H),
+          x: wrap(r.x + c.x * cos - c.y * sin + 16 * (this.random() - 0.5), W),
+          y: wrap(r.y + c.y * cos + c.x * sin + 16 * (this.random() - 0.5), H),
         }
         this.add('soul', p, 0, -7 - 5 * this.random(), 1.5 + 0.6 * this.random(), 0.75, color)
       }
@@ -282,7 +347,7 @@ export class Traces {
     this.last = -1
   }
 
-  draw(draw: Draw, cam: Camera, tick: number, w: number, h: number) {
+  draw(draw: Draw, cam: Camera, tick: number, w: number, h: number, sky = 0xffffff) {
     const { z } = cam
     if (z < 2) {
       // Da lontano non si emette nulla e le tracce rimaste non ricompaiono.
@@ -307,14 +372,14 @@ export class Traces {
         u = age / m.life
       if (u >= 1) continue
       // Le tracce stanno sulla griglia dei pixel del terreno.
-      const slow = m.kind === 'ring' || m.kind === 'shell' ? m.life * 0.5 * (1 - (1 - u) ** 2) : age
+      const slow = m.kind === 'ring' ? m.life * 0.5 * (1 - (1 - u) ** 2) : age
       let px = m.x + m.vx * slow,
         py = m.y + m.vy * slow
       if (m.kind === 'drop') py += 90 * age * age
       px = Math.round(px / TILE) * TILE
       py = Math.round(py / TILE) * TILE
       const { x, y } = cam.screen({ x: px, y: py })
-      const margin = 8 * z
+      const margin = (m.kind === 'shell' ? 18 : 8) * z
       if (x < -margin || y < -margin || x > w + margin || y > h + margin) continue
       const fade = m.alpha * Math.min(1, 2 * (1 - u))
       const third = Math.min(2, Math.floor(u * 3))
@@ -331,16 +396,8 @@ export class Traces {
           fade * shine,
         )
       else if (m.kind === 'drop') draw('drop' + m.way, x, y, u < 0.6 ? z : z / 2, 0xffffff, fade)
-      else if (m.kind === 'shell') {
-        // I cocci saltano una volta e restano a terra finché svaniscono.
-        const hop = u < 0.3 ? Math.round(Math.sin((u / 0.3) * Math.PI) * 5) : 0
-        if (m.way) draw('pixel', x, y - hop * z, 2 * z, m.color, fade)
-        else draw('shard', x, y - hop * z, 0.6 * z, 0xffffff, fade)
-      } else if (m.kind === 'spark') {
-        const beat = Math.sin(u * Math.PI)
-        if (beat > 0.55) draw('spark0', x, y, z, 0xffffff, beat)
-        else draw('pixel', x, y, z, 0xfff3e0, beat + 0.2)
-      } else draw('pixel', x, y, m.kind === 'ring' && u < 0.5 ? 2 * z : z, m.color, fade)
+      else if (m.kind === 'shell') drawTorn(draw, m.color, x, y, z, u, m.born, false, sky, !!m.way)
+      else draw('pixel', x, y, m.kind === 'ring' && u < 0.5 ? 2 * z : z, multiply(m.color, sky), fade)
     }
   }
 }
@@ -410,8 +467,6 @@ export function drawShadow(
   })
 }
 
-const multiply = (a: number, b: number) =>
-  [16, 8, 0].reduce((n, s) => (n << 8) + Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255), 0)
 const hash = (p: Point) => (Math.imul(Math.floor(p.x), 73856093) ^ Math.imul(Math.floor(p.y), 19349663)) >>> 0
 
 export function drawDroppings(
@@ -437,6 +492,8 @@ export function drawDroppings(
   }
 }
 
+const shelf = new Shelf(96)
+/** Carcasse: la membrana sgonfia del corpo morto, nella sua posa e nella sua misura, che si disfa a poco a poco. */
 export function drawRemains(
   draw: Draw,
   remains: Snapshot['remains'],
@@ -444,25 +501,40 @@ export function drawRemains(
   w: number,
   h: number,
   sky = 0xffffff,
+  corpses = new Corpses(),
+  water: (p: Point) => boolean = () => false,
 ) {
   const { z } = cam
   for (const r of remains) {
     const { x, y } = cam.screen(r)
-    const margin = 10 * z
-    if (x < -margin || y < -margin || x > w + margin || y > h + margin) continue
+    // Il corpo più lungo sta in 180 unità.
+    if (x < -72 * z || y < -72 * z || x > w + 72 * z || y > h + 72 * z) continue
     if (!r.initial || !r.energy) continue
-    const fade = Math.min(1, r.energy / r.initial)
-    const color = r.color ?? 0xc98d7a
+    const body = corpses.of(r)
+    const margin = body.reach * cam.scale
+    if (x < -margin || y < -margin || x > w + margin || y > h + margin) continue
+    // `initial` cala a ogni boccone: la materia rimasta si misura su quella di partenza.
+    const fade = Math.min(1, r.energy / body.whole)
     if (z < 1.6) {
-      draw('pixel', x, y, z < 0.8 ? 1 : 2, multiply(blend(color, 0x2b2730, 0.45), sky), 0.35 + 0.5 * fade)
+      const size = body.cells.length < 4 ? 0 : body.cells.length < 8 ? 1 : 2
+      const way = ((Math.round(body.angle / (Math.PI / 4)) % 4) + 4) % 4
+      const color = multiply(blend(body.color, 0x3a3338, 0.5), sky)
+      draw(`mote${size}${way}`, x, y, z < 0.8 ? 1 : 2, color, 0.3 + 0.55 * fade)
       continue
     }
-    const size = r.initial < 25 ? 0 : r.initial < 60 ? 1 : 2
-    const stage = Math.min(decay - 1, Math.floor((1 - fade) * decay))
-    // Il colore smorza a gradini con lo stadio: poche tinte per specie.
-    const tint = multiply(blend(color, 0x8a8078, 0.12 + 0.16 * stage), sky)
-    // Nell'ultimo stadio svanisce del tutto prima di sparire.
-    const alpha = stage < decay - 1 ? 1 - 0.06 * stage : 0.25 + 2.2 * fade
-    draw(`carcass${size}${hash(r) % 2}${stage}`, x, y, z / 2.5, tint, alpha)
+    const phase = (1 - fade) * decay
+    const stage = Math.min(decay - 1, Math.floor(phase))
+    const shallow = water(r)
+    const show = (stage: number, alpha: number) => {
+      const art = shelf.get([place(r), stage, +shallow, body.color].join(), () =>
+        corpsePixels(body, stage, shallow),
+      )
+      draw('gel', x, y, z / 2.5, sky, alpha, 0, art)
+    }
+    // Ogni stadio svanisce sopra il successivo, e l'ultimo svanisce del tutto prima di sparire.
+    const melt = stage < decay - 1 ? Math.max(0, (phase - stage - 0.65) / 0.35) : 0
+    const last = Math.min(1, (6 * r.energy) / r.initial)
+    if (melt) show(stage + 1, last)
+    show(stage, (1 - melt) * last)
   }
 }

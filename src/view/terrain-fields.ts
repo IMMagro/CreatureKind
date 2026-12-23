@@ -40,6 +40,8 @@ export function noise(random: Random, dx: number, dy: number): Field {
     t ** 3 / 6,
   ]
   const across = Float32Array.from({ length: dx * 4 }, (_, i) => weights((i >> 2) / dx)[i & 3])
+  // Sui passi larghi la curva è così dolce che basta un nodo ogni quattro pixel, uniti da rette.
+  const skip = dx % 4 || dx < 32 ? 1 : 4
   const line = new Float32Array(cols + 3)
   return (y, out) => {
     const j = Math.floor(y / dy)
@@ -58,8 +60,24 @@ export function noise(random: Random, dx: number, dy: number): Field {
         v = line[i + 1],
         w = line[i + 2],
         z = line[i + 3]
-      for (let k = 0; k < dx * 4; k += 4)
-        out[x++] = across[k] * u + across[k + 1] * v + across[k + 2] * w + across[k + 3] * z
+      if (skip === 1)
+        for (let k = 0; k < dx * 4; k += 4)
+          out[x++] = across[k] * u + across[k + 1] * v + across[k + 2] * w + across[k + 3] * z
+      else {
+        let from = (u + 4 * v + w) / 6
+        for (let k = 16; k <= dx * 4; k += 16) {
+          const to =
+            k < dx * 4
+              ? across[k] * u + across[k + 1] * v + across[k + 2] * w + across[k + 3] * z
+              : (v + 4 * w + z) / 6
+          const step = (to - from) / 4
+          out[x++] = from
+          out[x++] = from + step
+          out[x++] = from + step * 2
+          out[x++] = from + step * 3
+          from = to
+        }
+      }
     }
   }
 }
@@ -127,10 +145,12 @@ export function contours(tiles: Uint8Array, reach = 8) {
   const size = tiles.length
   const distance = new Uint8Array(size).fill(255)
   const other = new Uint8Array(size)
-  let queue: number[] = []
+  // Coda unica: ogni punto entra al più una volta, un giro di distanza dopo l'altro.
+  const queue = new Int32Array(size)
+  let last = 0
   const edge = (i: number, j: number) => {
-    if (distance[i]) queue.push(i)
-    if (distance[j]) queue.push(j)
+    if (distance[i]) queue[last++] = i
+    if (distance[j]) queue[last++] = j
     distance[i] = distance[j] = 0
     other[i] = tiles[j]
     other[j] = tiles[i]
@@ -141,22 +161,20 @@ export function contours(tiles: Uint8Array, reach = 8) {
     if (tiles[i] !== tiles[right]) edge(i, right)
     if (tiles[i] !== tiles[below]) edge(i, below)
   }
-  for (let d = 1; d <= reach; d++) {
-    const next: number[] = []
-    const visit = (i: number, from: number) => {
-      if (distance[i] <= d) return
-      distance[i] = d
-      other[i] = other[from]
-      next.push(i)
-    }
-    for (const p of queue) {
-      const x = p % W
-      visit(x ? p - 1 : p + W - 1, p)
-      visit(x === W - 1 ? p - W + 1 : p + 1, p)
-      visit(p + W < size ? p + W : p + W - size, p)
-      visit(p < W ? p + size - W : p - W, p)
-    }
-    queue = next
+  const visit = (i: number, from: number, d: number) => {
+    if (distance[i] <= d) return
+    distance[i] = d
+    other[i] = other[from]
+    queue[last++] = i
   }
+  for (let d = 1, first = 0; d <= reach; d++)
+    for (const end = last; first < end; first++) {
+      const p = queue[first],
+        x = p % W
+      visit(x ? p - 1 : p + W - 1, p, d)
+      visit(x === W - 1 ? p - W + 1 : p + 1, p, d)
+      visit(p + W < size ? p + W : p + W - size, p, d)
+      visit(p < W ? p + size - W : p - W, p, d)
+    }
   return { distance, other }
 }

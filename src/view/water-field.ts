@@ -20,6 +20,30 @@ export function waterMask(tiles: Uint8Array, w: number, h: number) {
   return data
 }
 
+/** Colori dell'acqua, dal velo sulla riva al fondo dell'acqua alta: da 1 a 5 la bassa, da 6 a 10 l'alta. */
+export const waterRamp = [
+  [0.55, 0.89, 0.82],
+  [0.34, 0.78, 0.74],
+  [0.22, 0.7, 0.69],
+  [0.16, 0.64, 0.67],
+  [0.13, 0.58, 0.64],
+  [0.11, 0.53, 0.61],
+  [0.11, 0.46, 0.6],
+  [0.1, 0.41, 0.56],
+  [0.09, 0.36, 0.52],
+  [0.08, 0.32, 0.48],
+  [0.07, 0.28, 0.44],
+]
+
+/** Posto nella scala di `waterRamp` per i due byte della maschera, come lo calcola lo shader ad acqua ferma. */
+export function waterLevel(first: number, second: number) {
+  const edge = first & 63,
+    shore = second / 4
+  return first < 64
+    ? Math.floor(6.2 + 3.6 * (1 - Math.exp(-edge / 17)))
+    : Math.min(5, Math.floor(1.6 + (3.4 * shore) / (shore + edge + 1)))
+}
+
 // Distanza approssimata (passi 8 e 11) in ottavi di pixel dal pixel più vicino di classe diversa.
 // La classe 2 non genera confini. Due giri bastano a chiudere il toro.
 function distances(tiles: Uint8Array, w: number, h: number, kind: (tile: number) => number) {

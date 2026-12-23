@@ -1,7 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PATTERN, WaterClock, waterMask, waterPattern } from '../src/view/water-field.ts'
-import { rng } from '../src/engine/terrain.ts'
+import { EMERGED, SHADE, SUNKEN, pondColors, pondOf } from '../src/view/terrain-pond.ts'
+import {
+  PATTERN,
+  WaterClock,
+  waterLevel,
+  waterMask,
+  waterPattern,
+  waterRamp,
+} from '../src/view/water-field.ts'
+import { Terrain, rng } from '../src/engine/terrain.ts'
 
 test('maschera: bioma, distanza dalla riva e dal fondale, senza cucitura', () => {
   const w = 40,
@@ -82,4 +90,32 @@ test("il tempo dell'acqua segue il mondo, si ferma in pausa e non impazzisce a 1
   assert.ok(clock.time <= 0.5)
   const before = clock.time
   assert.equal(clock.advance(0, 100100), before)
+})
+
+test("piante d'acqua: dipendono dal seed, stanno a galla e lasciano libera quasi tutta l'acqua", () => {
+  const { tiles } = new Terrain(42)
+  const { plants } = pondOf(tiles)
+  assert.equal(pondOf(tiles).plants, plants)
+  assert.ok(Buffer.from(plants).equals(Buffer.from(pondOf(tiles.slice()).plants)))
+  let water = 0,
+    free = 0
+  plants.forEach((code, i) => {
+    if (code >= EMERGED) assert.ok(code - EMERGED < pondColors.length)
+    if (tiles[i] < 2) {
+      water++
+      if (code < SUNKEN) free++
+    } else {
+      // A terra solo fusti caduti (dalla nona tinta in poi) e la loro ombra: niente fronde, niente sommerse.
+      assert.ok(code <= SHADE || code >= EMERGED + 8, `codice ${code} a terra`)
+    }
+  })
+  assert.ok(free / water > 0.85 && free / water < 0.98, `acqua libera ${free / water}`)
+})
+
+test("livelli dell'acqua ferma: chiara a riva, più scura al largo, sempre dentro la scala", () => {
+  assert.equal(waterLevel(64 + 20, 2), 1)
+  assert.equal(waterLevel(64, 255), 4)
+  assert.equal(waterLevel(0, 0), 6)
+  assert.equal(waterLevel(63, 0), 9)
+  assert.equal(waterRamp.length, 11)
 })

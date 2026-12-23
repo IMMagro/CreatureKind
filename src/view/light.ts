@@ -53,7 +53,6 @@ export function skyTint(tick: number) {
     plants: pack(ground.map((v, i) => v * (1 - [0.3, 0.22, 0.16][i] * alpha))),
     // A gradini: il ripiego canvas conserva una copia di ogni sprite per ogni tinta.
     surface: pack(blend(white, ground, 0.72).map((v) => Math.min(255, Math.round(v / 17) * 17))),
-    clouds: pack(blend(white, ground, 0.8).map((v) => Math.min(255, Math.round(v / 17) * 17))),
     veil: pack(veil),
     veilAlpha: alpha,
   }

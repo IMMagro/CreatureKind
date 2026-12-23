@@ -13,7 +13,8 @@ import {
 } from 'pixi.js'
 import { COLS, H, ROWS, W, rng, wrap, type Terrain } from '../engine/terrain.ts'
 import type { Environment } from './environment.ts'
-import { PATTERN, WaterClock, waterMask, waterPattern } from './water-field.ts'
+import { pondOf } from './terrain-pond.ts'
+import { PATTERN, WaterClock, waterPattern } from './water-field.ts'
 import { fragment, vertex } from './water-shader.ts'
 
 type Camera = { x: number; y: number; z: number; scale: number }
@@ -92,6 +93,7 @@ export class Water {
     this.near = near
     this.far = far
     const { size, cols, rows } = PATTERN
+    const { mask, plants } = pondOf(map.tiles)
     const state = State.for2d()
     state.blend = false
     this.mesh = new Mesh({
@@ -105,7 +107,8 @@ export class Water {
         glProgram: GlProgram.from({ vertex, fragment, name: 'acqua' }),
         resources: {
           uTerrain: near.source,
-          uMask: plain(waterMask(map.tiles, COLS, ROWS), COLS, ROWS, 'rg8unorm'),
+          uMask: plain(mask, COLS, ROWS, 'rg8unorm'),
+          uPond: plain(plants, COLS, ROWS, 'r8unorm'),
           uPattern: plain(waterPattern(rng(map.seed ^ 0x3a7e)), size * cols, size * rows, 'rg8unorm'),
           uIce: plain(new Uint8Array(4), 4, 1, 'r8unorm'),
           water: {
