@@ -294,13 +294,13 @@ for (let shape = 0; shape < 6; shape++)
     }
 
 // Fra i due centri più vicini passa una crepa: la distanza vale zero proprio lì.
-function mosaic(seed: number, pitch: number) {
+function mosaic(seed: number, pitch: number, bend = 1.6) {
   const random = rng(seed)
   const points = Array.from({ length: 256 }, () => [random(), random()])
   const warp = grain(random)
   return (x: number, y: number) => {
-    x += warp(x / 7, y / 7) * 1.6
-    y += warp(x / 7 + 11, y / 7) * 1.6
+    x += warp(x / 7, y / 7) * bend
+    y += warp(x / 7 + 11, y / 7) * bend
     const i = Math.floor(x / pitch)
     const j = Math.floor(y / pitch)
     let first = 1e9
@@ -325,16 +325,19 @@ function mosaic(seed: number, pitch: number) {
 
 for (let shape = 0; shape < 4; shape++) {
   // Fango che asciuga: crepe di un texel (0,025 mm) attorno a zolle di 0,3-0,5 mm, che si perdono ai bordi.
-  const mud = mosaic(shape * 71 + 3, 13)
+  // Ruotata a ogni variante e ben ondulata: le crepe non seguono mai la griglia dello schermo.
+  const net = mosaic(shape * 71 + 3, 14, 4)
+  const [cos, sin] = [Math.cos(0.5 + shape * 0.7), Math.sin(0.5 + shape * 0.7)]
+  const mud = (x: number, y: number) => net(x * cos - y * sin + 400, x * sin + y * cos + 400)
   const fray = grain(rng(shape * 37 + 5))
   art['drySoil' + shape] = around(34, (x, y, dither) => {
     const d = Math.hypot(x, y * 1.15) / 33 + 0.3 * fray(x / 11 + 9, y / 11 + 9)
     if (d > 1) return 0
-    const { gap } = mud(x + 200, y + 200)
+    const { gap } = mud(x, y)
     const open = Math.min(0.95, 0.3 + 0.9 * (1 - d) + 0.7 * fray(x / 8 + 3, y / 8))
     if (gap < open) return gap < 0.3 ? 0x33241c98 : 0x4a352766
     // L'orlo della zolla verso la luce si solleva appena.
-    if (mud(x + 199, y + 199).gap < open) return 0xe8d6b02c
+    if (mud(x - 1, y - 1).gap < open) return 0xe8d6b02c
     return dither < 0.5 - d * 0.6 ? 0xb09a7424 : 0
   })
   // Ghiaccio del ripiego: lastre sottili cresciute per aghi, tagliate dritte.

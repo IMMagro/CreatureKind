@@ -3,8 +3,9 @@ import { DAY, HZ } from '../engine/config.ts'
 import type { Captured, Egg } from '../engine/simulation.ts'
 import { forecast, hours, lifeLeft, refusal, type Cause, type Supply } from '../habitat.ts'
 import { rules, type Captive, type Player } from '../player.ts'
-import { art, canvasDraw, drawCreature } from './cells.ts'
+import { canvasDraw, drawCreature } from './cells.ts'
 import { cartesian } from '../engine/body.ts'
+import { eggPortrait } from './eggs.ts'
 import { lamps, paintGreenhouse, paintPool, pool, surface } from './greenhouse.ts'
 import { Routine, type Act, type Mind, type Scene } from './guest.ts'
 import { skyTint } from './light.ts'
@@ -75,7 +76,9 @@ function resize() {
   canvas.height = 108 * sharp
 }
 let guest: Captive | undefined
-let animation = 0, lastFrame = 0, progress = 0
+let animation = 0,
+  lastFrame = 0,
+  progress = 0
 let levels = { water: 1, food: 1 }
 
 // Terra asciutta con due ciotole, oppure vasca e ciotola del cibo per chi vive nell'acqua.
@@ -85,7 +88,8 @@ const shore = { water: pool.x, food: 214, pool: { from: pool.x - 42, to: pool.x 
 const pond: Layout = { ...shore, from: pool.x - 42, to: 184 }
 // Le anfibie escono anche dalla vasca, fino in fondo al sentiero.
 const bank: Layout = { ...shore, from: pool.x - 42, to: 250 }
-let layout = land, routine = new Routine(land)
+let layout = land,
+  routine = new Routine(land)
 let water: { level: number; canvas: HTMLCanvasElement } | undefined
 const swims = (c?: Captive) => c?.kind === 'creature' && (c.aquatic ?? 0) >= 0.4
 const handlers = {
@@ -165,13 +169,17 @@ function span(ms: number, precise = false) {
   if (h < (precise ? 24 : 48)) return h === 1 ? 'un’ora' : h + ' ore'
   const days = precise ? Math.floor(h / 24) : Math.round(h / 24),
     rest = precise ? h % 24 : 0
-  return (days === 1 ? '1 giorno' : days + ' giorni') + (rest ? ' e ' + (rest === 1 ? 'un’ora' : rest + ' ore') : '')
+  return (
+    (days === 1 ? '1 giorno' : days + ' giorni') +
+    (rest ? ' e ' + (rest === 1 ? 'un’ora' : rest + ' ore') : '')
+  )
 }
 const about = (text: string) => (text.startsWith('meno') ? text : 'circa ' + text)
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 // Un fumetto dice a colpo d'occhio che cosa manca.
-const bubble = (rows: string) => sprite(rows, { k: '#182537', w: '#f7fff0', b: '#238cce', c: '#56dafa', g: '#489338', h: '#a4dd46' })
+const bubble = (rows: string) =>
+  sprite(rows, { k: '#182537', w: '#f7fff0', b: '#238cce', c: '#56dafa', g: '#489338', h: '#a4dd46' })
 const thoughts = {
   water: bubble(`
   kkkkkkk
@@ -204,7 +212,12 @@ function extent(c: Captive) {
   const parts = cartesian(c.cells)
   const span = (pick: (p: { x: number; y: number }) => number) =>
     (6 * Math.max(...parts.map(pick)) + 7) * (c.growth || 1)
-  return { front: span((p) => p.x), back: span((p) => -p.x), below: span((p) => p.y), above: span((p) => -p.y) }
+  return {
+    front: span((p) => p.x),
+    back: span((p) => -p.x),
+    below: span((p) => p.y),
+    above: span((p) => -p.y),
+  }
 }
 function footing(c: Captive) {
   const parts = cartesian(c.cells)
@@ -259,21 +272,41 @@ function creature(c: Captive, t: number, dt: number) {
     // Sotto la parte del corpo che tocca terra, non sotto il nucleo.
     const foot = Math.round(x + way * footing(c))
     // Ombra a contatto col ventre, sfumata a gradini come il resto della serra.
-    for (const [dy, trim] of [[0, 4], [1, 0], [2, 4]]) ctx.fillRect(foot - half + trim, ground - 1 + dy, (half - trim) * 2, 1)
+    for (const [dy, trim] of [
+      [0, 4],
+      [1, 0],
+      [2, 4],
+    ])
+      ctx.fillRect(foot - half + trim, ground - 1 + dy, (half - trim) * 2, 1)
   }
   const mood =
-    act === 'sleep' ? 'Dorme'
-    : act === 'drink' ? 'Beve'
-    : act === 'eat' ? 'Si nutre'
-    : m.water <= 0 ? 'Assetata'
-    : m.food <= 0 ? 'Affamata'
-    : 'Calma'
+    act === 'sleep'
+      ? 'Dorme'
+      : act === 'drink'
+        ? 'Beve'
+        : act === 'eat'
+          ? 'Si nutre'
+          : m.water <= 0
+            ? 'Assetata'
+            : m.food <= 0
+              ? 'Affamata'
+              : 'Calma'
   // Si china sulla ciotola a piccoli colpi; se è debole tiene il capo basso.
-  const dip = act === 'eat' || (act === 'drink' && !wet) ? 0.16 + 0.1 * Math.round(Math.sin(t * 5)) : weak ? 0.14 : 0
+  const dip =
+    act === 'eat' || (act === 'drink' && !wet) ? 0.16 + 0.1 * Math.round(Math.sin(t * 5)) : weak ? 0.14 : 0
   ctx.save()
   ctx.setTransform(mirror, 0, 0, 1, x * sharp, y * sharp)
   const busy = act === 'walk' || wet
-  drawCreature(draw, { ...c, angle: dip, mood, biting: act === 'eat' && Math.sin(t * 5) > 0 }, 0, 0, sharp, t, true, busy)
+  drawCreature(
+    draw,
+    { ...c, angle: dip, mood, biting: act === 'eat' && Math.sin(t * 5) > 0 },
+    0,
+    0,
+    sharp,
+    t,
+    true,
+    busy,
+  )
   ctx.restore()
 
   if (wet) {
@@ -304,7 +337,15 @@ function creature(c: Captive, t: number, dt: number) {
     }
   else if (missing && act !== 'drink' && act !== 'eat')
     ctx.drawImage(thoughts[missing], px + 3, Math.max(1, top - 13 + Math.round(Math.sin(t * 2))))
-  write(act === 'wait' ? (missing === 'food' ? 'cerca cibo' : 'cerca acqua') : wet && act === 'walk' ? 'nuota' : doing[act])
+  write(
+    act === 'wait'
+      ? missing === 'food'
+        ? 'cerca cibo'
+        : 'cerca acqua'
+      : wet && act === 'walk'
+        ? 'nuota'
+        : doing[act],
+  )
 }
 function zed(x: number, y: number, rise: number) {
   ctx.fillStyle = rise > 0.75 ? '#f7fff066' : '#f7fff0'
@@ -332,7 +373,14 @@ function light(t: number) {
     ctx.globalCompositeOperation = 'lighter'
     ctx.globalAlpha = dark
     for (const { x, y } of lamps) {
-      for (const [r, color] of [[30, '#0c0702'], [25, '#0c0702'], [20, '#100903'], [15, '#160d04'], [10, '#221405'], [6, '#4a2f0e']] as const)
+      for (const [r, color] of [
+        [30, '#0c0702'],
+        [25, '#0c0702'],
+        [20, '#100903'],
+        [15, '#160d04'],
+        [10, '#221405'],
+        [6, '#4a2f0e'],
+      ] as const)
         ellipse(x, y + 2, r, r, color)
       for (const r of [38, 31, 24, 16]) ellipse(x, 86, r, Math.round(r / 3.5), '#150d04')
       ctx.fillStyle = '#ffdf8a'
@@ -371,10 +419,7 @@ function paint(now: number) {
     const x = 143 + Number(Math.sin(t * 2.2) > 0.94)
     ctx.fillStyle = '#53312560'
     ctx.fillRect(x - 1, 84, 26, 4)
-    ctx.drawImage(art[progress > 0.8 ? 'shell' : progress > 0.5 ? 'crack' : 'egg'], x, 56, 24, 30)
-    ctx.fillStyle = '#' + guest.color.toString(16).padStart(6, '0')
-    ctx.fillRect(x + 9, 71, 6, 6)
-    ctx.fillRect(x + 9, 62, 3, 3)
+    ctx.drawImage(eggPortrait(guest, progress), x - 6, 50, 36, 40)
   } else if (guest) creature(guest, t, Math.min(0.25, Math.max(0, now - lastFrame) / 1000))
   light(t)
   ctx.restore()
@@ -406,12 +451,17 @@ addEventListener('resize', start)
 function details(open: boolean) {
   el('profile').hidden = !open
   el('details').setAttribute('aria-expanded', String(open))
-  el('toggle').textContent = open ? 'Nascondi dettagli' : guest?.kind === 'egg' ? 'Scheda uovo' : 'Scheda ospite'
+  el('toggle').textContent = open
+    ? 'Nascondi dettagli'
+    : guest?.kind === 'egg'
+      ? 'Scheda uovo'
+      : 'Scheda ospite'
 }
 el('details').onclick = () => details(!!el('profile').hidden)
 
 // Liberarla non si annulla: il primo clic spiega che cosa succede, il secondo conferma.
-let asking = false, asked = 0
+let asking = false,
+  asked = 0
 function ask(on: boolean) {
   asking = on
   const button = el('release')
@@ -432,10 +482,15 @@ function note() {
   const frail = !egg && !!body && Math.min(body.health, body.energy, body.hydration) < 30
   const where = `Tornerà nel punto del mondo che stai guardando${egg ? '' : ', con l’età che ha adesso'}. `
   el('note').textContent = asking
-    ? where + (frail ? 'È debole: là fuori rischia di morire, conviene prima nutrirla.' : 'Per riprenderla servirà di nuovo il retino.')
+    ? where +
+      (frail
+        ? 'È debole: là fuori rischia di morire, conviene prima nutrirla.'
+        : 'Per riprenderla servirà di nuovo il retino.')
     : egg
       ? 'La schiusa è sospesa in serra. L’uovo potrà schiudersi nel mondo dopo il rilascio.'
-      : 'Vive al ritmo lento della serra: ben nutrita, ha ancora ' + about(span(lifeLeft(guest))) + ' reali di vita.'
+      : 'Vive al ritmo lento della serra: ben nutrita, ha ancora ' +
+        about(span(lifeLeft(guest))) +
+        ' reali di vita.'
   el('note').classList.toggle('frail', asking && frail)
 }
 
@@ -462,7 +517,12 @@ function stock(player: Player) {
   let alarm = ''
   const lost = guest ? undefined : h?.lost
   const old = lost?.cause === 'vecchiaia'
-  say('lost', lost ? `La tua ${lost.species} è morta ${needs[lost.cause]}${old ? ', alla fine della sua vita' : ''}.` : '')
+  say(
+    'lost',
+    lost
+      ? `La tua ${lost.species} è morta ${needs[lost.cause]}${old ? ', alla fine della sua vita' : ''}.`
+      : '',
+  )
   el('lost').classList.toggle('old', old)
   const before = levels
   levels = h ? { water: h.water, food: h.food } : { water: 1, food: 1 }
@@ -484,17 +544,22 @@ function stock(player: Player) {
     s.fill.style.backgroundColor = s.color
     s.name.data = s.supply === 'food' ? 'Cibo ' : swims(guest) ? 'Vasca ' : 'Acqua '
     s.text.textContent = !alive
-      ? level > 0 ? 'Si consuma solo con un ospite' : 'Vuota: preparala per il prossimo ospite'
+      ? level > 0
+        ? 'Si consuma solo con un ospite'
+        : 'Vuota: preparala per il prossimo ospite'
       : level > 0
-      ? 'Basta per ' + about(span(level * hours.bowl * 3_600_000))
-      : since ? 'Vuota da ' + span(Date.now() - since) : 'Vuota'
+        ? 'Basta per ' + about(span(level * hours.bowl * 3_600_000))
+        : since
+          ? 'Vuota da ' + span(Date.now() - since)
+          : 'Vuota'
   }
   if (!alive) return say('warning', alarm)
   // Appena riempita una ciotola, l'ospite ci va.
   for (const { supply } of supplies)
     if (dialog.open && levels[supply] > before[supply] + 0.04) routine.call(supply, mind(guest!))
   const end = h.water > 0 && h.food > 0 ? undefined : forecast(player)
-  const empty = h.water > 0 ? 'Il cibo è finito' : h.food > 0 ? 'L’acqua è finita' : 'Acqua e cibo sono finiti'
+  const empty =
+    h.water > 0 ? 'Il cibo è finito' : h.food > 0 ? 'L’acqua è finita' : 'Acqua e cibo sono finiti'
   if (end) alarm = `${empty}. Così può vivere ancora ${about(span(end.ms, true))}.`
   say('warning', alarm)
 }
@@ -519,8 +584,9 @@ function refresh(player: Player, _tick: number) {
   stock(player)
   canvas.ariaLabel = !guest
     ? 'Serra vuota con ciotole per acqua e cibo'
-    : guest.kind === 'egg' ? 'Uovo di ' + guest.species + ' nella serra'
-    : `${guest.species} nella serra, ${swims(guest) ? 'con la vasca' : 'con la ciotola dell’acqua'} e la ciotola del cibo`
+    : guest.kind === 'egg'
+      ? 'Uovo di ' + guest.species + ' nella serra'
+      : `${guest.species} nella serra, ${swims(guest) ? 'con la vasca' : 'con la ciotola dell’acqua'} e la ciotola del cibo`
   // Se l'ospite è sparito con il fuoco sulla sua scheda, la tastiera riparte da Chiudi.
   if (!guest && dialog.open && el('guest').contains(document.activeElement)) el('close').focus()
   el('guest').hidden = !guest
@@ -530,7 +596,9 @@ function refresh(player: Player, _tick: number) {
   // Se presenti, leggiamo i dati pubblici della cattura senza accedere allo stato interno.
   const source = guest.source as (Captured & { egg?: Egg }) | undefined
   const shell = source?.egg
-  progress = shell ? Math.max(0, Math.min(1, (guest.caught - shell.born) / Math.max(1, shell.hatch - shell.born))) : 0
+  progress = shell
+    ? Math.max(0, Math.min(1, (guest.caught - shell.born) / Math.max(1, shell.hatch - shell.born)))
+    : 0
   el('vitals').replaceChildren()
   if (egg && shell) meter('Incubazione alla cattura', progress * 100, 'var(--mint)')
   else if (!egg && source?.creature) {
@@ -549,11 +617,13 @@ function refresh(player: Player, _tick: number) {
   if (guest.venom) tags.push('Velenosa')
   if (guest.aquatic !== undefined)
     tags.push(guest.aquatic < 0.4 ? 'Terrestre' : guest.aquatic > 0.6 ? 'Acquatica' : 'Anfibia')
-  el('tags').replaceChildren(...tags.map((text) => {
-    const span = document.createElement('span')
-    span.textContent = text
-    return span
-  }))
+  el('tags').replaceChildren(
+    ...tags.map((text) => {
+      const span = document.createElement('span')
+      span.textContent = text
+      return span
+    }),
+  )
   el('when').textContent = 'Giorno ' + (1 + Math.floor(guest.caught / (HZ * DAY)))
   el('ageRow').hidden = egg
   el('age').textContent = duration(guest.age)

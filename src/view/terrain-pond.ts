@@ -524,17 +524,10 @@ function grow(tiles: Uint8Array, mask: Uint8Array): Uint8Array<ArrayBuffer> {
   return out
 }
 
-/** Attrezzi di `plant` in terrain.ts: qui servono solo `put` e `tiles`. */
+/** Attrezzi di `plant` in terrain.ts. */
 export type Garden = {
-  spots: (every: number, tile: number, use: (x: number, y: number, i: number) => void) => void
-  around: (x: number, y: number, r: number) => readonly [number, number]
   put: (x: number, y: number, shape: Shape, colors: Uint32Array) => void
-  int: (n: number) => number
-  pick: <T>(list: readonly T[]) => T
-  index: (x: number, y: number) => number
   tiles: Uint8Array
-  distance: ArrayLike<number>
-  other: ArrayLike<number>
 }
 
 /** Le stesse piante cotte nel terreno: si vedono a terra e, senza WebGL, anche in acqua. */

@@ -8,7 +8,14 @@ import { paint } from './icons.ts'
 import { calm } from './motion.ts'
 import { ailments, discolor, multiply, tremble } from './condition.ts'
 import { traceArt } from './traces-art.ts'
-import { adaptationArt, camouflageDraw, drawAilments, drawTraits, hasTraits, type Adaptations } from './adaptations.ts'
+import {
+  adaptationArt,
+  camouflageDraw,
+  drawAilments,
+  drawTraits,
+  hasTraits,
+  type Adaptations,
+} from './adaptations.ts'
 
 const tones = {
   k: '#141a31',
@@ -119,39 +126,6 @@ kvvfwffk
 kpffpfvk
  kvppvk
   kkkk`,
-  egg: `
-   kk
-  kwwk
- kwwwwk
- kwwswk
-kwwwwwsk
-kwsssssk
-kwsssssk
-kswwssik
- ksiidk
-  kkkk`,
-  crack: `
-   kk
-  kwwk
- kwwwwk
- kwwkwk
-kwwwkwsk
-kwsskssk
-kwsssssk
-kswwssik
- ksiidk
-  kkkk`,
-  shell: `
-   kk
-  kwwk
- kwwiwk
- kwwkdk
-kwwkwssk
-kwswwwsk
-kswssisk
-ksdwiwsk
- kisidk
-  kkkk`,
   core: `
   kkkk
  kwwwwk
@@ -229,11 +203,6 @@ kkkkkkkkkkkk
  kkkkkkkkkk
   kkkkkkkk
     kkkk`,
-  shard: `
-kw  k
-kwwsk
- kiis
-  kk`,
   far: ` kkkk
 kkkkkk
 kkkkkk

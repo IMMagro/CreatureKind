@@ -38,11 +38,11 @@ function sprites(zone: Zone, tile: number, time = 3, z = 2, live = false) {
 const rain: Zone = { ...winter, temperature: 8, precipitation: 'rain', ice: false, fertility: 0.7 }
 const has = (frame: Command[], name: string) => frame.some(([k]) => k.startsWith(name))
 
-test('Ghiaccio in acqua bassa, crepe sulla terra e piante visibili dentro la camera', () => {
+test('Ghiaccio in acqua bassa, crepe sulla sabbia e piante visibili dentro la camera', () => {
   for (const tile of [0, 1, 2, 3]) {
     const frame = sprites(winter, tile)
     assert.equal(has(frame, 'floe') && has(frame, 'iceShard'), tile === 1)
-    assert.equal(has(frame, 'drySoil'), tile >= 2)
+    assert.equal(has(frame, 'drySoil'), tile === 2)
     assert.equal(has(frame, 'fern') || has(frame, 'needle'), tile >= 2)
     assert.deepEqual(
       frame.map(([k]) => k).filter((k) => k.startsWith('plant_')),

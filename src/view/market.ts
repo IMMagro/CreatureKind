@@ -5,6 +5,7 @@ import { fee, priced, trade, type Board, type Deal, type Listing, type Mode, typ
 import { createPlayer, rules, type Player } from '../player.ts'
 import type { Snapshot } from '../protocol.ts'
 import { art, cellNames, drawPortrait } from './cells.ts'
+import { eggPortrait } from './eggs.ts'
 import { icon } from './icons.ts'
 import { duration } from './inspector.ts'
 import { arrange, hourNow, MarketScene, type Stand } from './market-scene.ts'
@@ -123,7 +124,7 @@ const wild = (species: string) => catalog?.species.get(species)?.population ?? 0
 const cost = (l: Listing) => (l.mode === 'fixed' ? l.price : Math.max(l.price, l.best))
 const full = () => player.terrarium.length >= rules.capacity
 
-function portrait(ware: Pick<Ware, 'kind' | 'color' | 'cells'>, w: number, h: number) {
+function portrait(ware: Pick<Ware, 'kind' | 'color' | 'cells'> & { id?: number }, w: number, h: number) {
   const canvas = make('canvas')
   canvas.width = w
   canvas.height = h
@@ -132,14 +133,12 @@ function portrait(ware: Pick<Ware, 'kind' | 'color' | 'cells'>, w: number, h: nu
   else {
     const ctx = canvas.getContext('2d')!
     ctx.imageSmoothingEnabled = false
-    const egg = art.egg,
-      z = Math.floor((h * 0.8) / egg.height)
+    // Una covata avanzata: si riconosce il corpicino raccolto.
+    const egg = eggPortrait({ id: ware.id ?? 0, color: ware.color }, 0.75),
+      z = Math.max(1, Math.floor(h / egg.height))
     const x = Math.round((w - egg.width * z) / 2),
       y = Math.round((h - egg.height * z) / 2)
     ctx.drawImage(egg, x, y, egg.width * z, egg.height * z)
-    // La macchia del colore della specie, come nel terrario.
-    ctx.fillStyle = '#' + ware.color.toString(16).padStart(6, '0')
-    ctx.fillRect(Math.round(w / 2 - z), Math.round(h / 2), 2 * z, 2 * z)
   }
   return canvas
 }

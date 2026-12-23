@@ -174,10 +174,10 @@ void main() {
     }
     if (biome == 0) {
       // Increspature larghe e lente: poche pieghe distese, che si assottigliano fino a sparire.
-      float fold = fract(float(p.y) / 40.0 + 0.8 * sin(6.0 * a.x + 4.0 * a.y + uStep * 0.012)
-        + 0.45 * sin(-13.0 * a.x + 7.0 * a.y - uStep * 0.019) - uStep * 0.004);
-      float width = 0.09 * patches + 0.05 * sin(19.0 * a.x + 23.0 * a.y + uStep * 0.01) - 0.01;
-      if (edge > 2.0 && width > 0.0) {
+      float width = edge > 2.0 ? 0.09 * patches + 0.05 * sin(19.0 * a.x + 23.0 * a.y + uStep * 0.01) - 0.01 : 0.0;
+      if (width > 0.0) {
+        float fold = fract(float(p.y) / 40.0 + 0.8 * sin(6.0 * a.x + 4.0 * a.y + uStep * 0.012)
+          + 0.45 * sin(-13.0 * a.x + 7.0 * a.y - uStep * 0.019) - uStep * 0.004);
         if (fold < width) i = max(6, i - 1);
         else if (fold < 2.0 * width) i = min(10, i + 1);
       }

@@ -301,7 +301,7 @@ function plant(
       if (distance[index(px, py)] > 5) grain(beach, 1, px, py, between(2.4, 6.5), pick(minerals.sunken))
     }
   })
-  plantPond({ spots, around, put, int, pick, index, tiles, distance, other })
+  plantPond({ put, tiles })
 
   // Dal fondo al davanti: chi sta più in basso copre chi sta dietro.
   stamps.sort((a, b) => a.y - b.y)

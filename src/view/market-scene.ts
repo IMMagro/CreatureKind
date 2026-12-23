@@ -1,5 +1,6 @@
 import type { Ware } from '../market.ts'
-import { art, drawPortrait } from './cells.ts'
+import { drawPortrait } from './cells.ts'
+import { eggPortrait } from './eggs.ts'
 import * as props from './market-props.ts'
 import { foreground, hills, sky, street, village, type Hour } from './market-scenery.ts'
 import { calm } from './motion.ts'
@@ -214,10 +215,14 @@ export class MarketScene {
       const nest = this.once('nest', props.nest)
       ctx.drawImage(nest, x + 14, y + 34)
       const rock = Math.sin(t * 2.2) > 0.94 ? 1 : 0
-      ctx.drawImage(art.egg, x + 22 + rock, y + 20, 16, 20)
-      ctx.fillStyle = '#' + ware.color.toString(16).padStart(6, '0')
-      ctx.fillRect(x + 28 + rock, y + 30, 4, 4)
-      ctx.fillRect(x + 28 + rock, y + 24, 2, 2)
+      const egg = this.once('egg' + ware.id, () => {
+        const c = document.createElement('canvas')
+        c.width = 36
+        c.height = 40
+        c.getContext('2d')!.drawImage(eggPortrait(ware, 0.75), 0, 0, 36, 40)
+        return c
+      })
+      ctx.drawImage(egg, x + 12 + rock, y + 6)
     } else {
       // La creatura va avanti e indietro nella teca e si gira ai lati.
       const body = this.once('body' + ware.id, () => {

@@ -201,7 +201,7 @@ function drawFrost(
   const patch = (name: string, reach: number, id: number) => {
     const cold = -warmth(env, p) + (chance(id, 5) - 0.5) * 4
     if (cold <= 0) return true
-    if (map.at(p.x, p.y) < 2 || !onTile(map, p, reach, reach, false)) return false
+    if (map.at(p.x, p.y) < 2 || !onTile(map, p, reach, reach)) return false
     draw(
       name +
         Math.floor(chance(id, 6) * 6) +
@@ -230,12 +230,12 @@ function drawFrost(
     }
 }
 
-function onTile(map: Terrain, p: Point, rx: number, ry: number, ice: boolean) {
+function onTile(map: Terrain, p: Point, rx: number, ry: number, only?: number) {
   // Controlla anche i bordi per non portare ghiaccio sulla spiaggia
   // o crepe sull'acqua lungo la riva.
   for (let i = 0; i < 4; i++) {
     const tile = map.at(p.x + (i & 1 ? rx : -rx), p.y + (i & 2 ? ry : -ry))
-    if (ice ? tile !== 1 : tile < 2) return false
+    if (only === undefined ? tile < 2 : tile !== only) return false
   }
   return true
 }
@@ -337,7 +337,7 @@ function drawFallen(
     }
     // A terra: alone bagnato, goccioline intorno e la perla che si assorbe.
     // Sulla riva la perla scivola subito in acqua.
-    const life = onTile(map, at, r * 2.6, r * 2.6, false) ? 6.5 : 0.9
+    const life = onTile(map, at, r * 2.6, r * 2.6) ? 6.5 : 0.9
     if (t > life) return
     const left = 1 - t / life
     const damp = DROPS.findIndex((d) => d * half >= r * 1.2)
@@ -391,8 +391,8 @@ export function drawEnvironment(
   // Fango magro che asciuga: rete di crepe fini, più fitta dove la terra è più povera.
   cells(200, (x, y, id) => {
     const { fertility } = zoneAt(env, point)
-    if (fertility >= 0.4 || chance(id, 3) < 0.3 + fertility || map.at(point.x, point.y) < 2) return
-    if (onTile(map, point, 50 * half, 45 * half, false))
+    if (fertility >= 0.4 || chance(id, 3) < 0.3 + fertility || map.at(point.x, point.y) !== 2) return
+    if (onTile(map, point, 45 * half, 40 * half, 2))
       draw('drySoil' + (id % 4), x, y, unit, tint, (half > 1 ? 0.6 : 1) * (1 - fertility))
   })
   // Ghiaccio del ripiego canvas: scaglie di mezzo millimetro fin sotto riva e, sopra, lastre di uno.
@@ -403,8 +403,7 @@ export function drawEnvironment(
     ] as const)
       cells(step * half, (x, y, id) => {
         if (map.at(point.x, point.y) !== 1 || !zoneAt(env, point).ice) return
-        if (onTile(map, point, reach * half, reach * half, true))
-          draw(name + (id % 4), x, y, unit, tint, 0.93)
+        if (onTile(map, point, reach * half, reach * half, 1)) draw(name + (id % 4), x, y, unit, tint, 0.93)
       })
   drawFrost(draw, env, cam, map, width, height, tint)
   drawFallen(draw, env, cam, map, width, height, tint)

@@ -9,7 +9,6 @@ import type { Snapshot } from '../protocol.ts'
 import { netArt } from './icons.ts'
 import type { Captive } from '../player.ts'
 import { weatherArt } from './clouds.ts'
-import { bands } from './bands.ts'
 import { paintTerrain } from './terrain.ts'
 import { art, disc, drawCreature, type Draw } from './cells.ts'
 import { adaptationArt } from './adaptations.ts'
@@ -123,8 +122,6 @@ export class Scene {
   cam = new Camera()
   hover = 0
   textures: Record<string, Texture> = { pixel: Texture.WHITE }
-  // Nubi e ombre a fasce, senza i margini vuoti (solo WebGL).
-  private sliced = new Map<string, Texture[]>()
   private pool: Sprite[] = []
   private used = 0
   private gels = new Map<HTMLCanvasElement, Texture>()
@@ -220,7 +217,6 @@ export class Scene {
       const tex = Texture.from(canvas)
       tex.source.scaleMode = 'nearest'
       this.textures[key] = tex
-      if (!software && /^(cloud|shade)/.test(key)) this.sliced.set(key, bands(canvas, tex.source))
     }
     // Con WebGL uno shader anima l'acqua sopra lo stesso disegno; altrimenti restano gli sprite.
     if (!software) this.surface = Water.create(this.app, map, this.textures.terrain, this.textures.terrainFar)
@@ -228,7 +224,8 @@ export class Scene {
     b.width = this.mini.width
     b.height = this.mini.height
     const ctx = b.getContext('2d')!
-    ctx.imageSmoothingEnabled = false
+    // Ridotta con la media: a ogni pixel spettano decine di granelli e fusticini.
+    ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(terrain, 0, 0, b.width, b.height)
     window.addEventListener('resize', () => {
       this.app.renderer.resize(innerWidth, innerHeight)
@@ -323,9 +320,7 @@ export class Scene {
   }
   // Il pool evita migliaia di allocazioni per fotogramma alla scala panoramica.
   private draw: Draw = (key, x, y, scale, color = 0xffffff, alpha = 1, rotation = 0, surface) => {
-    const slices = surface || !this.sliced.size ? undefined : this.sliced.get(key)
-    if (slices) for (const slice of slices) this.put(slice, x, y, scale, color, alpha, rotation)
-    else if (surface) this.put(this.gel(surface), x, y, scale, color, alpha, rotation)
+    if (surface) this.put(this.gel(surface), x, y, scale, color, alpha, rotation)
     else {
       const texture = this.textures[key]
       this.put(texture, x, y, key === 'pixel' ? scale / texture.width : scale, color, alpha, rotation)
