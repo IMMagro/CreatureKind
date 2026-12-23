@@ -571,7 +571,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 5) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 6) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)

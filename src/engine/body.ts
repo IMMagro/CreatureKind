@@ -309,22 +309,25 @@ export function anatomy(body: readonly Cell[]) {
 }
 
 /**
- * Arto di ogni cellula motoria: dipende solo dal corpo e dal gene `aquatic`, mai dal
- * terreno sotto la creatura. Acquatiche tutte pinne, terrestri tutte zampe; le anfibie
- * hanno pinne sulle cellule motorie più arretrate (in proporzione al gene) e zampe sulle altre.
+ * Quanto ogni cellula motoria è pinna, da 0 (zampa) a 1: dipende solo dal corpo e dal gene
+ * `aquatic`, mai dal terreno sotto la creatura. Nelle anfibie diventano pinne prima le cellule
+ * motorie più arretrate, una dopo l'altra e senza salti al variare del gene.
  */
-export function limbsOf(body: readonly { type: string; x: number; y: number }[], aquatic?: number) {
+export function finsOf(body: readonly { type: string; x: number; y: number }[], aquatic?: number) {
   const cells = cartesian(body as readonly Cell[])
   const motors = cells
     .map((c, i) => ({ i, u: c.x, motor: c.type === 'motor' }))
     .filter((m) => m.motor)
     .sort((a, b) => a.u - b.u || a.i - b.i)
   const share = aquatic === undefined ? 0 : Math.min(1, Math.max(0, (aquatic - 0.4) / 0.2))
-  // Con un solo motore un'anfibia ha la pinna da metà intervallo in su.
-  const fins = Math.round(share * motors.length)
-  const limbs: ('fin' | 'legs' | undefined)[] = cells.map(() => undefined)
-  motors.forEach((m, k) => (limbs[m.i] = k < fins ? 'fin' : 'legs'))
-  return limbs
+  const fins: (number | undefined)[] = cells.map(() => undefined)
+  motors.forEach((m, k) => (fins[m.i] = Math.min(1, Math.max(0, share * motors.length - k))))
+  return fins
+}
+
+/** Arto da disegnare su ogni cellula motoria: quello che prevale. */
+export function limbsOf(body: readonly { type: string; x: number; y: number }[], aquatic?: number) {
+  return finsOf(body, aquatic).map((fin) => (fin === undefined ? undefined : fin >= 0.5 ? 'fin' : 'legs'))
 }
 
 /**

@@ -61,7 +61,7 @@ test('il salvataggio ricorda l’origine; i mondi precedenti tengono le loro reg
   const map = new Terrain(5)
   const world = structuredClone(new Simulation(map, 'primordial').exportState())
   assert.equal(Simulation.restore(map, world).primordial, true)
-  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 5)
+  assert.equal(Simulation.restore(map, structuredClone(world)).laws, 6)
   for (const laws of [3, 4])
     assert.equal(
       Simulation.restore(map, structuredClone(new Simulation(map, 'primordial', laws).exportState())).laws,

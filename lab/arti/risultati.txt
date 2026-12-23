@@ -1,0 +1,18 @@
+arti 5 sesso 44 → 33, carne 63 → 42, specie 14.4 → 14.3
+arti 1 sesso 35 → 31, carne 29 → 16, specie 19.2 → 15.6
+arti 2 sesso 69 → 28, carne 71 → 57, specie 9.8 → 8.1
+arti 3 sesso 49 → 38, carne 41 → 55, specie 10.8 → 7.3
+arti 7 sesso 25 → 36, carne 66 → 68, specie 9.4 → 13.1
+arti 9 sesso 39 → 62, carne 46 → 71, specie 16.2 → 13.6
+arti 42 sesso 31 → 23, carne 77 → 45, specie 16.2 → 10.0
+arti 817 sesso 17 → 54, carne 40 → 43, specie 8.7 → 18.8
+
+arti (8 semi)
+specie eff.      leggi5   13.1  arti   12.6  differenza   -0.5 ± 1.8  sale in 2
+sesso %          leggi5   38.7  arti   38.1  differenza   -0.6 ± 8.5  sale in 3
+carne %          leggi5   54.2  arti   49.6  differenza   -4.5 ± 6.6  sale in 4
+cibo animale %   leggi5   11.8  arti   10.1  differenza   -1.7 ± 0.9  sale in 2
+cellule          leggi5    9.4  arti    8.7  differenza   -0.6 ± 0.6  sale in 4
+creature         leggi5  451.4  arti  525.8  differenza  +74.3 ± 28.3  sale in 6
+minimo           leggi5  296.0  arti  347.2  differenza  +51.2 ± 24.6  sale in 6
+prima specie %   leggi5   25.0  arti   25.9  differenza   +1.0 ± 4.7  sale in 5
