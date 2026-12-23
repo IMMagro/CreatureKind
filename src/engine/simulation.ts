@@ -3,6 +3,7 @@ import { Experience } from './experience.ts'
 import { ecology as E, HZ, light, cognition as C, pace, applyPace } from './config.ts'
 import { Grid, sector } from './grid.ts'
 import { Soil, SOIL, SOIL_COLS } from './soil.ts'
+import { Oxygen, saturation } from './oxygen.ts'
 import { Nutrients, NUTRIENT, NUTRIENT_COLS, NUTRIENT_ROWS, type NutrientFlows } from './nutrients.ts'
 import { Climate, epoch, ZONE, ZONE_COLS, ZONE_ROWS, type Zone } from './climate.ts'
 import {
@@ -89,6 +90,10 @@ export type Creature = Point & {
   hybrid: boolean
   // Gene acqua/terra: 0 terrestre (zampe, polmoni), 1 acquatica (pinne, branchie).
   aquatic: number
+  // Leggi 10: geni separati per il respiro (0–1), nell'acqua e nell'aria. Allora `aquatic` decide solo gli arti.
+  // Assenti nei mondi più vecchi, dove tutto dipende da `aquatic`.
+  gills?: number
+  lungs?: number
   // Giovane, adulta o anziana, con la forza che ne deriva (1 = adulta).
   stage: string
   vigor: number
@@ -109,7 +114,7 @@ export type Creature = Point & {
   toxicity?: number
   // Ferite aperte o in via di guarigione, sulla cellula colpita. Assenti se è integra.
   wounds?: Wound[]
-  // Quanto le manca l'ossigeno in acqua profonda (0–1). Assente se respira.
+  // Quanto le manca l'ossigeno dove si trova (0–1): prima delle leggi 10 succede solo in acqua profonda. Assente se respira.
   choking?: number
 }
 
@@ -300,6 +305,8 @@ function uniform(c: Creature, s: State): Animal {
     longevity: c.longevity,
     hybrid: c.hybrid,
     aquatic: c.aquatic,
+    gills: c.gills,
+    lungs: c.lungs,
     stage: c.stage,
     vigor: c.vigor,
     maxAge: c.maxAge,
@@ -389,6 +396,9 @@ function choking(aquatic: number, free: boolean) {
 function hostility(biome: number, aquatic: number, free: boolean) {
   return biome >= 2 ? drying(aquatic, free) : biome === 0 ? choking(aquatic, free) : 0
 }
+// Leggi 10. Chi arriva da un mondo più vecchio ricava branchie e polmoni dal gene acqua/terra.
+const gillsOf = (c: Animal) => c.gills ?? c.aquatic
+const lungsOf = (c: Animal) => c.lungs ?? 1 - c.aquatic
 // Quota del pasto che si digerisce: lo stomaco scompone i vegetali, la carne le proteine, e un intestino misto
 // ha per ciascun cibo solo la parte di tessuto adatta. Il resto passa negli escrementi (absorb).
 function digests(s: { guts: number; counts: Partial<Record<string, number>> }, plant: boolean) {
@@ -491,6 +501,8 @@ export class Simulation {
   soil: Soil
   /** Nutrienti disciolti nell'acqua: vivi solo dalle leggi 3, altrimenti restano a zero. */
   nutrients: Nutrients
+  /** Ossigeno disciolto (leggi 10). */
+  oxygen: Oxygen
   /** Registro dell'energia (diagnostico, non salvato), cumulativo dalla nascita o dal caricamento del mondo.
    * Entrate: alghe nuove (`grown`), essudati nel campo disciolto (nutrients.flows.exuded) e gesti del giocatore che
    * aggiungono energia (`added`: semina, rilascio dal terrario, `dissolve`). Uscite: metabolismo e movimento
@@ -553,7 +565,8 @@ export class Simulation {
    * dipendono dalla luce della profondità e dal disciolto. Dalla 5 morso, portata, sete e durata seguono la taglia.
    * Dalla 6 prede e minacce si riconoscono dalla taglia, e il cervello vede anche chi non può seminare. Dalla 7 il
    * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). Dalla 8 la temperatura regola il ritmo dei corpi e della decomposizione (rhythm). Dalla 9 la pelle
-   * sente anche il cibo sciolto nell'acqua (smell). */
+   * sente anche il cibo sciolto nell'acqua (smell). Dalla 10 l'acqua può restare senza ossigeno e branchie e polmoni
+   * sono geni separati (oxygen.ts, breathless). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -579,10 +592,11 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 9) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 10) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
+    this.oxygen = new Oxygen(this.nutrients)
     this.moisture = dampness(this.nutrients.wet)
     this.weather = new Climate(map)
     this.random = rng(map.seed ^ 0x99acdd)
@@ -789,6 +803,18 @@ export class Simulation {
     return Math.min(1, Math.max(0, base + gaussian(this.random) * sigma))
   }
 
+  /** Branchie e polmoni di chi nasce (leggi 10): la media dei genitori, ciascuno variato per conto suo. I fondatori
+   * partono dal gene acqua/terra, come se i due organi fossero ancora legati. */
+  private breath(aquatic: number, parent?: Animal, mate?: Animal) {
+    if (this.laws < 10) return {}
+    const vary = (of: (c: Animal) => number, founder: number) => {
+      if (!parent) return founder
+      const base = mate ? (of(parent) + of(mate)) / 2 : of(parent)
+      return Math.min(1, Math.max(0, base + gaussian(this.random) * E.aquaticSigma))
+    }
+    return { gills: vary(gillsOf, aquatic), lungs: vary(lungsOf, 1 - aquatic) }
+  }
+
   // Le spine si ereditano da un genitore; di rado compaiono o si perdono. I mondi già evoluti
   // non le sviluppano e non consumano numeri casuali: la loro storia resta la stessa.
   private thorns(parent?: Animal, mate?: Animal) {
@@ -835,6 +861,7 @@ export class Simulation {
     const color = lineage.color
     const longevity = this.inherit(parent, mate)
     const aquatic = this.habitat(lineage, parent, mate)
+    const breath = this.breath(aquatic, parent, mate)
     const spines = this.thorns(parent, mate)
     const toxin = this.venom(parent, mate)
     const count = (type: Kind) => cells.filter((c) => c.type === type).length
@@ -870,6 +897,7 @@ export class Simulation {
       age: 0,
       longevity,
       aquatic,
+      ...breath,
       ...(mutability !== undefined && { mutability }),
       ...(spines && { spines }),
       ...(toxin && { toxin, venom: toxin >= E.toxinVisible }),
@@ -905,7 +933,8 @@ export class Simulation {
           longevity *
           (1 + (this.random() * 2 - 1) * E.lifespanVariation),
         upkeep:
-          E.basalCost * E.longevityCost * (longevity - 1) + (spines ? E.spineCost : 0) + E.toxinCost * toxin,
+          E.basalCost * E.longevityCost * (longevity - 1) + (spines ? E.spineCost : 0) + E.toxinCost * toxin +
+          E.breathCost * ((breath.gills ?? 0) + (breath.lungs ?? 0)),
         ...traits(visible, aquatic),
         experience: new Experience(this.map.seed ^ Math.imul(this.nextId - 1, 0x9e3779b1)),
         escaping: false,
@@ -1918,8 +1947,49 @@ export class Simulation {
         y = c.y + Math.sin(a) * E.skinReach
       const ground = this.map.at(x, y)
       const biome = ground === 1 && above && this.weather.at(x, y).ice ? 2 : ground
-      input[40 + k] = hostility(biome, c.aquatic, free)
+      input[40 + k] =
+        this.laws < 10
+          ? hostility(biome, c.aquatic, free)
+          : Math.max(biome >= 2 ? drying(gillsOf(c), true) : 0, this.breathless(c, biome, { x, y }))
     }
+  }
+  /**
+   * Quanto manca il respiro (0–1) a `c` nel punto dato. Fino alle leggi 9 conta solo l'acqua profonda per chi ha poche
+   * branchie. Dalla 10 sotto la superficie respirano solo le branchie, se l'acqua ha ossigeno abbastanza per il
+   * ritmo del corpo: col caldo ne serve di più e ce n'è di meno. All'aria respirano solo i polmoni. In acqua bassa e
+   * libera dal ghiaccio aiutano tutti e due, perché la superficie è a portata.
+   */
+  private breathless(c: Animal, biome: number, p: Point) {
+    if (this.laws < 10) return biome !== 0 ? 0 : choking(c.aquatic, this.laws >= 2)
+    const dry = (1 - lungsOf(c)) ** E.breathPower
+    if (biome >= 2) return dry
+    const gills = gillsOf(c)
+    const level = this.oxygen.level[this.nutrients.index(p.x, p.y)]
+    const share = Math.min(1, (level * gills) / (E.oxygen.enough * this.rhythm(p)))
+    const submerged = 1 - (1 - (1 - gills) ** E.breathPower) * share
+    return biome === 1 && !this.weather.at(p.x, p.y).ice ? submerged * dry : submerged
+  }
+  /** Un secondo di vita dell'ossigeno disciolto (leggi 10). */
+  private breathe() {
+    const O = E.oxygen,
+      field = this.oxygen
+    for (let i = 0; i < field.level.length; i++) {
+      if (!this.nutrients.wet[i]) continue
+      const p = {
+        x: ((i % NUTRIENT_COLS) + 0.5) * NUTRIENT,
+        y: (Math.floor(i / NUTRIENT_COLS) + 0.5) * NUTRIENT,
+      }
+      const zone = this.weather.at(p.x, p.y)
+      field.aerate(i, saturation(zone.temperature), O.air * (zone.ice ? O.ice : 1) * (this.map.at(p.x, p.y) === 0 ? O.deep : 1))
+      field.use(i, O.bacteria * this.nutrients.amount[i] * this.rhythm(p))
+    }
+    const sun = light(this.tick) * O.plants
+    for (const f of this.food)
+      if (this.map.at(f.x, f.y) <= 1) field.add(this.nutrients.index(f.x, f.y), sun * this.stock(f))
+    for (const c of this.creatures)
+      if (this.map.at(c.x, c.y) <= 1)
+        field.use(this.nutrients.index(c.x, c.y), O.body * c[state].bulk * this.rhythm(c) * gillsOf(c))
+    field.diffuse(O.diffusion)
   }
   /**
    * Fiuto (leggi 9): gli stessi due punti della pelle sentono quanto cibo è sciolto nell'acqua che toccano. Ingressi 42
@@ -2172,23 +2242,25 @@ export class Simulation {
     if (free) s.under = biome <= 1
     const fear = this.tick < s.fleeUntil
     const wet = biome <= 1,
-      aquatic = c.aquatic
+      aquatic = c.aquatic,
+      // Dalle leggi 10 acqua assorbita e pelle che si secca dipendono dalle branchie, non dagli arti.
+      gills = this.laws < 10 ? aquatic : gillsOf(c)
     // Le acquatiche si idratano nuotando; le altre si fermano a bere in acqua bassa.
     // Dalle leggi 2 tutte assorbono acqua, quanto permette il gene: chi ne assorbe abbastanza non deve fermarsi.
     const soak = !free && wet && aquatic >= 0.5
     if (wet && this.laws >= 3) this.osmosis(c)
     const leak = this.leak(c)
     if (free && wet)
-      c.hydration = Math.min(100, c.hydration + (leak * E.drinkPerSecond * aquatic ** E.soakPower) / HZ)
+      c.hydration = Math.min(100, c.hydration + (leak * E.drinkPerSecond * gills ** E.soakPower) / HZ)
     const drink = biome === 1 && !soak && c.hydration < E.drinkBelow && !fear
     if (drink && !s.drinking) {
       s.experience.remember('water', c)
       s.brain.reward(C.drinkReward, causes.moving)
     }
     s.drinking = drink
-    const breathless = biome !== 0 ? 0 : choking(aquatic, free)
+    const breathless = this.breathless(c, biome, c)
     if (breathless > 0) {
-      // Polmoni in acqua profonda: annega a poco a poco.
+      // Senza ossigeno perde salute a poco a poco.
       const damage = (E.drownDamage * breathless) / HZ
       c.health = Math.max(0, c.health - damage)
       c.pain = Math.min(100, c.pain + damage)
@@ -2206,7 +2278,7 @@ export class Simulation {
     c.hydration =
       drink || soak
         ? Math.min(100, c.hydration + E.drinkPerSecond / HZ)
-        : c.hydration - (leak * E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * drying(aquatic, free))) / HZ
+        : c.hydration - (leak * E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * drying(gills, free))) / HZ
     if (c.growth < 1 && c.energy > E.growthReserve) {
       c.growth = Math.min(1, c.growth + (0.5 * rhythm) / (HZ * E.growSeconds))
       const size = Math.ceil(c.genome.length * c.growth)
@@ -2377,6 +2449,7 @@ export class Simulation {
     if (this.tick % HZ === 0) {
       this.soil.recover(E.soilRecovery)
       if (this.laws >= 3) this.dissolved()
+      if (this.laws >= 10) this.breathe()
       this.weather.update(
         this.tick,
         this.random,
@@ -2594,6 +2667,7 @@ export class Simulation {
           flows: NutrientFlows
         },
       }),
+      ...(this.laws >= 10 && { oxygen: this.oxygen.level }),
       weather: { zones: this.weather.zones, storms: this.weather.storms },
       dropped: this.dropped,
       // Ritmo della biologia con cui è stato creato il mondo (terrario o mondo aperto).
@@ -2669,6 +2743,7 @@ export class Simulation {
       soil,
       weather,
       nutrients,
+      oxygen,
       dungSeeds,
       ...rest
     } = data
@@ -2701,6 +2776,7 @@ export class Simulation {
       sim.nutrients.amount.set(nutrients.amount)
       sim.nutrients.flows = { ...sim.nutrients.flows, ...nutrients.flows }
     } else if (sim.laws >= 3) sim.nutrients.fill(E.nutrientInitial)
+    if (oxygen) sim.oxygen.level.set(oxygen)
     sim.vacancy ??= []
     const unpack = ({ animal, internal }: SavedWorld['creatures'][number]) => {
       Simulation.upgrade(animal, internal, map.seed)

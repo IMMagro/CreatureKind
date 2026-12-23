@@ -18,7 +18,7 @@ function live(biome: number, aquatic: number, seconds: number, hydration = 60) {
   const data = structuredClone(world)
   const one = data.creatures[0]
   const place = spot(biome)
-  Object.assign(one.animal, place, { aquatic, hydration, energy: 90, health: 100 })
+  Object.assign(one.animal, place, { aquatic, gills: aquatic, lungs: 1 - aquatic, hydration, energy: 90, health: 100 })
   data.creatures = [one]
   data.animalOrder = [one.animal.id]
   data.food = data.foodOrder = []
@@ -48,7 +48,7 @@ test('più branchie, meno danno in acqua profonda e più sete a terra, senza sal
 test('chi nasce sotto il ghiaccio resta sotto, come la madre', () => {
   const data = structuredClone(world)
   const mother = data.creatures[0]
-  Object.assign(mother.animal, spot(1), { hydration: 60, aquatic: 0.8, energy: 90, age: 500 })
+  Object.assign(mother.animal, spot(1), { hydration: 60, aquatic: 0.8, gills: 0.8, lungs: 0.2, energy: 90, age: 500 })
   mother.internal.matureAt = 0
   mother.internal.life = 5000
   data.creatures = [mother]
