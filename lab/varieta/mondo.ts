@@ -4,7 +4,7 @@
  *
  *   node --experimental-strip-types lab/varieta/mondo.ts '{"seed":42,"start":"primordial","minutes":180}'
  *
- * Opzioni: seed, start (primordial | mature), minutes, every (minuti per riga, 15), set (costanti di ecology da
+ * Opzioni: seed, start (primordial | mature), laws (leggi di un mondo primordiale nuovo), minutes, every (minuti per riga, 15), set (costanti di ecology da
  * cambiare, già al ritmo del mondo; "cellCost.repro" per i costi delle cellule), from (mondo salvato da cui
  * partire), dado (altro tiro di dadi dallo stesso mondo di partenza), save (dove salvare alla fine), label. Stampa una riga JSON per intervallo.
  */
@@ -22,7 +22,7 @@ const MIN = HZ * 60
 const map = new Terrain(o.seed)
 const sim: any = o.from
   ? Simulation.restore(map, deserialize(readFileSync(o.from)))
-  : new Simulation(map, o.start ?? 'primordial')
+  : new Simulation(map, o.start ?? 'primordial', o.laws)
 if (o.dado) for (let i = 0; i < o.dado * 1000; i++) sim.random()
 for (const [k, v] of Object.entries(o.set ?? {})) {
   const [a, b] = k.split('.')

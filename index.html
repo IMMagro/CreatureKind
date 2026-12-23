@@ -69,6 +69,7 @@
       </button>
     </div>
     <div class="map">
+      <div id="ruler" title="Scala del mondo: una pozza larga 64 millimetri"><span></span><i></i></div>
       <div class="panel zoom">
         <button id="plus" title="Avvicina" aria-label="Avvicina"><i data-icon="plus"></i></button>
         <button id="focus" title="Ricentra la vista" aria-label="Ricentra la vista">
@@ -90,7 +91,7 @@
       <button id="close" title="Chiudi (Esc)" aria-label="Chiudi"><i data-icon="close"></i></button>
       <section id="inspect" hidden>
         <h2><i data-icon="population"></i>Creatura</h2>
-        <div class="identity"><h3 id="latin"></h3><span id="number"></span></div>
+        <div class="identity"><h3 id="latin"></h3><span><b id="size"></b> <span id="number"></span></span></div>
         <div class="portrait"><canvas id="portrait" width="160" height="128"></canvas><b id="mood"></b></div>
         <div class="vitals">
           <div>

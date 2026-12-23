@@ -2,6 +2,7 @@ import type { Creature } from '../engine/simulation.ts'
 import type { Snapshot } from '../protocol.ts'
 import { art, cellNames, drawPortrait } from './cells.ts'
 import { Signs } from './condition.ts'
+import { bodyLength, millimetres } from './ruler.ts'
 import { HZ, ecology } from '../engine/config.ts'
 
 const get = (id: string) => document.getElementById(id)!
@@ -191,6 +192,7 @@ export function inspect(c: Creature, s: Snapshot, known: boolean, following: boo
           ? 'Carnivora'
           : 'Senza digestione',
     )
+    get('size').title = 'Lunghezza del corpo. Da adulta: ' + millimetres(bodyLength(c.genome))
     write('cellCount', c.cells.length + ' / ' + c.genome.length)
     get('cells').innerHTML = Array.from(
       types,
@@ -229,6 +231,8 @@ export function inspect(c: Creature, s: Snapshot, known: boolean, following: boo
   }
   for (const v of ['fear', 'pain', 'fatigue'] as const) write(v, percent(c[v]))
   write('growth', percent(c.growth * 100))
+  // Le cellule vive ondeggiano: si misura la posa di riposo, così il numero non trema.
+  write('size', millimetres(bodyLength(c.genome.slice(0, c.cells.length), c.growth)))
   write('reserve', Math.round(c.reserve))
   drawPortrait(get('portrait') as HTMLCanvasElement, c, s.tick / HZ)
 

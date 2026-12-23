@@ -4,6 +4,7 @@ import './style.css'
 import './view/hud.css'
 import './view/journal.css'
 import './view/inspector.css'
+import { drawRuler } from './view/ruler.ts'
 import { Terrain, type Point } from './engine/terrain.ts'
 import { DAY, HZ, light } from './engine/config.ts'
 import { seasonName } from './engine/climate.ts'
@@ -640,6 +641,7 @@ function netTip() {
 }
 function loop(now: number) {
   scene.render(now, !speed)
+  drawRuler(cam.scale)
   if (panel === 'inspect') write('#follow', cam.follow ? 'Lascia' : 'Segui')
   if (frame) {
     const rest = wait(player, Date.now())

@@ -46,7 +46,9 @@ import { collide, hull, locomote, terminal, type Hull, type Spin } from './locom
 import {
   BODY_SCALE,
   cartesian,
+  bulk,
   exposure,
+  mouthsOn,
   homologous,
   growthOrder,
   anatomy,
@@ -186,6 +188,9 @@ type State = {
   upkeep: number
   // Superficie esposta all'acqua del corpo espresso a riposo (unità del corpo). Assente nei salvataggi più vecchi.
   surface?: number
+  // Massa del corpo espresso e di quello adulto, in corpi da 6 cellule medie (body.ts, bulk).
+  bulk: number
+  adult: number
   cost: number
   sight: number
   // Direzione di ogni occhio rispetto al muso.
@@ -249,6 +254,8 @@ function uniform(c: Creature, s: State): Animal {
     life: s.life,
     upkeep: s.upkeep,
     surface: s.surface,
+    bulk: s.bulk,
+    adult: s.adult,
     cost: s.cost,
     sight: s.sight,
     eyes: s.eyes,
@@ -395,6 +402,7 @@ function traits(cells: Cell[], aquatic: number) {
     eyes,
     guts: counts.gut ?? 0,
     surface: exposure(cells),
+    bulk: bulk(cells),
     hull: hull(cells, aquatic),
     cost: E.basalCost + cells.reduce((s, c) => s + E.cellCost[c.type], 0),
   }
@@ -562,7 +570,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 4) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 5) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -872,7 +880,12 @@ export class Simulation {
           mutability === undefined ? undefined : (E.weightMutation * mutability) / E.founderMutability,
         ),
         lineage,
-        life: E.lifespan * longevity * (1 + (this.random() * 2 - 1) * E.lifespanVariation),
+        adult: bulk(cells),
+        life:
+          this.tempo(bulk(cells)) *
+          E.lifespan *
+          longevity *
+          (1 + (this.random() * 2 - 1) * E.lifespanVariation),
         upkeep:
           E.basalCost * E.longevityCost * (longevity - 1) + (spines ? E.spineCost : 0) + E.toxinCost * toxin,
         ...traits(visible, aquatic),
@@ -884,6 +897,7 @@ export class Simulation {
         biteAt: 0,
         signalAt: 0,
         matureAt:
+          this.tempo(bulk(cells)) *
           (E.maturity + this.random() * E.maturitySpread) *
           (mate ? E.eggMaturity : 1) *
           longevity ** E.longevityMaturity,
@@ -1411,9 +1425,9 @@ export class Simulation {
       F = E.flora
     const reach: Plant[] = []
     let refused = false
-    for (const bucket of this.foodGrid.nearby[sector(c)])
+    for (const bucket of this.within(this.foodGrid, c, E.biteRadius))
       for (const f of bucket) {
-        if (d2(c, f) > E.biteRadius ** 2) continue
+        if (!this.grasps(c, 'gut', f, E.biteRadius)) continue
         // Più ha fame, più è disposta a mangiare ciò che l'ha fatta star male (come disgusted, contato una volta).
         // Anche senza cervello il gusto amaro si sente al contatto: chi non resiste al veleno lo scarta d'istinto.
         const bitter = F.bitter * effective(f.gene!.toxin) * (1 - (c.toxin ?? 0))
@@ -1448,7 +1462,11 @@ export class Simulation {
       let body = Math.min(rest - fruit, room * pace)
       room -= body / pace
       const wound = body
-        ? (F.thornWound * thorns * body) / pace / F.bite / (1 + E.armorShield * (s.counts.armor ?? 0))
+        ? (F.thornWound * thorns * body) /
+          pace /
+          F.bite /
+          this.heft(c) /
+          (1 + E.armorShield * (s.counts.armor ?? 0))
         : 0
       if (rest - sweet - body <= 1e-9 * whole) {
         body = rest - sweet
@@ -1561,9 +1579,9 @@ export class Simulation {
   }
   // Un uovo è una preda immobile: lo si mangia solo con l'impulso ad attaccare (hunt); le carcasse sempre.
   private scavenge(c: Animal, hunt: boolean) {
-    for (const bucket of hunt ? this.eggGrid.nearby[sector(c)] : [])
+    for (const bucket of hunt ? this.within(this.eggGrid, c, E.meatRange) : [])
       for (const egg of bucket) {
-        if (egg.species === c.species || d2(c, egg) > E.meatRange ** 2) continue
+        if (egg.species === c.species || !this.grasps(c, 'meat', egg, E.meatRange)) continue
         if (this.disgusted(c, egg.color)) continue
         // L'uovo vale ciò che il genitore ha investito: energia e cellule del nascituro.
         const young = this.young.get(egg.id)!
@@ -1587,12 +1605,12 @@ export class Simulation {
         }
         this.absorb(c, amount, digests(c[state], false), false, causes.biting)
         this.suffer(c, young, amount)
-        c[state].digestUntil = this.tick + E.digestionSeconds * HZ
+        c[state].digestUntil = this.tick + this.gutting(c)
         return
       }
-    for (const bucket of this.remainsGrid.nearby[sector(c)])
+    for (const bucket of this.within(this.remainsGrid, c, E.meatRange))
       for (const r of bucket) {
-        if (!r.energy || d2(c, r) > E.meatRange ** 2) continue
+        if (!r.energy || !this.grasps(c, 'meat', r, E.meatRange)) continue
         if (r.color !== undefined && this.disgusted(c, r.color)) continue
         const amount = Math.min(r.energy, E.meatMeal)
         // Riduci anche la massa di riferimento per evitare che ricompaia al tick successivo.
@@ -1600,7 +1618,7 @@ export class Simulation {
         r.energy -= amount
         this.absorb(c, amount, digests(c[state], false))
         if (r.color !== undefined) this.suffer(c, { toxin: r.toxin, color: r.color }, amount)
-        c[state].digestUntil = this.tick + E.digestionSeconds * HZ
+        c[state].digestUntil = this.tick + this.gutting(c)
         return
       }
   }
@@ -1635,19 +1653,77 @@ export class Simulation {
     const reach = BODY_SCALE * (c[state].motion.reach * c.growth + other[state].motion.reach * other.growth)
     return x * x + y * y < reach * reach && touching(c, other, x, y)
   }
+  /** Massa di chi subisce un colpo, rispetto al corpo di riferimento: dalle leggi 5 la stessa ferita pesa meno su un
+   * corpo grande. */
+  private heft(c: Animal) {
+    return this.laws < 5 ? 1 : c[state].bulk
+  }
+  /** Quanto si allungano vita e maturità con la massa adulta (leggi 5): la radice quarta osservata negli animali. */
+  private tempo(adult: number) {
+    return this.laws < 5 ? 1 : adult ** E.size.tempo
+  }
+  /** Perdita (e assorbimento) d'acqua attraverso la pelle: dalle leggi 5 segue superficie / massa. */
+  private leak(c: Animal) {
+    if (this.laws < 5) return 1
+    const s = c[state]
+    s.surface ??= exposure(c.genome.slice(0, c.cells.length))
+    return s.surface / s.bulk / E.size.skin
+  }
+  /** Passi per digerire un pasto di carne: dalle leggi 5 più tessuto lavora in parallelo, come gli stomaci. */
+  private gutting(c: Animal) {
+    return (E.digestionSeconds * HZ) / (this.laws < 5 ? 1 : Math.max(1, c[state].counts.meat ?? 1))
+  }
+  /** Vero se `c` arriva a mangiare ciò che sta in `p`: prima delle leggi 5 si misura dal nucleo, poi da ogni cellula
+   * dell'organo che mangia. */
+  private grasps(c: Animal, organ: Kind, p: Point, range: number) {
+    const x = delta(p.x - c.x, W),
+      y = delta(p.y - c.y, H),
+      gap = x * x + y * y
+    if (this.laws < 5) return gap <= range ** 2
+    const scale = BODY_SCALE * c.growth
+    if (gap > (range + scale * c[state].motion.reach) ** 2) return false
+    const cos = Math.cos(c.angle),
+      sin = Math.sin(c.angle)
+    for (const q of c.cells) {
+      if (q.type !== organ) continue
+      const dx = scale * (q.x * cos - q.y * sin) - x,
+        dy = scale * (q.x * sin + q.y * cos) - y
+      if (dx * dx + dy * dy <= range * range) return true
+    }
+    return false
+  }
+  /** Settori in cui cercare ciò che `c` può mangiare: i 9 vicini bastano fino a 150 unità dal nucleo, e solo un organo
+   * in punta a un corpo molto lungo arriva oltre (leggi 5). */
+  private within<T extends Point>(grid: Grid<T>, c: Animal, range: number) {
+    const near = grid.nearby[sector(c)]
+    const far = this.laws >= 5 && range + BODY_SCALE * c[state].motion.reach * c.growth > 150
+    return far ? [...near, ...grid.beyond(c)] : near
+  }
+  /** Quante bocche di `c` addentano `prey`. Prima delle leggi 5 una sola conta, con la portata dal nucleo. */
+  private jaws(c: Animal, prey: Animal) {
+    if (this.laws < 5) return d2(c, prey) <= E.biteReach ** 2 || this.touches(c, prey) ? 1 : 0
+    const x = delta(prey.x - c.x, W),
+      y = delta(prey.y - c.y, H)
+    const far = BODY_SCALE * (c[state].motion.reach * c.growth + prey[state].motion.reach * prey.growth)
+    return x * x + y * y > (far + E.size.lunge) ** 2 ? 0 : mouthsOn(c, prey, x, y, E.size.lunge)
+  }
   private bite(c: Animal) {
     const s = c[state]
     const near = this.animalGrid.nearby[sector(c)]
     // I 9 settori arrivano almeno a 150 unità; due corpi molto lunghi si toccano anche fino a 197.
-    const long = BODY_SCALE * s.motion.reach * c.growth > 50
+    // Dalle leggi 5 anche una preda molto lunga può offrire la punta a una bocca lontana dal suo nucleo.
+    const long = this.laws >= 5 || BODY_SCALE * s.motion.reach * c.growth > 50
     for (const bucket of long ? [...near, ...this.animalGrid.beyond(c)] : near)
       for (const prey of bucket) {
         if (prey.species === c.species || prey.health <= 0) continue
-        if (c.power <= prey.power || prey.energy <= E.biteCost) continue
-        if (d2(c, prey) > E.biteReach ** 2 && !this.touches(c, prey)) continue
+        // Dalle leggi 5 nessuno è vietato: un corpo grande si difende perché il morso gli fa meno danno.
+        if ((this.laws < 5 && c.power <= prey.power) || prey.energy <= E.biteCost) continue
+        const jaws = this.jaws(c, prey)
+        if (!jaws) continue
         if (this.disgusted(c, prey.color)) continue
+        const heft = this.heft(prey)
         const damage =
-          ((E.biteDamage * c.vigor * c.fitness * (1 + E.frailty * (1 - prey.vigor))) /
+          ((((E.biteDamage * jaws) / heft) * c.vigor * c.fitness * (1 + E.frailty * (1 - prey.vigor))) /
             (1 + E.armorShield * (prey[state].counts.armor ?? 0))) *
           (prey.spines ? 1 - E.spineShield : 1)
         const shock = this.wound(prey, damage, c)
@@ -1661,7 +1737,7 @@ export class Simulation {
           // Direzione opposta a chi morde: la preda vi sterza coi propri motori (advance).
           prey[state].flee = Math.atan2(delta(prey.y - c.y, H), delta(prey.x - c.x, W))
         }
-        const meal = Math.min(prey.energy, (damage * E.biteEnergy) / E.biteDamage)
+        const meal = Math.min(prey.energy, (damage * heft * E.biteEnergy) / E.biteDamage)
         prey.energy -= meal
         c.energy -= E.biteCost
         this.ledger.wasted.bite += E.biteCost
@@ -1672,7 +1748,7 @@ export class Simulation {
         let wound = 0
         if (prey.spines) {
           // La corazza di chi morde attenua anche le punture.
-          wound = E.spineWound / (1 + E.armorShield * (s.counts.armor ?? 0))
+          wound = E.spineWound / this.heft(c) / (1 + E.armorShield * (s.counts.armor ?? 0))
           c.health = Math.max(0, c.health - this.wound(c, wound, prey))
           c.pain = Math.min(100, c.pain + wound)
           s.brain.reward(C.painReward, causes.biting)
@@ -1733,7 +1809,8 @@ export class Simulation {
         if (cross) this.hybrids += 2
         for (const p of [c, other]) {
           p.energy -= E.mateCost
-          p[state].matureAt = p.age + E.mateRecovery * p.longevity ** E.longevityMaturity
+          p[state].matureAt =
+            p.age + this.tempo(p[state].adult) * E.mateRecovery * p.longevity ** E.longevityMaturity
         }
         this.spawn(this.scatter(c, E.divisionRadius), E.mateCost - E.eggOverhead, c, other)
         this.spawn(this.scatter(other, E.divisionRadius), E.mateCost - E.eggOverhead, other, c)
@@ -1872,7 +1949,7 @@ export class Simulation {
       this.creatures.length + this.eggs.length < E.safetyLimit
     ) {
       c.energy = (c.energy - E.birthCost) / 2
-      s.matureAt = c.age + E.recovery * c.longevity ** E.longevityMaturity
+      s.matureAt = c.age + this.tempo(s.adult) * E.recovery * c.longevity ** E.longevityMaturity
       this.spawn(this.scatter(c, E.divisionRadius), c.energy, c)
       // Il costo della divisione paga le cellule del figlio (contate a parte); il resto si disperde.
       this.ledger.wasted.birth += E.birthCost - E.cellEnergy * this.creatures.at(-1)!.genome.length
@@ -2025,8 +2102,9 @@ export class Simulation {
     // Dalle leggi 2 tutte assorbono acqua, quanto permette il gene: chi ne assorbe abbastanza non deve fermarsi.
     const soak = !free && wet && aquatic >= 0.5
     if (wet && this.laws >= 3) this.osmosis(c)
+    const leak = this.leak(c)
     if (free && wet)
-      c.hydration = Math.min(100, c.hydration + (E.drinkPerSecond * aquatic ** E.soakPower) / HZ)
+      c.hydration = Math.min(100, c.hydration + (leak * E.drinkPerSecond * aquatic ** E.soakPower) / HZ)
     const drink = biome === 1 && !soak && c.hydration < E.drinkBelow && !fear
     if (drink && !s.drinking) {
       s.experience.remember('water', c)
@@ -2053,7 +2131,7 @@ export class Simulation {
     c.hydration =
       drink || soak
         ? Math.min(100, c.hydration + E.drinkPerSecond / HZ)
-        : c.hydration - (E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * drying(aquatic, free))) / HZ
+        : c.hydration - (leak * E.thirstPerSecond * (wet ? 1 : 1 + E.dryRate * drying(aquatic, free))) / HZ
     if (c.growth < 1 && c.energy > E.growthReserve) {
       c.growth = Math.min(1, c.growth + 0.5 / (HZ * E.growSeconds))
       const size = Math.ceil(c.genome.length * c.growth)
@@ -2100,7 +2178,7 @@ export class Simulation {
     const chill = Math.max(0, E.coldBelow - zone.temperature)
     const insulation = 1 + 0.5 * (s.counts.reserve ?? 0) + 0.05 * c.cells.length
     const heat = Math.max(0, zone.temperature - E.heatAbove)
-    c.hydration -= (E.heatThirst * heat) / HZ
+    c.hydration -= (leak * E.heatThirst * heat) / HZ
     const burned =
       ailing +
       mended +
@@ -2452,6 +2530,8 @@ export class Simulation {
     delete old.poison
     delete (c as { sick?: boolean }).sick
     c.fitness ??= 1
+    s.bulk ??= bulk(c.genome.slice(0, c.cells.length))
+    s.adult ??= bulk(c.genome)
     if (s.motion) return
     c.genome = [...cartesian(c.genome)]
     s.lineage.cells = [...cartesian(s.lineage.cells)]

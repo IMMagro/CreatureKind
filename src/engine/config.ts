@@ -410,6 +410,18 @@ export const ecology = {
   biteCost: 1,
   meatMeal: 29,
   meatRange: 34,
+  // Leggi 5: ciò che dipende dalla taglia del corpo. Il corpo di riferimento (6 cellule medie) resta come nelle leggi
+  // 4; gli altri cambiano in proporzione. La scorta di energia NON segue la massa: provata su 8 mondi, premia i corpi
+  // piccoli e ne svuota uno (lab/taglia/uso).
+  size: {
+    reference: 6,
+    // Superficie / massa del corpo di riferimento, che perde acqua come nelle leggi 4.
+    skin: 11.76,
+    // Vita e maturità crescono con massa^tempo.
+    tempo: 0.25,
+    // Fin dove una bocca addenta oltre la propria membrana (unità del mondo).
+    lunge: 15,
+  },
   reserveCapacity: 22,
   reserveAt: 25,
   // La schiusa dura una frazione della vita del nascituro (circa 5%).
@@ -506,6 +518,10 @@ export const ecology = {
   touchRadius: 147,
   fearSeconds: 3,
 } as const
+
+/** Scala del mondo: 100 unità sono un millimetro. Il mondo è una pozza larga 64 mm e alta 36, le creature vanno da
+ * mezzo millimetro in su, come rotiferi e tardigradi. Serve a chi guarda: il motore lavora in unità. */
+export const UNITS_PER_MM = 100
 
 /** Ritmo della vita: quante volte più lenta della Fase 2 scorre la biologia
  * (metabolismo, sete, cibo, crescita, maturità, vecchiaia, decomposizione).

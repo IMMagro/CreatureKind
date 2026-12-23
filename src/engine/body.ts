@@ -201,6 +201,11 @@ export function exposure(body: readonly Cell[], samples = 48) {
   return surface
 }
 
+/** Massa di un corpo (area delle cellule), dove 1 è un corpo di E.size.reference cellule di raggio medio (0,5). */
+export function bulk(cells: readonly Cell[]) {
+  return cells.reduce((m, c) => m + (2 * radius(c)) ** 2, 0) / E.size.reference
+}
+
 // Posizione di una cellula nel piano del corpo: u in avanti (il muso punta verso +x), v di lato.
 // Accetta anche i vecchi genomi esagonali, convertiti con la stessa proiezione di `cartesian`.
 export function place(c: Point) {
@@ -226,6 +231,28 @@ export function touching(a: Pose, b: Pose, dx: number, dy: number) {
     }
   }
   return false
+}
+/** Quante bocche di `a` arrivano a `lunge` unità del mondo dalla membrana di `b`. (dx, dy) va dal nucleo di `a` a
+ * quello di `b`, in unità del mondo. */
+export function mouthsOn(a: Pose, b: Pose, dx: number, dy: number, lunge: number) {
+  const ca = Math.cos(a.angle) * a.growth,
+    sa = Math.sin(a.angle) * a.growth,
+    cb = Math.cos(b.angle) * b.growth,
+    sb = Math.sin(b.angle) * b.growth
+  let mouths = 0
+  for (const p of a.cells) {
+    if (p.type !== 'mouth') continue
+    const x = ca * p.x - sa * p.y - dx / BODY_SCALE,
+      y = sa * p.x + ca * p.y - dy / BODY_SCALE
+    for (const q of b.cells) {
+      const reach = (radius(p) * a.growth + radius(q) * b.growth) * 1.45 + lunge / BODY_SCALE
+      if ((x - cb * q.x + sb * q.y) ** 2 + (y - sb * q.x - cb * q.y) ** 2 <= reach * reach) {
+        mouths++
+        break
+      }
+    }
+  }
+  return mouths
 }
 /** Massa di una cellula: proporzionale all'area del disco, la corazza è `armorDensity` volte più densa. */
 export const cellMass = (c: Cell) => (2 * radius(c)) ** 2 * (c.type === 'armor' ? E.armorDensity : 1)

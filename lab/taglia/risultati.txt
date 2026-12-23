@@ -1,0 +1,49 @@
+A 42 min 180 N 394 medN 516 minN 65 n 6.9/6/7/8/10 ombra 8.7 rango 1/20 late n-ombra -1.28 gen 41 specie - morsi 661 / 661 rapp 1.14 %piu grande 30 org g/m/b 
+A 817 min 180 N 452 medN 573 minN 129 n 5.6/4/5/8/10 ombra 7.5 rango 0/20 late n-ombra -1.45 gen 33 specie - morsi 2956 / 2956 rapp 1.32 %piu grande 12 org g/m/b 
+A 20261220 min 180 N 605 medN 585 minN 88 n 5.5/4/5/7/11 ombra 8.7 rango 0/20 late n-ombra -2.63 gen 40 specie 11 morsi 4313 / 4313 rapp 1.24 %piu grande 23 org g/m/b 100/5/14/100
+A 7 min 180 N 369 medN 502 minN 369 n 6.7/4/7/9/13 ombra 8.9 rango 0/20 late n-ombra -1.87 gen 43 specie 14 morsi 5040 / 5040 rapp 1.33 %piu grande 12 org g/m/b 98/8/19/100
+A rango medio 0.01
+   3-5 N 7296 eta 431 / 410 figli 1.11 burn/s 0.270 vecchiaia 47 fame 32 annegata 17 sete 4 morso 1 veleno 0
+   6-8 N 20470 eta 395 / 375 figli 0.98 burn/s 0.341 fame 43 vecchiaia 38 annegata 14 sete 4 morso 1 veleno 0 spine 0
+   9-11 N 1793 eta 322 / 297 figli 0.84 burn/s 0.427 fame 53 vecchiaia 29 annegata 13 sete 3 morso 1 veleno 0
+   12-14 N 16 eta 239 / 177 figli 0.44 burn/s 0.489 annegata 56 vecchiaia 25 fame 19
+B 42 min 180 N 451 medN 578 minN 245 n 6.4/5/6/7/9 ombra 8.0 rango 1/20 late n-ombra -1.29 gen 39 specie 15 morsi 542 / 542 rapp 1.30 %piu grande 13 org g/m/b 100/4/8/99
+B 817 min 180 N 468 medN 561 minN 88 n 5.7/4/6/7/10 ombra 7.2 rango 2/20 late n-ombra -1.51 gen 34 specie 20 morsi 4453 / 4453 rapp 1.20 %piu grande 26 org g/m/b 94/13/10/98
+B 20261220 min 180 N 518 medN 536 minN 176 n 7/6/7/8/10 ombra 8.5 rango 2/20 late n-ombra -1.29 gen 42 specie 16 morsi 510 / 510 rapp 1.07 %piu grande 47 org g/m/b 100/3/9/100
+B rango medio 0.08
+   3-5 N 5114 eta 387 / 373 figli 1.10 burn/s 0.269 fame 42 vecchiaia 38 annegata 15 sete 4 morso 1 veleno 0
+   6-8 N 15085 eta 417 / 401 figli 1.01 burn/s 0.326 vecchiaia 40 fame 35 annegata 19 sete 5 morso 1 veleno 0
+   9-11 N 886 eta 442 / 443 figli 0.73 burn/s 0.450 fame 40 vecchiaia 38 annegata 16 sete 6 morso 1
+   12-14 N 141 eta 460 / 443 figli 0.84 burn/s 0.583 fame 45 vecchiaia 33 sete 12 annegata 9
+   15+ N 5 eta 372 / 450 figli 0.40 burn/s 0.586 annegata 60 fame 40
+C 42 min 180 N 456 medN 630 minN 108 n 5.2/4/5/7/10 ombra 4.0 rango 19/20 late n-ombra 1.14 gen 33 specie 7 morsi 5583 / 5583 rapp 1.03 %piu grande 46 org g/m/b 80/29/32/75
+C 817 min 180 N 579 medN 684 minN 177 n 4.7/4/5/6/9 ombra 4.1 rango 13/20 late n-ombra 0.79 gen 37 specie 11 morsi 572 / 572 rapp 0.99 %piu grande 57 org g/m/b 99/3/1/99
+C 20261220 min 180 N 658 medN 661 minN 232 n 4.4/4/4/6/8 ombra 3.9 rango 16/20 late n-ombra 0.59 gen 55 specie 18 morsi 7481 / 7481 rapp 1.16 %piu grande 30 org g/m/b 85/16/15/84
+C 7 min 180 N 424 medN 583 minN 396 n 4.8/4/5/6/8 ombra 4.6 rango 11/20 late n-ombra 0.28 gen 54 specie 13 morsi 25891 / 25891 rapp 0.93 %piu grande 65 org g/m/b 75/26/29/77
+C rango medio 0.74
+   3-5 N 31818 eta 315 / 297 figli 1.03 burn/s 0.252 fame 46 vecchiaia 34 annegata 10 sete 5 morso 4 veleno 1 spine 1
+   6-8 N 7868 eta 372 / 328 figli 0.93 burn/s 0.333 fame 46 vecchiaia 28 annegata 14 sete 6 morso 5 veleno 1 spine 0
+   9-11 N 105 eta 393 / 310 figli 0.57 burn/s 0.451 fame 62 vecchiaia 20 annegata 10 sete 8
+D 42 min 180 N 389 medN 564 minN 123 n 5.1/4/5/7/10 ombra 4.1 rango 15/20 late n-ombra 0.69 gen 30 specie - morsi 5409 / 5409 rapp 1.50 %piu grande 9 org g/m/b 
+D 817 min 180 N 497 medN 652 minN 287 n 5.3/5/5/6/8 ombra 3.8 rango 20/20 late n-ombra 1.56 gen 33 specie - morsi 1267 / 1267 rapp 1.04 %piu grande 43 org g/m/b 
+D 20261220 min 180 N 581 medN 607 minN 106 n 5.3/4/4/10/14 ombra 4.7 rango 14/20 late n-ombra 0.11 gen 34 specie 26 morsi 4400 / 4400 rapp 1.59 %piu grande 6 org g/m/b 92/20/21/96
+D 7 min 180 N 505 medN 732 minN 100 n 4.1/4/4/5/7 ombra 3.9 rango 12/20 late n-ombra 0.32 gen 37 specie 17 morsi 34 / 34 rapp 1.56 %piu grande 0 org g/m/b 97/3/2/97
+D rango medio 0.76
+   3-5 N 22355 eta 483 / 474 figli 1.06 burn/s 0.258 vecchiaia 40 fame 39 annegata 11 sete 9 morso 1 veleno 0
+   6-8 N 5084 eta 430 / 420 figli 0.93 burn/s 0.326 vecchiaia 41 fame 39 annegata 12 sete 7 morso 0 veleno 0
+   9-11 N 63 eta 396 / 369 figli 1.06 burn/s 0.420 fame 44 vecchiaia 43 sete 6 annegata 6
+E 42 min 180 N 6 medN 8 minN 3 n 2.8/2/3/3/3 ombra 4.8 rango 6/20 late n-ombra -1.27 gen 32 specie 1 morsi 70 / 70 rapp 0.76 %piu grande 80 org g/m/b 0/100/83/0
+E 817 min 180 N 471 medN 553 minN 127 n 5.6/4/6/7/9 ombra 4.9 rango 16/20 late n-ombra 1.25 gen 50 specie 14 morsi 1309 / 1309 rapp 1.36 %piu grande 14 org g/m/b 98/6/8/96
+E 20261220 min 180 N 405 medN 320 minN 105 n 5.2/3/5/7/9 ombra 4.7 rango 14/20 late n-ombra 0.41 gen 34 specie 10 morsi 186 / 186 rapp 1.20 %piu grande 14 org g/m/b 89/7/5/82
+E rango medio 0.60
+   3-5 N 6999 eta 284 / 247 figli 0.96 burn/s 0.206 fame 56 vecchiaia 22 sete 13 annegata 8 morso 0 veleno 0
+   6-8 N 5992 eta 326 / 276 figli 1.09 burn/s 0.287 fame 57 vecchiaia 21 annegata 12 sete 10 morso 0 veleno 0
+   9-11 N 106 eta 318 / 280 figli 0.79 burn/s 0.359 fame 60 vecchiaia 20 annegata 11 sete 8
+
+MONDO MATURO, 60 minuti
+A 42 min 60 N 616 medN 0 minN 450 n 5.2/4/5/6/11 ombra 5.6 rango 1/20 late n-ombra 0.00 gen 12 specie 6 morsi 2899 / 2899 rapp - %piu grande - org g/m/b 96/5/5/100
+A 817 min 60 N 610 medN 0 minN 382 n 6/4/5/9/11 ombra 6.7 rango 0/20 late n-ombra 0.00 gen 14 specie 9 morsi 4197 / 4197 rapp - %piu grande - org g/m/b 97/6/6/99
+A rango medio 0.03
+C 42 min 60 N 742 medN 0 minN 458 n 4.6/4/4/6/11 ombra 5.0 rango 3/20 late n-ombra 0.00 gen 17 specie 4 morsi 3094 / 3094 rapp - %piu grande - org g/m/b 97/3/8/98
+C 817 min 60 N 638 medN 0 minN 486 n 4.9/4/4/8/11 ombra 5.4 rango 0/20 late n-ombra 0.00 gen 14 specie 5 morsi 4649 / 4649 rapp - %piu grande - org g/m/b 94/8/8/97
+C rango medio 0.07
