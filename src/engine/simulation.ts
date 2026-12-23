@@ -44,7 +44,7 @@ import {
   type Seed,
 } from './flora.ts'
 
-import { growBody, deform, contactImpulse, type Motion } from './soft.ts'
+import { growBody, shrinkBody, deform, contactImpulse, type Motion } from './soft.ts'
 import { collide, hull, locomote, terminal, type Hull, type Spin } from './locomotion.ts'
 import {
   BODY_SCALE,
@@ -581,7 +581,8 @@ export class Simulation {
    * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). Dalla 8 la temperatura regola il ritmo dei corpi e della decomposizione (rhythm). Dalla 9 la pelle
    * sente anche il cibo sciolto nell'acqua (smell). Dalla 10 l'acqua può restare senza ossigeno e branchie e polmoni
    * sono geni separati (oxygen.ts, breathless). Dalla 11 ci sono parassiti che passano per contatto ed escrementi
-   * (parasites.ts). Dalla 12 le piante nascono piccole e crescono con la luce, e quelle grandi e mature sono fibrose. */
+   * (parasites.ts). Dalla 12 le piante nascono piccole e crescono con la luce, e quelle grandi e mature sono fibrose. Dalla
+   * 13 ogni cellula si paga quando cresce, e chi muore di fame consuma prima il proprio corpo (tissue, dwindle). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -607,7 +608,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 12) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 13) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -990,7 +991,7 @@ export class Simulation {
     }
     if (mate) {
       // Il costo di una covata copre le cellule effettive e l’involucro.
-      animal.energy -= E.cellEnergy * cells.length
+      animal.energy -= this.tissue(animal)
       const { id, x, y, species, color, parent, father } = animal
       // Le incubazioni hanno durate diverse: la coda resta ordinata per schiusa.
       const hatch = this.tick + Math.round(HZ * animal[state].life * E.incubationShare)
@@ -1121,10 +1122,10 @@ export class Simulation {
     const count = E.regions ** 2
     const used = new Array<number>(count).fill(0)
     for (const c of this.creatures)
-      used[region(c)] += c.energy + c.reserve + (c[state].waste?.energy ?? 0) + E.cellEnergy * c.genome.length
+      used[region(c)] += c.energy + c.reserve + (c[state].waste?.energy ?? 0) + this.tissue(c)
     for (const egg of this.eggs) {
       const c = this.young.get(egg.id)!
-      used[region(egg)] += c.energy + E.cellEnergy * c.genome.length
+      used[region(egg)] += c.energy + this.tissue(c)
     }
     for (const r of this.remains) used[region(r)] += r.energy
     const field = this.nutrients.amount
@@ -1722,7 +1723,7 @@ export class Simulation {
         if (this.disgusted(c, egg.color)) continue
         // L'uovo vale ciò che il genitore ha investito: energia e cellule del nascituro.
         const young = this.young.get(egg.id)!
-        const energy = young.energy + E.cellEnergy * young.genome.length
+        const energy = young.energy + this.tissue(young)
         const amount = Math.min(energy, E.meatMeal)
         this.eggGrid.remove(egg)
         this.eggs.splice(this.eggs.indexOf(egg), 1)
@@ -2170,11 +2171,18 @@ export class Simulation {
       c.age >= s.matureAt &&
       this.creatures.length + this.eggs.length < E.safetyLimit
     ) {
-      c.energy = (c.energy - E.birthCost) / 2
+      c.energy = (c.energy - (this.laws < 13 ? E.birthCost : E.body.birth)) / 2
       s.matureAt = c.age + this.tempo(s.adult) * E.recovery * c.longevity ** E.longevityMaturity
       this.spawn(this.scatter(c, E.divisionRadius), c.energy, c)
       // Il costo della divisione paga le cellule del figlio (contate a parte); il resto si disperde.
-      this.ledger.wasted.birth += E.birthCost - E.cellEnergy * this.creatures.at(-1)!.genome.length
+      const child = this.creatures.at(-1)!
+      if (this.laws < 13) this.ledger.wasted.birth += E.birthCost - this.tissue(child)
+      else {
+        // Dalle leggi 13 si pagano solo le cellule con cui nasce, metà per uno: le altre se le paga crescendo.
+        this.ledger.wasted.birth += E.body.birth
+        c.energy -= this.tissue(child) / 2
+        child.energy -= this.tissue(child) / 2
+      }
       this.births++
     }
   }
@@ -2363,10 +2371,17 @@ export class Simulation {
       c.growth = Math.min(1, c.growth + (0.5 * rhythm) / (HZ * E.growSeconds))
       const size = Math.ceil(c.genome.length * c.growth)
       if (size !== c.cells.length) {
+        if (this.laws >= 13) c.energy -= E.body.tissue * (size - c.cells.length)
         growBody(c.cells, c.genome, size, c.angle, s.motion)
         Object.assign(s, traits(c.genome.slice(0, size), aquatic))
       }
-    }
+    } else if (
+      this.laws >= 13 &&
+      c.energy < E.body.starving &&
+      c.reserve <= 0 &&
+      (this.tick + c.id) % HZ === 0
+    )
+      this.dwindle(c)
     c.fear = Math.max(0, ((s.fleeUntil - this.tick) * 100) / (E.fearSeconds * HZ))
     c.pain = Math.max(0, c.pain - E.painRecovery / HZ)
     const mended = c.health > 0 && !fear && (free || !breathless) ? this.recover(c, rhythm) : 0
@@ -2514,7 +2529,7 @@ export class Simulation {
         this.defecate(c)
         // La carcassa vale esattamente ciò che restava: l'ultimo passo di metabolismo può aver portato l'energia
         // sotto zero, e quel debito si paga con le riserve e le cellule invece di nascere dal nulla.
-        const energy = c.energy + c.reserve + E.cellEnergy * c.genome.length
+        const energy = c.energy + c.reserve + this.tissue(c)
         const r = { x: c.x, y: c.y, energy, initial: energy, born: this.tick, ...this.flesh(c), ...this.rotting(c) }
         this.remains.push(r)
         this.remainsGrid.add(r)
@@ -2576,9 +2591,28 @@ export class Simulation {
   get worldSeed() {
     return this.map.seed
   }
+  /** Energia chiusa nelle cellule di un corpo. Fino alle leggi 12 nasce già pagato per intero; poi vale ciò che è
+   * cresciuto davvero. */
+  private tissue(c: Pick<Creature, 'cells' | 'genome'>) {
+    return this.laws < 13 ? E.cellEnergy * c.genome.length : E.body.tissue * c.cells.length
+  }
+  /** Leggi 13, fame: senza più energia né riserve il corpo riassorbe l'ultima cellula cresciuta. Se poi mangia, la
+   * ricresce pagandola di nuovo. */
+  private dwindle(c: Animal) {
+    const size = c.cells.length - 1
+    if (size < Math.max(2, Math.ceil(c.genome.length * E.body.core))) return
+    const s = c[state]
+    shrinkBody(c.cells, s.motion, size)
+    s.condition.wounds = s.condition.wounds.filter((w) => w.cell < size)
+    c.growth = (size - 0.5) / c.genome.length
+    Object.assign(s, traits(c.genome.slice(0, size), c.aquatic))
+    const gained = E.body.tissue * E.body.reclaim
+    c.energy += gained
+    this.ledger.metabolized += E.body.tissue - gained
+  }
   /** Energia di una creatura (o di un uovo) come la conta storedEnergy(). */
   private held(c: Animal, egg = false) {
-    const cells = E.cellEnergy * c.genome.length
+    const cells = this.tissue(c)
     return egg ? c.energy + cells : c.energy + c.reserve + (c[state].waste?.energy ?? 0) + cells
   }
   /** Tutta l'energia del mondo: corpi, uova, carcasse, escrementi, disciolto e alghe. */
@@ -2598,12 +2632,12 @@ export class Simulation {
     return (
       this.creatures.reduce(
         (sum, c) =>
-          sum + c.energy + c.reserve + (c[state].waste?.energy ?? 0) + E.cellEnergy * c.genome.length,
+          sum + c.energy + c.reserve + (c[state].waste?.energy ?? 0) + this.tissue(c),
         0,
       ) +
       this.eggs.reduce((sum, egg) => {
         const c = this.young.get(egg.id)!
-        return sum + c.energy + E.cellEnergy * c.genome.length
+        return sum + c.energy + this.tissue(c)
       }, 0) +
       this.remains.reduce((sum, r) => sum + r.energy, 0) +
       this.nutrients.total() +
@@ -2946,7 +2980,7 @@ export class Simulation {
     const body = captive.creature
     const internal = structuredClone(captive.internal) as State
     const energy =
-      body.energy + body.reserve + (internal.waste?.energy ?? 0) + E.cellEnergy * body.genome.length
+      body.energy + body.reserve + (internal.waste?.energy ?? 0) + this.tissue(body)
     if (this.creatures.length + this.eggs.length >= E.safetyLimit || this.full(energy)) return false
     const copy: Creature = structuredClone(body)
     const taken = this.creatures.some((c) => c.id === copy.id) || this.young.has(copy.id)
@@ -3069,7 +3103,7 @@ export class Simulation {
   seedAt(x: number, y: number) {
     if (
       this.creatures.length + this.eggs.length >= E.safetyLimit ||
-      this.full(E.seedEnergy + E.cellEnergy * E.maxCells)
+      this.full(E.seedEnergy + (this.laws < 13 ? E.cellEnergy : E.body.tissue) * E.maxCells)
     )
       return false
     this.spawn({ x: wrap(x, W), y: wrap(y, H) }, E.seedEnergy)

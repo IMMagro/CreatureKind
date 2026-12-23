@@ -252,7 +252,7 @@ test('una stirpe si divide quando i tratti si allontanano, e le stirpi vive rest
 
 test('nel mondo la flora evolve: nascono stirpi, restano meno di 200 e la tabella le descrive', () => {
   const sim = new Simulation(map, 'primordial')
-  assert.equal(sim.laws, 12)
+  assert.equal(sim.laws, 13)
   assert.equal(sim.floraRows.length, forms.length)
   const revision = sim.floraRevision
   // Una stirpe nuova chiede molte generazioni di piante: si aspetta la prima, entro 30 minuti.
@@ -269,6 +269,8 @@ test('nel mondo la flora evolve: nascono stirpi, restano meno di 200 e la tabell
   }
   // Per la grafica: stirpe e parte brucata con due decimali, assente se zero.
   const f = sim.food[0]
+  // Un germoglio che cresce (leggi 12) non appare brucato: qui serve una pianta fatta.
+  delete f.growing
   f.grazed = 0.123456
   assert.deepEqual(plant(f), { x: f.x, y: f.y, born: f.born, lineage: f.lineage, grazed: 0.12 })
   delete f.grazed

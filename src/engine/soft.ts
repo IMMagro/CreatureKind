@@ -53,6 +53,14 @@ export function growBody(
   return m
 }
 
+/** Riassorbe le ultime cellule cresciute fino a `size`: le altre restano dove sono, coi loro legami. */
+export function shrinkBody(cells: Cell[], m: Motion, size: number) {
+  if (size >= cells.length) return
+  cells.length = m.nodes.length = size
+  m.bonds = m.bonds.filter((b) => b.a < size && b.b < size)
+  m.reach = cells.reduce((far, c) => Math.max(far, Math.hypot(c.x, c.y) + 0.8 + 1.45 * radius(c)), 0)
+}
+
 const limit = (v: number, n: number) => Math.max(-n, Math.min(v, n))
 // Copia di lavoro del corpo in deform: posizione, raggio e massa inversa di ogni cellula.
 let px = new Float64Array(32),

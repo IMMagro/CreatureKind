@@ -38,6 +38,10 @@ export const ecology = {
   // Quando muta lo stomaco, probabilità che si specializzi nella carne.
   primordialDiet: 0.9,
   cellEnergy: 1,
+  // Leggi 13: il corpo si paga una cellula alla volta. `tissue`: energia di una cellula, `birth`: energia dispersa in
+  // una divisione. Sotto `starving` di energia, senza riserve, il corpo riassorbe una cellula al secondo (l'ultima
+  // cresciuta) e ne ricava la quota `reclaim`; non scende sotto la parte `core` delle sue cellule.
+  body: { tissue: 1.5, birth: 13, starving: 6, reclaim: 0.8, core: 0.5 },
   decaySeconds: 35,
   maxCells: 16,
   maxExtras: 3,
