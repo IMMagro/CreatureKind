@@ -548,7 +548,8 @@ export class Simulation {
    * disciolti: i fondatori nascono senza stomaco e assorbono dall'acqua attraverso la superficie esposta. Dalla 4 la
    * flora è ereditaria (src/engine/flora.ts): ogni pianta ha tratti continui, stirpi e colori, e le piante d'acqua
    * dipendono dalla luce della profondità e dal disciolto. Dalla 5 morso, portata, sete e durata seguono la taglia.
-   * Dalla 6 prede e minacce si riconoscono dalla taglia, e il cervello vede anche chi non può seminare. */
+   * Dalla 6 prede e minacce si riconoscono dalla taglia, e il cervello vede anche chi non può seminare. Dalla 7 il
+   * raccolto delle piante cala con siccità, gelo e suolo esausto (harvest). */
   laws = 1
 
   /** Stirpi di piante vive (leggi 4). La tabella dei loro tratti medi per la grafica si rifà una volta al secondo:
@@ -564,6 +565,9 @@ export class Simulation {
   private vacancy: number[] = []
   /** Leggi 4: energia contata meno il registro all'ultimo conto esatto (vedi anchor); non si salva. */
   private ledgerOffset?: number
+  /** Leggi 7: parte della luce (0–1) che la vegetazione trasforma in raccolto, secondo quanto prospera in media dove
+   * sta (fitness, rispetto a flora.thrive). Siccità, gelo e suolo esausto la abbassano. Si aggiorna ogni secondo. */
+  private harvest?: number
   /** Leggi 4: somiglianza (e^−distanza / enemyRange) fra insiemi di tratti già confrontati, per escape(). */
   private kinship = new Map<Gene, Map<Gene, number>>()
   /** Solo per le prove: ogni stima del bilancio della luce (stepRoom) si verifica col conto esatto. */
@@ -571,7 +575,7 @@ export class Simulation {
 
   /** `laws` sceglie le leggi di un mondo primordiale nuovo (predefinite le più recenti); le prove calibrate
    * sull'ecologia delle leggi 2, dove i fondatori mangiano già alghe, possono ancora chiederle. */
-  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 6) {
+  constructor(map: Terrain, start: 'mature' | 'primordial' | 'empty' = 'mature', laws = 7) {
     this.map = map
     this.soil = new Soil(map)
     this.nutrients = new Nutrients(map)
@@ -1282,6 +1286,8 @@ export class Simulation {
   private floraSecond() {
     const dead: Plant[] = []
     let room = this.floraRoom()
+    let leaves = 0,
+      yielding = 0
     for (const f of this.food) {
       const g = f.gene!
       const warmth = this.weather.growth(this.weather.at(f.x, f.y))
@@ -1290,8 +1296,16 @@ export class Simulation {
         dead.push(f)
         continue
       }
+      // Leggi 7: ogni pianta rende quanto prospera dove sta, e ricresce solo quanto il luogo le permette.
+      const fit = this.laws >= 7 ? this.fitness(g, f) : 1
+      if (this.laws >= 7) {
+        const stock = this.stock(f)
+        leaves += stock
+        yielding += stock * fit
+      }
       if (!f.grazed || warmth <= 0 || room <= 0) continue
-      const back = Math.min(f.grazed, E.regrowRate * g.grow * Math.min(1, warmth), room / f.energy!)
+      const pace = this.laws >= 7 ? Math.min(1, fit / E.flora.lush) : Math.min(1, warmth)
+      const back = Math.min(f.grazed, E.regrowRate * g.grow * pace, room / f.energy!)
       f.grazed -= back
       if (f.grazed < 1e-9) delete f.grazed
       const amount = back * f.energy!
@@ -1300,6 +1314,7 @@ export class Simulation {
       this.ledger.grown += amount
     }
     for (const f of dead) this.wither(f)
+    if (this.laws >= 7) this.harvest = leaves ? Math.min(1, yielding / leaves / E.flora.thrive) : 1
   }
   /** Una pianta morta si decompone: in acqua una parte si scioglie nel campo (decayDissolve), il resto è calore;
    * sulla terra concima il suolo. */
@@ -2332,7 +2347,9 @@ export class Simulation {
       // Leggi 4: il bilancio della luce si conta in energia e ogni pianta nuova costa la sua. La luce che nessuna
       // pianta riesce a usare (nessun seme attecchisce, o la vegetazione è al completo) si accumula per qualche
       // secondo (flora.store) e poi va persa.
-      const rate = E.algaePerSecond * E.algaeEnergy * (E.minGrowth + light(this.tick) * E.sunBonus)
+      // Dalle leggi 7 la luce diventa raccolto solo per la parte che suolo, acqua e calore permettono (harvest).
+      const rate =
+        E.algaePerSecond * E.algaeEnergy * (E.minGrowth + light(this.tick) * E.sunBonus) * (this.harvest ?? 1)
       this.growth = Math.min(this.growth + rate / HZ, rate * E.flora.store)
       if (this.growth < E.algaeEnergy) return
       let room = this.stepRoom()
@@ -2509,6 +2526,7 @@ export class Simulation {
       laws: this.laws,
       vacancy: this.vacancy,
       growth: this.growth,
+      harvest: this.harvest,
       destination: this.destination,
       droppings: this.droppings,
       floraLineages: this.floraLineages,
